@@ -3,7 +3,7 @@
 # Mounts expected: /dist (release zips), /tests (test files), read-only.
 set -euo pipefail
 
-ZIP=$(ls /dist/ndvi_change-*.zip | grep -v -- -windows | head -n 1)
+ZIP=$(ls /dist/ndvi_change-*.zip | grep -v -- -windows | sort -V | tail -n 1)
 PLUGINS="$HOME/.local/share/QGIS/QGIS3/profiles/default/python/plugins"
 echo "== QGIS: $(python3 -c 'from qgis.core import Qgis; print(Qgis.version())')"
 echo "== Install $ZIP -> $PLUGINS"

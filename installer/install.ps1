@@ -136,7 +136,9 @@ if (Test-Path $credentials) {
 
 Write-Step "Cai plugin vao profile QGIS"
 if (-not $PluginZip) {
+    # The Windows bundle (*-windows.zip) often sits in the same folder; never pick it.
     $PluginZip = Get-ChildItem $PSScriptRoot -Filter "$PluginName-*.zip" |
+        Where-Object { $_.Name -notlike "*-windows.zip" } |
         Sort-Object LastWriteTime -Descending | Select-Object -First 1 -ExpandProperty FullName
 }
 if (-not $PluginZip -or -not (Test-Path $PluginZip)) {
