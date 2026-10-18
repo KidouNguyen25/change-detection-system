@@ -90,6 +90,8 @@ Earth Engine **không dùng API key** cho kiểu tính toán này. Plugin hỗ t
 
 Plugin nhớ project và đường dẫn file key cho lần chạy sau.
 
+Hướng dẫn từng bước, cách lấy Project ID và bảng lỗi thường gặp: [docs/huong-dan-dang-nhap-gee.md](docs/huong-dan-dang-nhap-gee.md).
+
 ## Sử dụng
 
 Processing Toolbox → **NDVI Change** → *Biến động NDVI Sentinel-2 (2 kỳ 12 tháng)*.
