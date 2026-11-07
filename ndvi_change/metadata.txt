@@ -3,13 +3,14 @@ name=NDVI Change
 qgisMinimumVersion=3.40
 description=Sentinel-2 NDVI class change between two consecutive 12-month periods, computed with Google Earth Engine.
 about=Enter an end date D. The tool builds a median NDVI composite of Sentinel-2 SR (harmonized, scene cloud filter and Cloud Score+ pixel mask) for the 12 months ending on D and for the 12 months before that, splits NDVI into 5 classes, and maps the class difference from -4 (strong decline) to +4 (strong growth). Outputs GeoTIFF, GeoPackage polygons and an XLSX area table. Requires the earthengine-api Python package and a Google Earth Engine account.
-version=0.1.1
+version=0.1.2
 author=KidouNguyen25
 email=ninjagokillkamenrider@gmail.com
 homepage=https://github.com/KidouNguyen25/qgis-ndvi-change
 repository=https://github.com/KidouNguyen25/qgis-ndvi-change
 tracker=https://github.com/KidouNguyen25/qgis-ndvi-change/issues
-changelog=0.1.1 Windows installer: never pick the Windows bundle zip as the plugin zip.
+changelog=0.1.2 Report expired Earth Engine token and quota errors; retry transient errors.
+  0.1.1 Windows installer: never pick the Windows bundle zip as the plugin zip.
   0.1.0 First release.
 category=Raster
 tags=ndvi,sentinel-2,earth engine,change detection,forest
