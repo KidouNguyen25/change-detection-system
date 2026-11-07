@@ -104,6 +104,15 @@ Log hiển thị:
 - số cảnh dùng mỗi kỳ,
 - bảng diện tích theo delta.
 
+## Xử lý lỗi token / hạn mức
+
+Khi chạy, plugin gửi một request thử đến Earth Engine trước khi tải dữ liệu, rồi báo lỗi rõ ràng bằng tiếng Việt nếu gặp:
+- **Token hết hạn / không hợp lệ**: chạy lại `earthengine authenticate`.
+- **Hết hạn mức (quota) / quá nhiều request**: đợi rồi chạy lại, hoặc giảm vùng/tăng độ phân giải.
+- **Hết bộ nhớ Earth Engine**, **thiếu quyền** project.
+
+Lỗi tạm thời (mạng, 429, 5xx) được tự thử lại tối đa 4 lần với thời gian chờ tăng dần (2s, 4s, 8s). Lỗi đăng nhập không thử lại. Vùng lớn hơn 50 tile sẽ có cảnh báo trong log.
+
 ## Lưu ý phương pháp
 
 So sánh theo lớp rất nhạy với pixel nằm gần ngưỡng. Ví dụ NDVI giảm từ 0.61 xuống 0.59 cho delta −1 dù gần như không đổi. Nên đối chiếu với hai raster `ndvi_<kỳ>.tif` khi diễn giải kết quả.

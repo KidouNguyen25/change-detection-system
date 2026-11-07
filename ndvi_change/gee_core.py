@@ -38,6 +38,11 @@ def initialize(project, key_file=None):
         ee.Initialize(project=project)
 
 
+def check_access():
+    """Mot request nho de bat loi token het han / het quota / thieu quyen som."""
+    return ee.Number(1).getInfo()
+
+
 def ndvi_collection(roi, period, max_cloud, clear_threshold):
     """Per-image NDVI with Cloud Score+ pixel mask, for scenes below max_cloud %."""
     start, end = period

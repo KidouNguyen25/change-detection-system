@@ -28,6 +28,7 @@ from qgis.core import (
 
 from .classes import CLASS_COLORS, DEFAULT_THRESHOLDS, DELTA_COLORS, DELTA_LABELS, NODATA, \
     class_labels, parse_thresholds
+from . import errors
 from .grid import DEFAULT_TILE_SIZE, iter_tiles, snap_grid
 from .periods import compute_periods, period_label
 from .stats import delta_area_table
@@ -205,16 +206,24 @@ class NdviChangeAlgorithm(QgsProcessingAlgorithm):
 
         try:
             gee_core.initialize(project, key_file)
+            # Goi thu 1 request nho de phat hien token het han / het quota ngay tu dau.
+            gee_core.check_access()
         except Exception as e:
+            if errors.classify(e) in (errors.AUTH, errors.QUOTA, errors.PERMISSION):
+                raise QgsProcessingException(errors.friendly_message(e, "Không thể kết nối Earth Engine"))
             raise QgsProcessingException(NOT_AUTHENTICATED.format(e))
         try:
             roi = ee.Geometry(json.loads(roi_wgs.asJson(8)), None, False)
             image, counts = gee_core.build_change_image(
                 roi, periods, thresholds, max_cloud, clear_threshold, min_count,
                 smooth_radius, crs.authid(), grid.crs_transform())
-            counts = counts.getInfo()
-        except ee.EEException as e:
-            raise QgsProcessingException("Lỗi Earth Engine: {}".format(e))
+            counts = errors.retry_call(
+                counts.getInfo, is_canceled=feedback.isCanceled,
+                on_retry=lambda n, d, e: feedback.pushWarning(
+                    "Earth Engine lỗi tạm thời ({}), thử lại lần {} sau {:g}s...".format(
+                        errors.classify(e), n, d)))
+        except Exception as e:
+            raise QgsProcessingException(errors.friendly_message(e, "Lỗi Earth Engine"))
         feedback.pushInfo("Số cảnh dùng: kỳ cũ {old}, kỳ mới {new}".format(**counts))
         if not counts["old"] or not counts["new"]:
             raise QgsProcessingException("Một kỳ không có cảnh Sentinel-2 nào thoả điều kiện mây.")
@@ -238,14 +247,32 @@ class NdviChangeAlgorithm(QgsProcessingAlgorithm):
                 datasets[band] = raster_io.create_raster(path, grid, crs_wkt, data_type, NODATA)
 
             tiles = list(iter_tiles(grid.width, grid.height, DEFAULT_TILE_SIZE))
+            feedback.pushInfo("Sẽ tải {} tile (mỗi tile tối đa {} px).".format(len(tiles), DEFAULT_TILE_SIZE))
+            if len(tiles) > 50:
+                feedback.pushWarning(
+                    "Vùng lớn ({} tile): dễ chạm hạn mức Earth Engine. Cân nhắc chia nhỏ vùng hoặc tăng độ phân giải."
+                    .format(len(tiles)))
             for i, (col, row, w, h) in enumerate(tiles):
                 if feedback.isCanceled():
                     return {}
                 x_min, y_max = grid.tile_origin(col, row)
                 try:
-                    arr = gee_core.compute_tile(image, crs.authid(), scale, x_min, y_max, w, h)
-                except ee.EEException as e:
-                    raise QgsProcessingException("Lỗi tải tile {}/{}: {}".format(i + 1, len(tiles), e))
+                    arr = errors.retry_call(
+                        lambda: gee_core.compute_tile(image, crs.authid(), scale, x_min, y_max, w, h),
+                        is_canceled=feedback.isCanceled,
+                        on_retry=lambda n, d, e, i=i: feedback.pushWarning(
+                            "Tile {}/{} lỗi tạm thời ({}), thử lại lần {} sau {:g}s...".format(
+                                i + 1, len(tiles), errors.classify(e), n, d)))
+                except Exception as e:
+                    kind = errors.classify(e)
+                    if kind in (errors.AUTH, errors.QUOTA):
+                        feedback.reportError(
+                            "Dừng ở tile {}/{} vì {}. Các tile trước đó đã ghi vào thư mục kết quả "
+                            "nhưng chưa hoàn chỉnh.".format(
+                                i + 1, len(tiles), "hết token/đăng nhập" if kind == errors.AUTH
+                                else "hết hạn mức Earth Engine"))
+                    raise QgsProcessingException(
+                        errors.friendly_message(e, "Lỗi tải tile {}/{}".format(i + 1, len(tiles))))
                 for band in datasets:
                     values = arr[band]
                     if not band.startswith("ndvi"):
