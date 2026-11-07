@@ -162,6 +162,31 @@ class PostprocessTest(unittest.TestCase):
         finally:
             QgsApplication.processingRegistry().removeProvider(provider)
 
+    def test_algorithm_reports_expired_token(self):
+        try:
+            import ee  # noqa: F401
+        except ImportError:
+            self.skipTest("earthengine-api not installed")
+        import processing
+        from unittest import mock
+        from qgis.core import QgsProcessingException
+        from ndvi_change import gee_core
+
+        provider = NdviChangeProvider()
+        QgsApplication.processingRegistry().addProvider(provider)
+        try:
+            with mock.patch.object(gee_core, "initialize"), \
+                    mock.patch.object(gee_core, "check_access",
+                                      side_effect=Exception("invalid_grant: Token has been expired or revoked")):
+                with self.assertRaises(QgsProcessingException) as raised:
+                    processing.run("ndvichange:ndvichange", {
+                        "BOUNDARY": self.boundary, "END_DATE": "2026-10-17", "GEE_PROJECT": "p",
+                        "OUTPUT_FOLDER": self.tmp}, context=self.context, feedback=self.feedback)
+            self.assertIn("hết hạn", str(raised.exception))
+            self.assertIn("earthengine authenticate", str(raised.exception))
+        finally:
+            QgsApplication.processingRegistry().removeProvider(provider)
+
     def test_algorithm_full_run_with_fake_gee(self):
         """Whole algorithm with Earth Engine replaced by fixed tiles: files, polygons and stats."""
         try:
@@ -187,6 +212,7 @@ class PostprocessTest(unittest.TestCase):
         QgsApplication.processingRegistry().addProvider(provider)
         try:
             with mock.patch.object(gee_core, "initialize"), \
+                    mock.patch.object(gee_core, "check_access"), \
                     mock.patch("ee.Geometry"), \
                     mock.patch.object(gee_core, "build_change_image", return_value=(object(), counts)), \
                     mock.patch.object(gee_core, "compute_tile", side_effect=fake_tile):
