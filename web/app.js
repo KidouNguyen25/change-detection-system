@@ -1,0 +1,420 @@
+import * as api from './api.js';
+
+const app = document.getElementById('app');
+const BG = '<img class="bg" alt="" src="assets/nen-toi.jpg">';
+const TYPES = { uav: 'UAV', flycam: 'Flycam', sentinel2: 'Sentinel-2' };
+const CLASSES = [
+  { id: '1', name: 'Tăng cây', sub: 'Xanh lên trên nền trống, bùn, lỗ tán' },
+  { id: '2', name: 'Mất cây', sub: 'Không còn tán xanh' },
+  { id: '3', name: 'Thay đổi trên tán cũ', sub: 'Còn cây, tán xanh lên hoặc giảm xanh' },
+  { id: '0', name: 'Không thay đổi', sub: '' },
+];
+
+let user = null;
+let timer = null; // bộ hẹn giờ thăm dò của trang chi tiết
+
+// ---------- tiện ích ----------
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const $ = (sel, root = app) => root.querySelector(sel);
+const fmt = (n, d) => Number(n).toLocaleString('vi-VN', { minimumFractionDigits: d, maximumFractionDigits: d });
+const fmtDate = (iso) => (iso ? new Date(iso).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '');
+const fmtDay = (ymd) => (ymd ? ymd.split('-').reverse().join('/') : '');
+const fmtSize = (b) => (b >= 1073741824 ? fmt(b / 1073741824, 1) + ' GB' : fmt(b / 1048576, 1) + ' MB');
+const chipClass = (s) => (s === 'done' ? 'done' : s === 'running' ? 'running' : s === 'failed' ? 'failed' : '');
+
+function go(hash) { if (location.hash === hash) route(); else location.hash = hash; }
+api.setUnauthorizedHandler(() => { user = null; go('#/login'); });
+
+// ---------- khung chung ----------
+const ICONS = {
+  jobs: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"></path>',
+  new: '<path d="M12 5v14M5 12h14"></path>',
+  profile: '<circle cx="12" cy="8" r="4"></circle><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"></path>',
+};
+function sidebar(active, body, wide) {
+  const item = (key, href, label) =>
+    `<a href="${href}"${key === active ? ' aria-current="page"' : ''}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">${ICONS[key]}</svg>${label}</a>`;
+  return `<aside class="panel${wide ? ' wide' : ''}">
+    <div class="brand">Hệ thống biến động</div>
+    <nav class="nav" aria-label="Điều hướng chính">${item('jobs', '#/jobs', 'Việc')}${item('new', '#/new', 'Phân tích')}${item('profile', '#/profile', 'Hồ sơ')}</nav>
+    ${body}
+    <div class="side-foot"><span>${esc(user.display_name || user.username)}</span><a href="#/login" id="logout">Đăng xuất</a></div>
+  </aside>`;
+}
+function bindLogout() {
+  $('#logout').onclick = async (e) => { e.preventDefault(); try { await api.logout(); } catch { /* bỏ qua */ } user = null; go('#/login'); };
+}
+
+function confirmDialog(title, text, okLabel) {
+  return new Promise((resolve) => {
+    const m = document.createElement('div');
+    m.className = 'modal';
+    m.innerHTML = `<div class="panel" role="dialog" aria-modal="true" aria-labelledby="dlg-t"><h2 id="dlg-t">${esc(title)}</h2><div>${esc(text)}</div>
+      <div class="acts"><a href="#" class="link" id="dlg-no">Hủy</a><button type="button" class="btn danger" id="dlg-ok">${esc(okLabel)}</button></div></div>`;
+    const opener = document.activeElement;
+    const close = (v) => { m.remove(); if (opener && opener.focus) opener.focus(); resolve(v); };
+    m.querySelector('#dlg-no').onclick = (e) => { e.preventDefault(); close(false); };
+    m.querySelector('#dlg-ok').onclick = () => close(true);
+    m.onkeydown = (e) => {
+      if (e.key === 'Escape') close(false);
+      if (e.key !== 'Tab') return;
+      const f = [...m.querySelectorAll('a[href],button')];
+      const first = f[0], last = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    };
+    document.body.appendChild(m);
+    m.querySelector('#dlg-ok').focus();
+  });
+}
+
+// ---------- đăng nhập ----------
+function loginPage() {
+  app.innerHTML = `<div class="page">${BG}<div class="layout">
+    <form class="panel login" id="f">
+      <div class="brand-login">Hệ thống biến động</div>
+      <h1>Đăng nhập</h1>
+      <div><label for="u">Tên đăng nhập</label><input id="u" type="text" placeholder="nguyenvana" autocomplete="username" required aria-required="true" aria-describedby="e"></div>
+      <div><label for="p">Mật khẩu</label><input id="p" type="password" placeholder="Tối thiểu 12 ký tự" autocomplete="current-password" required aria-required="true" aria-describedby="e"></div>
+      <div class="err" id="e" role="alert" aria-live="assertive"></div>
+      <button class="btn primary" type="submit">Đăng nhập</button>
+      <div class="rows">
+        <div><b>UAV</b><span>Ảnh có tọa độ, ra SHP và diện tích</span></div>
+        <div><b>Flycam</b><span>Ảnh không tọa độ, báo theo pixel</span></div>
+      </div>
+    </form></div></div>`;
+  $('#f').onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = $('button[type=submit]');
+    btn.disabled = true;
+    try { user = await api.login($('#u').value.trim(), $('#p').value); go('#/jobs'); }
+    catch (err) { $('#e').textContent = err.message; btn.disabled = false; }
+  };
+}
+
+// ---------- danh sách việc ----------
+const STATUS_FILTER = [['', 'Mọi trạng thái'], ['running', 'Đang tính'], ['queued', 'Trong hàng đợi'], ['done', 'Hoàn thành'], ['failed', 'Lỗi']];
+const TYPE_FILTER = [['', 'Mọi loại'], ['uav', 'UAV'], ['flycam', 'Flycam']];
+const opts = (list) => list.map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
+
+function jobsPage() {
+  const filters = `<div class="side-body">
+    <h2>Bộ lọc</h2>
+    <div><label for="tim">Tên việc</label><input id="tim" type="search" placeholder="Tìm theo tên"></div>
+    <div><label for="tt">Trạng thái</label><select id="tt">${opts(STATUS_FILTER)}</select></div>
+    <div><label for="loai">Loại</label><select id="loai">${opts(TYPE_FILTER)}</select></div>
+    <div><label for="nguoi">Người tạo</label><select id="nguoi">${opts([['', 'Mọi người tạo'], ['me', 'Việc của tôi']])}</select></div>
+    <a class="btn primary" href="#/new">Phân tích mới</a></div>`;
+  app.innerHTML = `<div class="page">${BG}<div class="layout">${sidebar('jobs', filters)}
+    <main class="panel"><header class="jobs-head"><h1>Công việc</h1></header>
+    <div class="scroll-x"><div class="table"><div class="row head"><span>Tên việc</span><span>Loại</span><span>Trạng thái</span><span>Khu vực</span><span>Ngày tạo</span><span>Người tạo</span><span></span></div>
+    <div id="rows" aria-live="polite"></div></div></div></main></div></div>`;
+  bindLogout();
+
+  let jobs = [];
+  const draw = () => {
+    const q = $('#tim').value.trim().toLowerCase();
+    const shown = jobs.filter((j) => (j.name || '').toLowerCase().includes(q));
+    $('#rows').innerHTML = shown.length ? shown.map(jobRow).join('') : '<div class="empty">Không có việc nào.</div>';
+  };
+  const load = async () => {
+    try {
+      jobs = await api.listJobs({ status: $('#tt').value, jobType: $('#loai').value, mine: $('#nguoi').value === 'me' });
+      draw();
+    } catch (err) { $('#rows').innerHTML = `<div class="empty err">${esc(err.message)}</div>`; }
+  };
+  ['#tt', '#loai', '#nguoi'].forEach((s) => ($(s).onchange = load));
+  $('#tim').oninput = draw;
+  $('#rows').onclick = async (e) => {
+    const btn = e.target.closest('button[data-del]');
+    if (!btn) return;
+    const id = btn.dataset.del;
+    if (!(await confirmDialog('Xóa việc', `Xóa việc "${btn.dataset.name}" và các tệp kết quả? Không thể hoàn tác.`, 'Xóa việc'))) return;
+    try { await api.deleteJob(id); jobs = jobs.filter((j) => j.job_id !== id); draw(); }
+    catch (err) { alert(err.message); }
+  };
+  load();
+}
+
+function jobRow(j) {
+  const running = j.status === 'running';
+  const pct = Math.round((j.progress || 0) * 100);
+  return `<div class="row">
+    <a class="name" href="#/jobs/${j.job_id}">${esc(j.name || 'Không tên')}</a>
+    <span>${esc(TYPES[j.job_type] || j.job_type)}</span>
+    <div class="stat"><span class="chip ${chipClass(j.status)}">${esc(j.status_label)}</span>
+      ${running ? `<div class="bar" role="progressbar" aria-label="Tiến độ" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><div><i style="width:${pct}%"></i></div><span>${pct}%</span></div>` : ''}
+      ${j.status === 'failed' && j.message ? `<span class="err">${esc(j.message)}</span>` : ''}</div>
+    <span>${esc((j.metadata && j.metadata.area_name) || '')}</span>
+    <span class="date">${fmtDate(j.created_at)}</span>
+    <span>${esc(j.created_by && j.created_by.username)}</span>
+    <button type="button" class="sm-danger" data-del="${j.job_id}" data-name="${esc(j.name)}"${running ? ' disabled' : ''}>Xóa</button>
+  </div>`;
+}
+
+// ---------- phân tích mới (UAV) ----------
+function newPage() {
+  const files = { before: null, after: null };
+  const uploaded = {}; // role -> {width,height,band_count}
+  const progress = {}; // role -> 0..1
+  let created = null; // job đã tạo nếu lần gửi trước lỗi giữa chừng
+  let busy = false;
+
+  const field = (id, label, type = 'text', extra = '') => `<div><label for="${id}">${label}</label><input id="${id}" type="${type}" ${extra}></div>`;
+  app.innerHTML = `<div class="page">${BG}<div class="layout">
+    ${sidebar('new', `<div class="side-body"><h2>Kiểm tra</h2><ul class="check" id="check" aria-live="polite"></ul></div>`)}
+    <main class="panel new"><form id="f" novalidate>
+      <div class="new-head"><h1>Phân tích mới</h1><nav class="tabs" aria-label="Loại phân tích"><span aria-current="page">UAV, có tọa độ</span></nav></div>
+      <div class="drops" id="drops"></div>
+      <div class="info"><h2>Thông tin việc</h2>
+        <div class="full"><label for="ten">Tên việc</label><input id="ten" type="text"></div>
+        <div class="full"><label for="khu">Khu vực</label><input id="khu" type="text"></div>
+        <div><label for="tinh">Tỉnh</label><select id="tinh"><option value="">Chọn tỉnh</option></select></div>
+        <div><label for="huyen">Huyện</label><select id="huyen"><option value="">Chọn huyện</option></select></div>
+        ${field('ngay-truoc', 'Ngày chụp ảnh trước', 'date')}${field('ngay-sau', 'Ngày chụp ảnh sau', 'date')}
+        ${field('nguoi', 'Người thực hiện', 'text', `value="${esc(user.display_name || '')}"`)}${field('donvi', 'Đơn vị')}
+        <div class="full"><label for="ghichu">Ghi chú</label><textarea id="ghichu" rows="2" placeholder="Không bắt buộc"></textarea></div>
+        ${field('min', 'Diện tích tối thiểu (m²)', 'number', 'value="50" min="0" style="font-variant-numeric:tabular-nums"')}
+      </div>
+      <div class="new-foot"><span class="err" id="e" role="alert"></span><a class="link" href="#/jobs">Hủy</a><button class="btn primary" type="submit" id="go">Gửi tính toán</button></div>
+    </form></main></div></div>`;
+  bindLogout();
+
+  const drops = $('#drops');
+  const check = () => {
+    const st = (role) => (files[role] ? '<span class="ok">Hợp lệ</span>' : '<span class="no">Còn thiếu</span>');
+    $('#check').innerHTML = `<li><span>Ảnh trước</span>${st('before')}</li><li><span>Ảnh sau</span>${st('after')}</li>
+      <li><span>Hai ảnh chồng lấp</span><span>Chưa kiểm tra</span></li>
+      <li><span>Thông tin việc</span>${$('#ten').value.trim() ? '<span class="ok">Đã nhập</span>' : '<span>Chưa nhập</span>'}</li>`;
+  };
+  const drawDrop = (role) => {
+    const label = role === 'before' ? 'Ảnh trước' : 'Ảnh sau';
+    const el = drops.querySelector(`[data-role=${role}]`);
+    const f = files[role];
+    if (f) {
+      const info = uploaded[role] ? `${fmt(uploaded[role].width, 0)} × ${fmt(uploaded[role].height, 0)} px, ${uploaded[role].band_count} kênh` : '';
+      el.className = 'drop';
+      el.innerHTML = `<div class="top"><span class="title">${label}</span><span class="chip done">Hợp lệ</span></div>
+        <span class="fname">${esc(f.name)}</span><span>${fmtSize(f.size)}</span>
+        ${role in progress ? `<div class="bar" role="progressbar" aria-label="Tiến độ tải ${label}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(progress[role] * 100)}"><div><i style="width:${Math.round(progress[role] * 100)}%"></i></div><span>${Math.round(progress[role] * 100)}%</span></div>` : ''}
+        ${info ? `<span>${info}</span>` : ''}
+        <button type="button" class="btn small" data-pick${busy ? ' disabled' : ''}>Đổi ảnh</button>`;
+    } else {
+      el.className = 'drop empty-drop';
+      el.innerHTML = `<svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="var(--text)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"></path></svg>
+        <span class="title">${label}</span><span>Kéo thả tệp vào đây, hoặc</span>
+        <button type="button" class="btn primary small" data-pick>Chọn tệp</button>`;
+    }
+    check();
+  };
+  const setFile = (role, f) => {
+    if (!f || busy) return;
+    if (!/\.tiff?$/i.test(f.name)) { $('#e').textContent = 'Chỉ nhận tệp GeoTIFF (.tif, .tiff).'; return; }
+    $('#e').textContent = '';
+    files[role] = f;
+    delete uploaded[role]; delete progress[role];
+    if (created) created = null; // đổi ảnh thì tạo việc mới
+    drawDrop(role);
+  };
+  ['before', 'after'].forEach((role) => {
+    const el = document.createElement('div');
+    el.dataset.role = role;
+    drops.appendChild(el);
+    const input = document.createElement('input');
+    input.type = 'file'; input.accept = '.tif,.tiff'; input.hidden = true;
+    input.onchange = () => { setFile(role, input.files[0]); input.value = ''; };
+    el.onclick = (e) => { if (e.target.closest('[data-pick]')) input.click(); };
+    el.ondragover = (e) => { e.preventDefault(); el.classList.add('over'); };
+    el.ondragleave = () => { el.classList.remove('over'); };
+    el.ondrop = (e) => { e.preventDefault(); el.classList.remove('over'); setFile(role, e.dataTransfer.files[0]); };
+    drawDrop(role);
+  });
+  $('#ten').oninput = check;
+
+  // tỉnh, huyện
+  api.provinces().then((list) => {
+    $('#tinh').innerHTML = '<option value="">Chọn tỉnh</option>' + list.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
+  }).catch(() => {});
+  $('#tinh').onchange = async () => {
+    const id = $('#tinh').value;
+    $('#huyen').innerHTML = '<option value="">Chọn huyện</option>';
+    if (!id) return;
+    try { $('#huyen').innerHTML += (await api.districts(id)).map((d) => `<option value="${d.id}">${esc(d.name)}</option>`).join(''); } catch { /* bỏ qua */ }
+  };
+
+  $('#f').onsubmit = async (e) => {
+    e.preventDefault();
+    if (busy) return;
+    const err = $('#e');
+    err.textContent = '';
+    if (!files.before || !files.after) { err.textContent = 'Cần chọn đủ ảnh trước và ảnh sau.'; return; }
+    busy = true; $('#go').disabled = true;
+    const v = (id) => $(id).value.trim();
+    try {
+      if (!created) {
+        created = await api.createJob({
+          job_type: 'uav',
+          name: v('#ten') || undefined,
+          params: { min_area_m2: Number($('#min').value) || 50 },
+          metadata: {
+            area_name: v('#khu'), province_id: $('#tinh').value || null, district_id: $('#huyen').value || null,
+            captured_before: $('#ngay-truoc').value || null, captured_after: $('#ngay-sau').value || null,
+            operator_name: v('#nguoi'), organization: v('#donvi'), note: v('#ghichu'),
+          },
+        });
+      }
+      for (const role of ['before', 'after']) {
+        if (uploaded[role]) continue;
+        progress[role] = 0; drawDrop(role);
+        uploaded[role] = await api.uploadFile(created.upload_urls[role], files[role], (p) => { progress[role] = p; drawDrop(role); });
+        drawDrop(role);
+      }
+      await api.submitJob(created.submit_url);
+      go('#/jobs/' + created.job.job_id);
+    } catch (ex) {
+      err.textContent = ex.message;
+      busy = false; $('#go').disabled = false;
+      ['before', 'after'].forEach(drawDrop);
+    }
+  };
+}
+
+// ---------- hồ sơ ----------
+function profilePage() {
+  const isAdmin = user.role === 'admin';
+  const body = `<div class="side-body"><h1 class="small">Tài khoản</h1><dl>
+    <dt>Đăng nhập</dt><dd>${esc(user.username)}</dd>
+    <dt>Tên</dt><dd>${esc(user.display_name)}</dd>
+    <dt>Vai trò</dt><dd>${isAdmin ? 'Quản trị' : 'Người dùng'}</dd>
+    <dt>Quyền</dt><dd>${isAdmin ? 'Xem và xóa mọi việc' : 'Xem mọi việc, xóa việc của mình'}</dd></dl></div>`;
+  app.innerHTML = `<div class="page">${BG}<div class="layout">${sidebar('profile', body)}</div></div>`;
+  bindLogout();
+}
+
+// ---------- kết quả ----------
+async function jobPage(id) {
+  app.innerHTML = `<div class="page">${BG}</div>`;
+  const poll = async () => {
+    let job;
+    try { job = await api.getJob(id); }
+    catch (err) { renderJobError(err); return; }
+    renderJob(job);
+    if (['submitted', 'queued', 'running'].includes(job.status)) timer = setTimeout(poll, 3000);
+  };
+  poll();
+}
+
+function renderJobError(err) {
+  app.innerHTML = `<div class="page">${BG}<div class="layout"><div class="panel" style="padding:24px"><div class="err" role="alert">${esc(err.message)}</div><p><a class="link" href="#/jobs">Về danh sách việc</a></p></div></div></div>`;
+}
+
+function renderJob(job) {
+  const id = job.job_id;
+  const done = job.status === 'done';
+  const m = job.metadata || {};
+  const pct = Math.round((job.progress || 0) * 100);
+
+  const header = `<header class="res-head"><a href="#/jobs">Về danh sách việc</a><h1>${esc(job.name || 'Không tên')}</h1>
+    <div class="meta"><span class="chip ${chipClass(job.status)}">${esc(job.status_label)}</span>
+    <span>${esc(TYPES[job.job_type] || job.job_type)}, tạo ${fmtDate(job.created_at)} bởi ${esc(job.created_by && job.created_by.username)}</span></div></header>`;
+
+  const progressBox = !done && job.status !== 'failed' ? `<div class="res-sec"><div class="bar" role="progressbar" aria-label="Tiến độ" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><div><i style="width:${pct}%"></i></div><span>${pct}%</span></div>${job.step ? `<span >${esc(job.step)}</span>` : ''}</div>` : '';
+  const failBox = job.status === 'failed' && job.message ? `<span class="err">${esc(job.message)}</span>` : '';
+
+  const info = `<section class="res-sec"><h2>Thông tin việc</h2><dl class="res-info">
+    <dt>Khu vực</dt><dd>${esc(m.area_name)}</dd>
+    <dt>Ảnh trước</dt><dd class="mono">${fmtDay(m.captured_before)}</dd>
+    <dt>Ảnh sau</dt><dd class="mono">${fmtDay(m.captured_after)}</dd>
+    <dt>Người làm</dt><dd>${esc(m.operator_name)}</dd><dt>Đơn vị</dt><dd>${esc(m.organization)}</dd>
+    <dt>Ghi chú</dt><dd${m.note ? '' : ' style="color:inherit"'}>${esc(m.note || 'Không có ghi chú.')}</dd></dl></section>`;
+
+  const canDelete = job.status !== 'running';
+  const del = `<button type="button" class="btn danger" id="del" ${canDelete ? '' : ' disabled'}>Xóa việc</button>`;
+
+  let extra = '';
+  if (done) {
+    const areas = api.jobAreas(job) || {};
+    let total = 0;
+    const rows = CLASSES.filter((c) => c.id !== '0' && areas[c.id] != null).map((c) => {
+      total += areas[c.id];
+      return `<div class="arow"><span class="nm"><i class="c${c.id}"></i>${c.name}</span><span>${fmt(areas[c.id], 1)}</span><span>${fmt(areas[c.id] / 10000, 3)}</span></div>`;
+    }).join('');
+    const dl = (name, label, primary) => `<a class="btn dl small${primary ? ' primary' : ''}" href="${api.fileUrl(id, name, true)}">${label}</a>`;
+    extra = `<section class="res-sec"><h2>Lớp</h2>
+        ${CLASSES.map((c) => `<div class="cls"><span class="sw c${c.id}" ></span><div class="t"><span>${c.name}</span>${c.sub ? `<small>${c.sub}</small>` : ''}</div></div>`).join('')}
+        <div class="opacity"><label for="do-mo">Độ mờ lớp</label><input id="do-mo" type="range" min="0" max="100" value="80"><span id="do-mo-v">80%</span></div></section>
+      <section class="res-sec tight"><h2>Diện tích</h2>
+        <div class="arow h"><span>Lớp</span><span>m²</span><span>ha</span></div>${rows}
+        <div class="arow total"><span>Tổng biến động</span><span>${fmt(total, 1)}</span><span>${fmt(total / 10000, 3)}</span></div></section>
+      ${info}
+      <section class="res-sec"><h2>Tải về</h2><div class="dl-grid">
+        ${dl('ket_qua.zip', 'SHP (zip)', true)}${dl('ban_do_bien_dong.png', 'Bản đồ PNG')}${dl('bao_cao.json', 'Báo cáo JSON')}${dl('dien_tich.csv', 'Diện tích CSV')}</div>${del}</section>`;
+  } else {
+    extra = `${info}<section class="res-sec">${del}</section>`;
+  }
+
+  const side = `<div class="side-body">${header}${progressBox}${failBox}${extra}</div>`;
+  const tools = done ? `<div class="tools"><div class="seg"><button type="button" id="b-truoc" aria-pressed="false">Ảnh trước</button><button type="button" id="b-sau" aria-pressed="true">Ảnh sau</button></div>
+      <div class="zoom"><button type="button" id="z-in" aria-label="Phóng to">+</button><button type="button" id="z-out" aria-label="Thu nhỏ">−</button></div></div>` : '';
+  const stage = done ? `<div class="stage" id="stage"><div class="zoomer" id="zoomer">
+      <img id="base" alt="Ảnh sau" src="${api.fileUrl(id, 'xem_anh_sau.jpg')}">
+      <img id="overlay" alt="Lớp biến động" src="${api.fileUrl(id, 'xem_lop_phu.png')}" style="opacity:.8"></div></div>` : '';
+
+  app.innerHTML = `<div class="page">${done ? '' : BG}${stage}<div class="layout${done ? ' click-through' : ''}">${sidebar('jobs', side, true)}${tools}</div></div>`;
+  bindLogout();
+
+  $('#del').onclick = async () => {
+    if (!(await confirmDialog('Xóa việc', `Xóa việc "${job.name || 'Không tên'}" và các tệp kết quả? Không thể hoàn tác.`, 'Xóa việc'))) return;
+    try { await api.deleteJob(id); go('#/jobs'); } catch (err) { alert(err.message); }
+  };
+  if (done) bindViewer(id);
+}
+
+function bindViewer(id) {
+  const stage = $('#stage'), zoomer = $('#zoomer');
+  let k = 1, x = 0, y = 0;
+  const apply = () => { zoomer.style.transform = `translate(${x}px,${y}px) scale(${k})`; };
+  const zoomAt = (mx, my, factor) => {
+    const nk = Math.min(20, Math.max(1, k * factor));
+    x = mx - (mx - x) * (nk / k);
+    y = my - (my - y) * (nk / k);
+    k = nk;
+    if (k === 1) { x = 0; y = 0; }
+    apply();
+  };
+  stage.addEventListener('wheel', (e) => { e.preventDefault(); zoomAt(e.clientX, e.clientY, e.deltaY < 0 ? 1.15 : 1 / 1.15); }, { passive: false });
+  let drag = null;
+  stage.onpointerdown = (e) => { drag = { px: e.clientX, py: e.clientY, x, y }; stage.setPointerCapture(e.pointerId); stage.classList.add('drag'); };
+  stage.onpointermove = (e) => { if (drag) { x = drag.x + e.clientX - drag.px; y = drag.y + e.clientY - drag.py; apply(); } };
+  stage.onpointerup = stage.onpointercancel = () => { drag = null; stage.classList.remove('drag'); };
+  $('#z-in').onclick = () => zoomAt(innerWidth / 2, innerHeight / 2, 1.5);
+  $('#z-out').onclick = () => zoomAt(innerWidth / 2, innerHeight / 2, 1 / 1.5);
+
+  const show = (after) => {
+    $('#base').src = api.fileUrl(id, after ? 'xem_anh_sau.jpg' : 'xem_anh_truoc.jpg');
+    $('#overlay').style.display = after ? '' : 'none';
+    $('#b-sau').setAttribute('aria-pressed', after);
+    $('#b-truoc').setAttribute('aria-pressed', !after);
+  };
+  $('#b-sau').onclick = () => show(true);
+  $('#b-truoc').onclick = () => show(false);
+  $('#do-mo').oninput = (e) => { $('#overlay').style.opacity = e.target.value / 100; $('#do-mo-v').textContent = e.target.value + '%'; };
+}
+
+// ---------- định tuyến ----------
+async function route() {
+  clearTimeout(timer);
+  const hash = location.hash || '#/jobs';
+  if (user === null && hash !== '#/login') {
+    try { user = await api.me(); } catch { go('#/login'); return; }
+  }
+  if (hash === '#/login') { user = null; loginPage(); return; }
+  const m = hash.match(/^#\/jobs\/([^/]+)$/);
+  if (m) jobPage(m[1]);
+  else if (hash === '#/new') newPage();
+  else if (hash === '#/profile') profilePage();
+  else jobsPage();
+  requestAnimationFrame(() => { const h = $('h1'); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } });
+}
+window.addEventListener('hashchange', route);
+route();

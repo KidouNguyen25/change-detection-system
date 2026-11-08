@@ -1,0 +1,35 @@
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_USER: cds
+      POSTGRES_PASSWORD: cds
+      POSTGRES_DB: cds
+    ports:
+      - "${CDS_DB_PORT:-5432}:5432"
+    volumes:
+      - cds-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cds -d cds"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  app:
+    build: .
+    command: uv run cds serve --host 0.0.0.0
+    environment:
+      CDS_DATABASE_URL: postgresql://cds:cds@db:5432/cds
+      CDS_DATA_DIR: /app/data
+      CDS_CLASS3_ENABLED: "1"
+    ports:
+      - "8765:8765"
+    volumes:
+      - cds-data:/app/data
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  cds-db:
+  cds-data:

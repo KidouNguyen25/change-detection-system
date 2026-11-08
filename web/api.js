@@ -1,0 +1,78 @@
+// Mọi truy cập backend và tên trường JSON nằm ở đây.
+
+export class ApiError extends Error {
+  constructor(message, status) { super(message); this.status = status; }
+}
+
+let onUnauthorized = () => {};
+export function setUnauthorizedHandler(fn) { onUnauthorized = fn; }
+
+async function request(method, url, body) {
+  const opts = { method, credentials: 'same-origin', headers: {} };
+  if (body !== undefined) {
+    opts.headers['Content-Type'] = 'application/json';
+    opts.body = JSON.stringify(body);
+  }
+  let res;
+  try { res = await fetch(url, opts); }
+  catch { throw new ApiError('Không kết nối được máy chủ.', 0); }
+  if (res.status === 204) return null;
+  let data = null;
+  try { data = await res.json(); } catch { /* không có JSON */ }
+  if (!res.ok) {
+    if (res.status === 401 && !url.endsWith('/auth/login')) onUnauthorized();
+    throw new ApiError((data && data.error) || 'Lỗi không xác định.', res.status);
+  }
+  return data;
+}
+
+export const login = (username, password) => request('POST', '/api/auth/login', { username, password });
+export const logout = () => request('POST', '/api/auth/logout');
+export const me = () => request('GET', '/api/auth/me');
+
+export async function listJobs({ status, jobType, mine } = {}) {
+  const q = new URLSearchParams({ limit: '200' });
+  if (status) q.set('status', status);
+  if (jobType) q.set('job_type', jobType);
+  if (mine) q.set('created_by', 'me');
+  return (await request('GET', '/api/jobs?' + q)).items;
+}
+export const getJob = (id) => request('GET', `/api/jobs/${id}`);
+export const deleteJob = (id) => request('DELETE', `/api/jobs/${id}`);
+export const createJob = (payload) => request('POST', '/api/jobs', payload);
+export const submitJob = (submitUrl) => request('POST', submitUrl);
+
+const asList = (d) => (Array.isArray(d) ? d : d.items);
+export const provinces = async () => asList(await request('GET', '/api/regions/provinces'));
+export const districts = async (provinceId) =>
+  asList(await request('GET', '/api/regions/districts?province_id=' + encodeURIComponent(provinceId)));
+
+// PUT tệp thô, có tiến độ. onProgress nhận số từ 0 đến 1.
+export function uploadFile(url, file, onProgress) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('PUT', url);
+    xhr.withCredentials = true;
+    xhr.setRequestHeader('X-File-Name', encodeURIComponent(file.name));
+    xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(e.loaded / e.total); };
+    xhr.onerror = () => reject(new ApiError('Không kết nối được máy chủ.', 0));
+    xhr.onload = () => {
+      let data = null;
+      try { data = JSON.parse(xhr.responseText); } catch { /* bỏ qua */ }
+      if (xhr.status === 401) onUnauthorized();
+      if (xhr.status >= 200 && xhr.status < 300) resolve(data);
+      else reject(new ApiError((data && data.error) || 'Tải tệp lên thất bại.', xhr.status));
+    };
+    xhr.send(file);
+  });
+}
+
+export const fileUrl = (id, name, download = false) =>
+  `/api/jobs/${id}/files/${name}` + (download ? '?download=1' : '');
+
+// Diện tích theo mã lớp {"1": m2, ...}, đổi từ mảng job.areas của API.
+export const jobAreas = (job) => {
+  const list = job.areas || (job.result && job.result.areas);
+  if (!Array.isArray(list)) return list || null;
+  return Object.fromEntries(list.map((a) => [String(a.class), a.area_m2]));
+};

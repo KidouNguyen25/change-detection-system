@@ -1,0 +1,114 @@
+import json
+import multiprocessing
+import queue
+import threading
+
+from psycopg.types.json import Jsonb
+
+from .db import connect, job_dir
+
+GENERIC_ERROR = "Không xử lý được ảnh. Vui lòng kiểm tra lại dữ liệu."
+
+
+def _child(before, after, out_dir, min_area_m2, q):
+    # Chạy trong tiến trình con để lỗi nặng không làm sập máy chủ.
+    try:
+        from cds.algorithm import DataError, compute
+    except Exception:
+        q.put(("error", GENERIC_ERROR))
+        return
+
+    def progress(percent, step=""):
+        q.put(("progress", float(percent) / 100, str(step)))
+
+    try:
+        result = compute(before, after, out_dir, min_area_m2, progress)
+        q.put(("done", result))
+    except DataError as e:
+        q.put(("error", str(e)))
+    except Exception:
+        q.put(("error", GENERIC_ERROR))
+
+
+def _json_default(o):
+    return o.item() if hasattr(o, "item") else str(o)
+
+
+def _claim():
+    with connect() as conn:
+        return conn.execute(
+            """UPDATE jobs SET status = 'running', started_at = now(), attempts = attempts + 1,
+                      progress = 0, step = 'Đang bắt đầu', message = ''
+               WHERE id = (SELECT id FROM jobs WHERE status = 'queued'
+                           ORDER BY queued_at FOR UPDATE SKIP LOCKED LIMIT 1)
+               RETURNING id, params""").fetchone()
+
+
+def _update(job_id, sql, *args):
+    with connect() as conn:
+        conn.execute(sql, (*args, job_id))
+
+
+def _run(job):
+    job_id = job["id"]
+    d = job_dir(job_id)
+    out_dir = d / "out"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    min_area = (job["params"] or {}).get("min_area_m2", 50)
+
+    ctx = multiprocessing.get_context("spawn")
+    q = ctx.Queue()
+    proc = ctx.Process(target=_child, args=(
+        str(d / "in" / "before"), str(d / "in" / "after"), str(out_dir), min_area, q))
+    proc.start()
+    outcome = None
+    while outcome is None:
+        try:
+            msg = q.get(timeout=1)
+        except queue.Empty:
+            if not proc.is_alive():
+                outcome = ("error", GENERIC_ERROR)
+            continue
+        if msg[0] == "progress":
+            _update(job_id, "UPDATE jobs SET progress = %s, step = %s WHERE id = %s",
+                    min(max(msg[1], 0), 1), msg[2])
+        else:
+            outcome = msg
+    proc.join(10)
+    if proc.is_alive():
+        proc.kill()
+
+    if outcome[0] == "done":
+        _update(job_id,
+                """UPDATE jobs SET status = 'done', progress = 1, step = 'Hoàn thành',
+                          result = %s, finished_at = now() WHERE id = %s""",
+                Jsonb(outcome[1], dumps=lambda o: json.dumps(o, default=_json_default)))
+    else:
+        _update(job_id,
+                "UPDATE jobs SET status = 'failed', message = %s, finished_at = now() WHERE id = %s",
+                outcome[1])
+
+
+def _loop(stop: threading.Event):
+    while not stop.is_set():
+        try:
+            job = _claim()
+            if job is None:
+                stop.wait(2)
+                continue
+            try:
+                _run(job)
+            except Exception:
+                _update(job["id"],
+                        "UPDATE jobs SET status = 'failed', message = %s, finished_at = now() WHERE id = %s",
+                        GENERIC_ERROR)
+        except Exception:
+            stop.wait(5)
+
+
+def start(stop: threading.Event) -> threading.Thread:
+    with connect() as conn:
+        conn.execute("UPDATE jobs SET status = 'queued' WHERE status = 'running'")
+    t = threading.Thread(target=_loop, args=(stop,), daemon=True, name="cds-worker")
+    t.start()
+    return t

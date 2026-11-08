@@ -1,0 +1,388 @@
+import hashlib
+import mimetypes
+import os
+import secrets
+import shutil
+import threading
+from contextlib import asynccontextmanager
+from datetime import datetime, timezone
+from pathlib import Path
+from urllib.parse import unquote, urlparse
+from uuid import UUID
+
+import psycopg
+import rasterio
+from argon2 import PasswordHasher
+from argon2.exceptions import VerifyMismatchError
+from fastapi import APIRouter, Cookie, Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi.concurrency import run_in_threadpool
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from psycopg.types.json import Jsonb
+from pydantic import BaseModel, Field
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from . import worker
+from .db import connect, init_db, job_dir
+
+VERSION = "1.0.0"
+COOKIE = "cds_session"
+SESSION_HOURS = 8
+MAX_UPLOAD = 4 * 1024**3
+ROLES = ("before", "after")
+SHP_PARTS = ("shp", "shx", "dbf", "prj", "cpg")
+FILES = (
+    {f"bien_dong.{e}" for e in SHP_PARTS}
+    | {"lop_bien_dong.tif", "ban_do_bien_dong.png", "ban_do_bien_dong.pdf", "bao_cao.html",
+       "bao_cao.json", "dien_tich.csv", "danh_sach_vung.csv", "ket_qua.zip",
+       "xem_anh_truoc.jpg", "xem_anh_sau.jpg", "xem_lop_phu.png"}
+)
+LABELS = {
+    "waiting_images": "Chờ tải ảnh",
+    "submitted": "Đã ghi nhận, chờ xử lý",
+    "queued": "Trong hàng đợi",
+    "running": "Đang tính",
+    "done": "Hoàn thành",
+    "failed": "Lỗi",
+}
+META_KEYS = ("area_name", "province_id", "district_id", "captured_before", "captured_after",
+             "operator_name", "organization", "note")
+
+hasher = PasswordHasher()
+DUMMY_HASH = hasher.hash("khong-ton-tai")
+
+
+def err(status: int, message: str) -> HTTPException:
+    return HTTPException(status, message)
+
+
+def iso(dt):
+    return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if dt else None
+
+
+def token_hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+# ---- Xác thực ----
+
+def user_json(u):
+    return {"id": str(u["id"]), "username": u["username"], "display_name": u["display_name"],
+            "role": u["role"], "tbu_link": None}
+
+
+def current_user(cds_session: str | None = Cookie(None)):
+    if cds_session:
+        with connect() as conn:
+            u = conn.execute(
+                """SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id
+                   WHERE s.token_hash = %s AND s.expires_at > now() AND u.is_active""",
+                (token_hash(cds_session),)).fetchone()
+        if u:
+            return u
+    raise err(401, "Chưa đăng nhập hoặc phiên đã hết hạn.")
+
+
+def check_origin(request: Request):
+    if request.method in ("POST", "PUT", "DELETE"):
+        origin = request.headers.get("origin")
+        if origin and urlparse(origin).netloc != request.headers.get("host"):
+            raise err(403, "Nguồn yêu cầu không hợp lệ.")
+
+
+class Login(BaseModel):
+    username: str
+    password: str
+
+
+api = APIRouter(prefix="/api")
+
+
+@api.get("/health")
+def health():
+    try:
+        with connect() as conn:
+            counts = {r["status"]: r["n"] for r in conn.execute(
+                "SELECT status, count(*) AS n FROM jobs WHERE status IN ('queued', 'running') GROUP BY status")}
+        db, code = "ok", 200
+    except psycopg.Error:
+        counts, db, code = {}, "error", 503
+    body = {"status": "ok" if code == 200 else "degraded", "version": VERSION,
+            "time": iso(datetime.now(timezone.utc)), "database": db,
+            "queue": {"queued": counts.get("queued", 0), "running": counts.get("running", 0)},
+            "last_scan_at": None}
+    return JSONResponse(body, status_code=code)
+
+
+@api.post("/auth/login")
+def login(body: Login, request: Request, response: Response):
+    with connect() as conn:
+        u = conn.execute("SELECT * FROM users WHERE lower(username) = lower(%s)",
+                         (body.username,)).fetchone()
+        try:
+            hasher.verify(u["password_hash"] if u else DUMMY_HASH, body.password)
+            ok = u is not None and u["is_active"]
+        except VerifyMismatchError:
+            ok = False
+        if not ok:
+            raise err(401, "Sai tên đăng nhập hoặc mật khẩu.")
+        token = secrets.token_urlsafe(32)
+        conn.execute(
+            "INSERT INTO sessions (user_id, token_hash, expires_at) VALUES (%s, %s, now() + make_interval(hours => %s))",
+            (u["id"], token_hash(token), SESSION_HOURS))
+        conn.execute("UPDATE users SET last_login_at = now() WHERE id = %s", (u["id"],))
+        conn.execute("DELETE FROM sessions WHERE expires_at < now()")
+    response.set_cookie(COOKIE, token, max_age=SESSION_HOURS * 3600, httponly=True,
+                        samesite="lax", secure=request.url.scheme == "https")
+    return user_json(u)
+
+
+@api.post("/auth/logout", status_code=204)
+def logout(cds_session: str | None = Cookie(None)):
+    if cds_session:
+        with connect() as conn:
+            conn.execute("DELETE FROM sessions WHERE token_hash = %s", (token_hash(cds_session),))
+    resp = Response(status_code=204)
+    resp.delete_cookie(COOKIE)
+    return resp
+
+
+@api.get("/auth/me")
+def me(user=Depends(current_user)):
+    return user_json(user)
+
+
+# ---- Việc ----
+
+class JobCreate(BaseModel):
+    job_type: str
+    name: str = Field("", max_length=120)
+    params: dict = {}
+    before_image: str | None = None
+    after_image: str | None = None
+    metadata: dict = {}
+
+
+JOB_SELECT = "SELECT j.*, u.username FROM jobs j LEFT JOIN users u ON u.id = j.created_by"
+
+
+def out_files(job_id):
+    d = job_dir(job_id) / "out"
+    return sorted(n for n in FILES if (d / n).is_file() and not n.endswith(SHP_PARTS[1:]))
+
+
+def job_json(j, detail=False):
+    done = j["status"] == "done"
+    result = j["result"] or {}
+    out = {
+        "job_id": str(j["id"]), "job_type": j["job_type"], "name": j["name"], "source": j["source"],
+        "status": j["status"], "status_label": LABELS[j["status"]], "progress": j["progress"],
+        "step": j["step"], "message": j["message"],
+        "error": j["message"] if j["status"] == "failed" else None,
+        "params": j["params"], "before_image": j["before_image"], "after_image": j["after_image"],
+        "created_by": {"id": str(j["created_by"]), "username": j["username"]} if j["created_by"] else None,
+        "created_at": iso(j["created_at"]), "queued_at": iso(j["queued_at"]),
+        "started_at": iso(j["started_at"]), "finished_at": iso(j["finished_at"]),
+        "warnings": j["warnings"], "metadata": j["metadata"],
+        "areas": result.get("areas") if done else None,
+    }
+    if detail and done:
+        out["result"] = result
+        out["files"] = out_files(j["id"])
+    return out
+
+
+def get_job(conn, job_id):
+    j = conn.execute(JOB_SELECT + " WHERE j.id = %s", (job_id,)).fetchone()
+    if not j:
+        raise err(404, "Không tìm thấy việc.")
+    return j
+
+
+def own_or_admin(j, user):
+    if user["role"] != "admin" and j["created_by"] != user["id"]:
+        raise err(403, "Bạn không có quyền với việc này.")
+
+
+@api.post("/jobs", status_code=201)
+def create_job(body: JobCreate, user=Depends(current_user)):
+    if body.job_type != "uav":
+        raise err(400, "Bản demo chỉ hỗ trợ loại việc UAV.")
+    if body.before_image or body.after_image:
+        raise err(400, "Bản demo chưa hỗ trợ chọn ảnh từ thư viện. Hãy tải ảnh lên.")
+    min_area = body.params.get("min_area_m2", 50)
+    if isinstance(min_area, bool) or not isinstance(min_area, (int, float)) or min_area <= 0:
+        raise err(400, "Diện tích tối thiểu phải là số dương.")
+    meta = {k: body.metadata.get(k) for k in META_KEYS}
+    with connect() as conn:
+        row = conn.execute(
+            "INSERT INTO jobs (name, job_type, params, metadata, created_by) VALUES (%s, 'uav', %s, %s, %s) RETURNING id",
+            (body.name, Jsonb({"min_area_m2": min_area}), Jsonb(meta), user["id"])).fetchone()
+        job = get_job(conn, row["id"])
+    base = f"/api/jobs/{row['id']}"
+    return {"job": job_json(job),
+            "upload_urls": {r: f"{base}/images/{r}" for r in ROLES},
+            "submit_url": f"{base}/submit"}
+
+
+def inspect_raster(path):
+    try:
+        with rasterio.open(path) as ds:
+            return ds.width, ds.height, ds.count
+    except Exception:
+        return None
+
+
+@api.put("/jobs/{job_id}/images/{role}")
+async def upload_image(job_id: UUID, role: str, request: Request, user=Depends(current_user)):
+    if role not in ROLES:
+        raise err(404, "Không tìm thấy loại ảnh.")
+    with connect() as conn:
+        j = get_job(conn, job_id)
+    own_or_admin(j, user)
+    if j["status"] != "waiting_images":
+        raise err(409, "Việc không còn ở bước tải ảnh.")
+    length = request.headers.get("content-length")
+    if not length or not length.isdigit():
+        raise err(411, "Thiếu Content-Length.")
+    size = int(length)
+    if size > MAX_UPLOAD:
+        raise err(413, "Tệp vượt quá 4 GB.")
+    file_name = Path(unquote(request.headers.get("x-file-name", ""))).name
+    if not file_name or size == 0:
+        raise err(400, "Thiếu tên tệp hoặc tệp rỗng.")
+
+    d = job_dir(job_id) / "in"
+    d.mkdir(parents=True, exist_ok=True)
+    part = d / f"{role}.part"
+    received = 0
+    try:
+        with open(part, "wb") as f:
+            async for chunk in request.stream():
+                received += len(chunk)
+                if received > size:
+                    raise err(413, "Tệp lớn hơn Content-Length.")
+                f.write(chunk)
+        if received != size:
+            raise err(400, "Tệp tải lên không đủ dung lượng.")
+        info = await run_in_threadpool(inspect_raster, part)
+        if info is None:
+            raise err(400, "Không đọc được ảnh. Hãy dùng tệp GeoTIFF.")
+        if info[2] < 3:
+            raise err(400, "Ảnh phải có ít nhất 3 băng.")
+        os.replace(part, d / role)
+    finally:
+        part.unlink(missing_ok=True)
+    with connect() as conn:
+        col = f"{role}_image"
+        conn.execute(f"UPDATE jobs SET {col} = %s WHERE id = %s AND status = 'waiting_images'",
+                     (file_name, job_id))
+    return {"job_id": str(job_id), "role": role, "file_name": file_name,
+            "width": info[0], "height": info[1], "band_count": info[2]}
+
+
+@api.post("/jobs/{job_id}/submit")
+def submit_job(job_id: UUID, user=Depends(current_user)):
+    with connect() as conn:
+        j = get_job(conn, job_id)
+        own_or_admin(j, user)
+        if j["status"] != "waiting_images":
+            raise err(409, "Việc đã được gửi.")
+        if not j["before_image"]:
+            raise err(400, "Chưa có ảnh trước.")
+        if not j["after_image"]:
+            raise err(400, "Chưa có ảnh sau.")
+        conn.execute("UPDATE jobs SET status = 'queued', queued_at = now(), step = 'Trong hàng đợi' WHERE id = %s",
+                     (job_id,))
+        j = get_job(conn, job_id)
+    return {"job": job_json(j)}
+
+
+@api.get("/jobs")
+def list_jobs(limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0),
+              status: str | None = None, job_type: str | None = None,
+              created_by: str | None = None, user=Depends(current_user)):
+    where, args = [], []
+    if status:
+        where.append("j.status = %s"); args.append(status)
+    if job_type:
+        where.append("j.job_type = %s"); args.append(job_type)
+    if created_by == "me":
+        where.append("j.created_by = %s"); args.append(user["id"])
+    clause = " WHERE " + " AND ".join(where) if where else ""
+    with connect() as conn:
+        total = conn.execute(f"SELECT count(*) AS n FROM jobs j{clause}", args).fetchone()["n"]
+        rows = conn.execute(f"{JOB_SELECT}{clause} ORDER BY j.created_at DESC LIMIT %s OFFSET %s",
+                            [*args, limit, offset]).fetchall()
+    return {"items": [job_json(r) for r in rows], "total": total, "limit": limit, "offset": offset}
+
+
+@api.get("/jobs/{job_id}")
+def read_job(job_id: UUID, user=Depends(current_user)):
+    with connect() as conn:
+        return job_json(get_job(conn, job_id), detail=True)
+
+
+@api.delete("/jobs/{job_id}", status_code=204)
+def delete_job(job_id: UUID, user=Depends(current_user)):
+    with connect() as conn:
+        j = get_job(conn, job_id)
+        own_or_admin(j, user)
+        if j["status"] == "running":
+            raise err(409, "Việc đang chạy, chưa thể xóa.")
+        conn.execute("DELETE FROM jobs WHERE id = %s", (job_id,))
+    shutil.rmtree(job_dir(job_id), ignore_errors=True)
+    return Response(status_code=204)
+
+
+@api.get("/jobs/{job_id}/files/{name}")
+def job_file(job_id: UUID, name: str, download: int = 0, user=Depends(current_user)):
+    if name not in FILES:
+        raise err(400, "Tên tệp không hợp lệ.")
+    with connect() as conn:
+        get_job(conn, job_id)
+    path = job_dir(job_id) / "out" / name
+    if not path.is_file():
+        raise err(404, "Không có tệp này.")
+    return FileResponse(path, media_type=mimetypes.guess_type(name)[0] or "application/octet-stream",
+                        filename=name if download else None)
+
+
+# ---- Ứng dụng ----
+
+def create_app() -> FastAPI:
+    stop = threading.Event()
+
+    @asynccontextmanager
+    async def lifespan(app):
+        init_db()
+        if os.environ.get("CDS_ROLE", "all") in ("all", "worker"):
+            worker.start(stop)
+        yield
+        stop.set()
+
+    app = FastAPI(title="Hệ thống biến động", version=VERSION, lifespan=lifespan,
+                  dependencies=[Depends(check_origin)])
+
+    @app.exception_handler(StarletteHTTPException)
+    async def http_error(request, exc):
+        return JSONResponse({"error": str(exc.detail)}, status_code=exc.status_code)
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid(request, exc):
+        return JSONResponse({"error": "Dữ liệu không hợp lệ."}, status_code=400)
+
+    @app.exception_handler(psycopg.OperationalError)
+    async def db_down(request, exc):
+        return JSONResponse({"error": "Cơ sở dữ liệu không phản hồi."}, status_code=503)
+
+    @app.exception_handler(Exception)
+    async def crash(request, exc):
+        return JSONResponse({"error": "Lỗi máy chủ."}, status_code=500)
+
+    app.include_router(api)
+    web = Path(__file__).resolve().parent.parent / "web"
+    if web.is_dir():
+        app.mount("/", StaticFiles(directory=web, html=True), name="web")
+    return app
