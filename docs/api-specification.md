@@ -1,0 +1,366 @@
+# API Specification - Hệ thống biến động
+
+| Mục | Giá trị |
+|---|---|
+| Phiên bản API | 1.0, bản nháp |
+| Ngày | 2026-11-09 |
+| Trạng thái | Thiết kế. Chưa có code |
+
+Khi code xong, FastAPI sinh OpenAPI tại `/openapi.json`. Tài liệu này là chuẩn để đối chiếu.
+
+## 1. Quy ước chung
+
+| Nội dung | Quy ước |
+|---|---|
+| Base URL | Máy riêng: `http://localhost:8765`. TBU: `https://<subdomain>` |
+| Định dạng | JSON UTF-8, trừ tải ảnh và tải tệp |
+| Tên trường | `snake_case`, tiếng Anh |
+| Thời gian | ISO 8601 UTC, ví dụ `2026-11-09T07:30:00Z` |
+| Ngày | `YYYY-MM-DD` |
+| Danh sách | `{"items": [...], "total": 0, "limit": 50, "offset": 0}` |
+| Phân trang | `limit` mặc định 50, tối đa 200; `offset` mặc định 0 |
+
+### 1.1 Lỗi
+
+Mọi lỗi trả JSON, nội dung tiếng Việt:
+
+```json
+{"error": "Chưa có ảnh sau."}
+```
+
+| Mã | Ý nghĩa |
+|---|---|
+| 400 | Dữ liệu không hợp lệ |
+| 401 | Chưa đăng nhập, sai tài khoản hoặc phiên hết hạn |
+| 403 | Không có quyền |
+| 404 | Không tìm thấy |
+| 409 | Trạng thái hiện tại không cho phép thao tác |
+| 411 | Thiếu `Content-Length` |
+| 413 | Tệp vượt giới hạn |
+| 500 | Lỗi máy chủ |
+| 503 | Dịch vụ ngoài (TBU, Earth Engine) hoặc DB không phản hồi |
+
+### 1.2 Xác thực
+
+Đăng nhập tạo cookie `cds_session`: `HttpOnly`, `SameSite=Lax`, có `Secure` khi chạy HTTPS. Mọi route cần phiên, trừ `/api/health`, `/api/auth/login`, `/api/auth/tbu/login`.
+
+Yêu cầu `POST`, `PUT`, `DELETE` từ trình duyệt phải có `Origin` trùng với host của hệ thống.
+
+## 2. Đối tượng dữ liệu
+
+### 2.1 Job
+
+```json
+{
+  "job_id": "7f2d9c1e-3a44-4c1b-9a53-2b6d1e0f8a11",
+  "job_type": "uav",
+  "name": "Khu A tháng 11",
+  "source": "web",
+  "status": "done",
+  "status_label": "Hoàn thành",
+  "progress": 1.0,
+  "step": "Hoàn thành",
+  "message": "",
+  "params": {"min_area_m2": 50},
+  "before_image": "truoc.tif",
+  "after_image": "sau.tif",
+  "created_by": {"id": "b1c2...", "username": "nguyenvana"},
+  "created_at": "2026-11-09T07:30:00Z",
+  "queued_at": "2026-11-09T07:31:00Z",
+  "started_at": "2026-11-09T07:31:05Z",
+  "finished_at": "2026-11-09T07:42:10Z",
+  "warnings": [],
+  "metadata": {
+    "area_name": "Khu A",
+    "province_id": "fdca33cf-...",
+    "district_id": "6c9e1e03-...",
+    "captured_before": "2026-05-01",
+    "captured_after": "2026-11-01",
+    "operator_name": "Nguyễn Văn A",
+    "organization": "Đơn vị A",
+    "note": ""
+  },
+  "areas": {"1": 1200.5, "2": 840.0, "3": 310.2},
+  "result": {},
+  "files": ["bien_dong.shp", "ket_qua.zip"]
+}
+```
+
+`result` và `files` chỉ có ở `GET /api/jobs/{id}` khi job `done`. Với flycam, `areas` là `null` và `result.pixels` chứa số pixel theo lớp.
+
+| `status` | `status_label` |
+|---|---|
+| `waiting_images` | Chờ tải ảnh |
+| `submitted` | Đã ghi nhận, chờ xử lý |
+| `queued` | Trong hàng đợi |
+| `running` | Đang tính |
+| `done` | Hoàn thành |
+| `failed` | Lỗi |
+
+| Mã lớp | Lớp |
+|---|---|
+| 0 | Không thay đổi |
+| 1 | Tăng cây |
+| 2 | Mất cây |
+| 3 | Thay đổi trên tán cũ |
+
+### 2.2 User
+
+```json
+{
+  "id": "b1c2...",
+  "username": "nguyenvana",
+  "display_name": "Nguyễn Văn A",
+  "role": "user",
+  "tbu_link": {"tbu_username": "cb_nguyenvana", "linked_at": "2026-11-09T07:00:00Z"}
+}
+```
+
+`tbu_link` là `null` khi chưa liên kết. `role` là `user` hoặc `admin`.
+
+### 2.3 AOI
+
+Một trong hai dạng:
+
+```json
+{"kind": "geometry", "source": "draw", "geometry": {"type": "Polygon", "coordinates": []}}
+```
+
+```json
+{"kind": "boundary", "boundary_id": "c3d4..."}
+```
+
+`source` là `draw` hoặc `upload`. Tọa độ theo EPSG:4326.
+
+## 3. Hệ thống
+
+### `GET /api/health`
+
+Không cần đăng nhập.
+
+```json
+{
+  "status": "ok",
+  "version": "1.0.0",
+  "time": "2026-11-09T07:30:00Z",
+  "database": "ok",
+  "queue": {"queued": 2, "running": 1},
+  "last_scan_at": "2026-11-09T07:29:55Z"
+}
+```
+
+DB lỗi: `503`, `status` là `degraded`.
+
+## 4. Tài khoản
+
+### `POST /api/auth/login`
+
+```json
+{"username": "nguyenvana", "password": "..."}
+```
+
+`200` trả User và đặt cookie. Sai tài khoản hoặc tài khoản bị khóa: `401`.
+
+### `POST /api/auth/logout`
+
+`204`, hủy phiên.
+
+### `GET /api/auth/me`
+
+`200` trả User.
+
+### `POST /api/auth/tbu/login`
+
+Đăng nhập bằng tài khoản TBU đã liên kết.
+
+```json
+{"username": "tai-khoan-tbu", "password": "..."}
+```
+
+| Mã | Khi nào |
+|---|---|
+| 200 | Trả User và đặt cookie |
+| 401 | TBU từ chối tài khoản |
+| 403 | Tài khoản TBU chưa liên kết |
+| 503 | TBU không phản hồi trong 5 giây |
+
+### `POST /api/auth/tbu/link`
+
+Cần phiên. Body giống `POST /api/auth/tbu/login`.
+
+| Mã | Khi nào |
+|---|---|
+| 200 | Trả User đã có `tbu_link` |
+| 401 | TBU từ chối tài khoản |
+| 409 | Tài khoản riêng đã liên kết, hoặc tài khoản TBU đã gắn với người khác |
+| 503 | TBU không phản hồi |
+
+### `DELETE /api/auth/tbu/link`
+
+`204`. Chưa liên kết: `404`.
+
+## 5. Danh mục
+
+| Route | Tham số | Phần tử |
+|---|---|---|
+| `GET /api/library` | | `path`, `name`, `size_mb`, `width`, `height`, `band_count`, `pixel_m`, `crs` |
+| `GET /api/regions/provinces` | | `id`, `name`, `central_meridian` |
+| `GET /api/regions/districts` | `province_id` | `id`, `name`, `province_id` |
+| `GET /api/regions/areas` | `province_id`, `district_id`, `area_type` | `id`, `name`, `latitude`, `longitude`, `province_id`, `district_id`, `area_type` |
+| `GET /api/regions/boundaries` | `level`, `name` | `id`, `level`, `name`, `source` |
+
+`GET /api/regions/boundaries` kèm trường `warning` báo ranh giới có thể không khớp 34 tỉnh.
+
+## 6. Job UAV và flycam
+
+### `POST /api/jobs`
+
+```json
+{
+  "job_type": "uav",
+  "name": "Khu A tháng 11",
+  "params": {"min_area_m2": 50},
+  "before_image": null,
+  "after_image": null,
+  "metadata": {
+    "area_name": "Khu A",
+    "province_id": null,
+    "district_id": null,
+    "captured_before": "2026-05-01",
+    "captured_after": "2026-11-01",
+    "operator_name": "Nguyễn Văn A",
+    "organization": "Đơn vị A",
+    "note": ""
+  }
+}
+```
+
+| Trường | Bắt buộc | Ghi chú |
+|---|---|---|
+| `job_type` | Có | `uav` hoặc `flycam` |
+| `name` | Không | Tối đa 120 ký tự |
+| `params.min_area_m2` | Không | Chỉ `uav`, mặc định 50 |
+| `params.min_pixels` | Không | Chỉ `flycam` |
+| `before_image`, `after_image` | Không | Đường dẫn từ `/api/library`. Có thì phải có cả hai, và job vào hàng đợi ngay |
+| `metadata` | Không | Xem REQ-DB-1 |
+
+`201`:
+
+```json
+{
+  "job": {},
+  "upload_urls": {
+    "before": "/api/jobs/7f2d.../images/before",
+    "after": "/api/jobs/7f2d.../images/after"
+  },
+  "submit_url": "/api/jobs/7f2d.../submit"
+}
+```
+
+### `PUT /api/jobs/{id}/images/{role}`
+
+`role` là `before` hoặc `after`. Thân yêu cầu là nội dung tệp.
+
+| Header | Bắt buộc | Ghi chú |
+|---|---|---|
+| `Content-Length` | Có | Tối đa 4 GB |
+| `X-File-Name` | Có | Tên tệp, mã hóa URL |
+
+`200`:
+
+```json
+{"job_id": "7f2d...", "role": "before", "file_name": "truoc.tif", "width": 12000, "height": 9000, "band_count": 3}
+```
+
+Lỗi: `400` tệp không đọc được hoặc sai định dạng; `404`; `409` job không ở `waiting_images`; `411`; `413`.
+
+### `POST /api/jobs/{id}/submit`
+
+`200` trả `{"job": {...}}`. Thiếu ảnh: `400`. Sai trạng thái: `409`.
+
+### `GET /api/jobs`
+
+Tham số: `limit`, `offset`, `status`, `job_type`, `created_by=me`. `200` trả danh sách Job, mới nhất trước.
+
+### `GET /api/jobs/{id}`
+
+`200` trả Job.
+
+### `DELETE /api/jobs/{id}`
+
+Xóa hẳn job và tệp kết quả. Giao diện phải hỏi xác nhận trước khi gọi.
+
+| Mã | Khi nào |
+|---|---|
+| 204 | Đã xóa |
+| 403 | Không phải người tạo hoặc quản trị |
+| 404 | Không tìm thấy |
+| 409 | Job đang `running` |
+
+### `GET /api/jobs/{id}/files/{name}`
+
+Trả nội dung tệp. Thêm `?download=1` để trình duyệt tải về. Tên không hợp lệ: `400`. Không có tệp: `404`.
+
+Tệp UAV và Sentinel-2: `bien_dong.shp` cùng các tệp đi kèm, `lop_bien_dong.tif`, `ban_do_bien_dong.png`, `ban_do_bien_dong.pdf`, `bao_cao.html`, `bao_cao.json`, `dien_tich.csv`, `danh_sach_vung.csv`, `ket_qua.zip`.
+
+Tệp flycam: `ban_do_bien_dong.png`, `thong_ke.json`.
+
+Ảnh web: `xem_anh_truoc.jpg`, `xem_anh_sau.jpg`, `xem_lop_phu.png`.
+
+## 7. Sentinel-2
+
+### `POST /api/sentinel2/aoi`
+
+`multipart/form-data`, trường `file`, chứa `.geojson` hoặc `.zip` của SHP.
+
+`200`:
+
+```json
+{"geometry": {"type": "MultiPolygon", "coordinates": []}, "area_km2": 12.5}
+```
+
+Tệp không đọc được hoặc không có polygon: `400`.
+
+### `POST /api/sentinel2/dates`
+
+```json
+{"aoi": {}, "start_date": "2026-10-01", "end_date": "2026-10-31", "cloud_max": 100}
+```
+
+`200`:
+
+```json
+{"items": [{"date": "2026-10-01", "image_count": 2, "cloud_percent": 12.4}], "total": 1}
+```
+
+Earth Engine lỗi: `503`.
+
+### `POST /api/sentinel2/jobs`
+
+```json
+{
+  "name": "Thái Bình 2025-2026",
+  "aoi": {},
+  "period_before": {"start": "2025-01-01", "end": "2025-12-31"},
+  "period_after": {"start": "2026-01-01", "end": "2026-10-31"},
+  "params": {"cloud_max": 10},
+  "metadata": {}
+}
+```
+
+`period_before` phải kết thúc trước `period_after`. `201` trả `{"job": {...}}`, job vào hàng đợi ngay với `job_type` là `sentinel2`. Vùng vượt 50 tile có cảnh báo trong `warnings`.
+
+## 8. Đối chiếu với API cũ
+
+| Cũ | Mới |
+|---|---|
+| `GET /api/suc-khoe` | `GET /api/health` |
+| `GET /api/thu-vien` | `GET /api/library` |
+| `GET, POST /api/viec` | `GET, POST /api/jobs` |
+| `GET /api/viec/<ma>` | `GET /api/jobs/{id}` |
+| `PUT /api/viec/<ma>/anh/truoc` | `PUT /api/jobs/{id}/images/before` |
+| `PUT /api/viec/<ma>/anh/sau` | `PUT /api/jobs/{id}/images/after` |
+| `POST /api/viec/<ma>/gui` | `POST /api/jobs/{id}/submit` |
+| `GET /api/viec/<ma>/tep/<ten>?tai=1` | `GET /api/jobs/{id}/files/{name}?download=1` |
+| `X-Ten-Tep` | `X-File-Name` |
+| `X-Khoa-API` | Cookie phiên |
