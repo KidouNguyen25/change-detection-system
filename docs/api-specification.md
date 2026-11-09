@@ -46,6 +46,8 @@ Mọi lỗi trả JSON, nội dung tiếng Việt:
 
 Yêu cầu `POST`, `PUT`, `DELETE` từ trình duyệt phải có `Origin` trùng với host của hệ thống.
 
+Script có thể gửi `Authorization: Bearer cds_...` thay cho cookie, xem mục 8. Yêu cầu có header này không kiểm tra `Origin`.
+
 ## 2. Đối tượng dữ liệu
 
 ### 2.1 Job
@@ -350,7 +352,76 @@ Earth Engine lỗi: `503`.
 
 `period_before` phải kết thúc trước `period_after`. `201` trả `{"job": {...}}`, job vào hàng đợi ngay với `job_type` là `sentinel2`. Vùng vượt 50 tile có cảnh báo trong `warnings`.
 
-## 8. Đối chiếu với API cũ
+## 8. Khóa API
+
+Khóa API cho script gọi API mà không cần cookie. Mỗi tài khoản có tối đa 10 khóa đang dùng (chưa thu hồi, chưa hết hạn).
+
+Khóa có dạng `cds_` và 40 ký tự URL-safe. Hệ thống chỉ lưu giá trị băm SHA-256, nên mã đầy đủ chỉ hiện một lần lúc tạo. `prefix` là 12 ký tự đầu, để nhận ra khóa trong danh sách.
+
+```
+Authorization: Bearer cds_...
+```
+
+| Quy tắc | Nội dung |
+|---|---|
+| Phạm vi | Mọi route cần phiên, trừ `/api/keys`. Quyền bằng quyền của người tạo khóa |
+| Quản lý khóa | Chỉ làm được bằng cookie. Dùng khóa gọi `/api/keys`: `403` |
+| Khóa sai, thu hồi, hết hạn, hoặc tài khoản bị khóa | `401`, không quay về cookie |
+| `last_used_at` | Cập nhật tối đa một lần mỗi phút cho mỗi khóa |
+
+Tạo khóa bằng dòng lệnh: `cds key create <username> --name <tên> [--days <số ngày>]`. Xem khóa: `cds key list <username>`. Thu hồi: `cds key revoke <id>`.
+
+### 8.1 Đối tượng Key
+
+```json
+{
+  "id": "e5f6...",
+  "name": "Máy trạm",
+  "prefix": "cds_a1B2c3D4",
+  "created_at": "2026-11-09T07:30:00Z",
+  "expires_at": "2027-02-07T07:30:00Z",
+  "last_used_at": null
+}
+```
+
+`expires_at` là `null` khi khóa không hết hạn.
+
+### `GET /api/keys`
+
+Cần cookie. `200` trả `{"items": [Key]}` gồm khóa của người đang đăng nhập, chưa thu hồi, mới nhất trước.
+
+### `POST /api/keys`
+
+Cần cookie.
+
+```json
+{"name": "Máy trạm", "expires_in_days": 90}
+```
+
+| Trường | Bắt buộc | Ghi chú |
+|---|---|---|
+| `name` | Có | 1 đến 60 ký tự |
+| `expires_in_days` | Không | 1 đến 365. `null` hoặc bỏ trống: không hết hạn |
+
+`201`:
+
+```json
+{"key": {}, "secret": "cds_..."}
+```
+
+`secret` chỉ có trong phản hồi này. Đã đủ 10 khóa đang dùng: `409`.
+
+### `DELETE /api/keys/{id}`
+
+Cần cookie. Thu hồi khóa, không khôi phục được.
+
+| Mã | Khi nào |
+|---|---|
+| 204 | Đã thu hồi |
+| 403 | Không phải chủ khóa hoặc quản trị |
+| 404 | Không tìm thấy, hoặc đã thu hồi |
+
+## 9. Đối chiếu với API cũ
 
 | Cũ | Mới |
 |---|---|
@@ -363,4 +434,4 @@ Earth Engine lỗi: `503`.
 | `POST /api/viec/<ma>/gui` | `POST /api/jobs/{id}/submit` |
 | `GET /api/viec/<ma>/tep/<ten>?tai=1` | `GET /api/jobs/{id}/files/{name}?download=1` |
 | `X-Ten-Tep` | `X-File-Name` |
-| `X-Khoa-API` | Cookie phiên |
+| `X-Khoa-API` | Cookie phiên, hoặc `Authorization: Bearer cds_...` cho script |

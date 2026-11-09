@@ -18,6 +18,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const $ = (sel, root = app) => root.querySelector(sel);
 const fmt = (n, d) => Number(n).toLocaleString('vi-VN', { minimumFractionDigits: d, maximumFractionDigits: d });
 const fmtDate = (iso) => (iso ? new Date(iso).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '');
+const fmtDateTime = (iso) => (iso ? new Date(iso).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
 const fmtDay = (ymd) => (ymd ? ymd.split('-').reverse().join('/') : '');
 const fmtSize = (b) => (b >= 1073741824 ? fmt(b / 1073741824, 1) + ' GB' : fmt(b / 1048576, 1) + ' MB');
 const chipClass = (s) => (s === 'done' ? 'done' : s === 'running' ? 'running' : s === 'failed' ? 'failed' : '');
@@ -287,8 +288,93 @@ function profilePage() {
     <dt>Tên</dt><dd>${esc(user.display_name)}</dd>
     <dt>Vai trò</dt><dd>${isAdmin ? 'Quản trị' : 'Người dùng'}</dd>
     <dt>Quyền</dt><dd>${isAdmin ? 'Xem và xóa mọi việc' : 'Xem mọi việc, xóa việc của mình'}</dd></dl></div>`;
-  app.innerHTML = `<div class="page">${BG}<div class="layout">${sidebar('profile', body)}</div></div>`;
+  app.innerHTML = `<div class="page">${BG}<div class="layout">${sidebar('profile', body)}
+    <main class="panel keys" aria-labelledby="keys-t"><h2 id="keys-t">Khóa API</h2>
+      <form class="keys-form" id="keys-f">
+        <div class="k-name"><label for="key-name">Tên khóa</label><input id="key-name" type="text" autocomplete="off" required aria-required="true" aria-describedby="keys-e"></div>
+        <div class="k-days"><label for="key-days">Hết hạn sau</label><select id="key-days">${opts(KEY_EXPIRY)}</select></div>
+        <button class="btn primary" type="submit" id="key-go">Tạo khóa</button>
+      </form>
+      <div class="err" id="keys-e" role="alert"></div>
+      <div class="key-new" id="key-new" role="status" aria-live="polite"></div>
+      <p id="keys-status" role="status"></p>
+      <div id="keys-list"><p>Đang tải.</p></div>
+    </main></div></div>`;
   bindLogout();
+  bindKeys();
+}
+
+const KEY_EXPIRY = [['', 'Không hết hạn'], ['30', '30 ngày'], ['90', '90 ngày'], ['365', '365 ngày']];
+
+function keyRow(k) {
+  const expired = k.expires_at && new Date(k.expires_at) < new Date();
+  return `<tr><td>${esc(k.name)}</td><td>${esc(k.prefix)}</td><td>${fmtDateTime(k.created_at)}</td>
+    <td>${k.expires_at ? fmtDate(k.expires_at) + (expired ? ' (đã hết hạn)' : '') : 'Không hết hạn'}</td>
+    <td>${k.last_used_at ? fmtDateTime(k.last_used_at) : 'Chưa dùng'}</td>
+    <td><button type="button" class="btn sm-danger" data-revoke="${esc(k.id)}" data-name="${esc(k.name)}" aria-label="Thu hồi khóa ${esc(k.name)}">Thu hồi</button></td></tr>`;
+}
+
+function bindKeys() {
+  const nameEl = $('#key-name'), daysEl = $('#key-days'), goBtn = $('#key-go');
+  const err = $('#keys-e'), fresh = $('#key-new'), status = $('#keys-status'), list = $('#keys-list');
+  let items = [];
+
+  const draw = () => {
+    list.innerHTML = items.length
+      ? `<div class="scroll-x"><table aria-label="Danh sách khóa API"><thead><tr><th scope="col">Tên</th><th scope="col">Tiền tố</th><th scope="col">Tạo lúc</th><th scope="col">Hết hạn</th><th scope="col">Dùng lần cuối</th><th scope="col" aria-label="Thao tác"></th></tr></thead>
+        <tbody>${items.map(keyRow).join('')}</tbody></table></div>`
+      : '<p>Chưa có khóa nào.</p>';
+  };
+  const load = async () => {
+    try { items = await api.listKeys(); draw(); }
+    catch (ex) { list.innerHTML = ''; err.textContent = ex.message; }
+  };
+  nameEl.oninput = () => nameEl.removeAttribute('aria-invalid');
+
+  $('#keys-f').onsubmit = async (e) => {
+    e.preventDefault();
+    err.textContent = ''; status.textContent = '';
+    const name = nameEl.value.trim();
+    if (!name) { err.textContent = 'Nhập tên khóa.'; nameEl.setAttribute('aria-invalid', 'true'); nameEl.focus(); return; }
+    goBtn.disabled = true;
+    try {
+      const { secret } = await api.createKey(name, daysEl.value ? Number(daysEl.value) : null);
+      // Khóa chỉ nằm trong DOM của trang này, không lưu ở đâu khác.
+      fresh.innerHTML = `<label for="key-secret">Khóa mới "${esc(name)}"</label>
+        <div class="copy"><input id="key-secret" type="text" readonly autocomplete="off" spellcheck="false" aria-describedby="key-once"><button type="button" class="btn" id="key-copy">Sao chép</button></div>
+        <p id="key-once">Khóa chỉ hiện một lần. Lưu lại trước khi rời trang.</p>`;
+      const secretEl = fresh.querySelector('#key-secret');
+      secretEl.value = secret;
+      secretEl.onfocus = () => secretEl.select();
+      fresh.querySelector('#key-copy').onclick = async () => {
+        try { await navigator.clipboard.writeText(secretEl.value); status.textContent = 'Đã sao chép khóa.'; }
+        catch { secretEl.focus(); secretEl.select(); status.textContent = 'Không sao chép tự động được. Khóa đã được chọn, hãy sao chép bằng Ctrl+C.'; }
+      };
+      nameEl.value = '';
+      goBtn.disabled = false;
+      secretEl.focus();
+      await load();
+    } catch (ex) { err.textContent = ex.message; goBtn.disabled = false; nameEl.focus(); }
+  };
+
+  list.onclick = async (e) => {
+    const b = e.target.closest('button[data-revoke]');
+    if (!b) return;
+    const id = b.dataset.revoke, name = b.dataset.name;
+    if (!(await confirmDialog('Thu hồi khóa', `Thu hồi khóa "${name}"? Chương trình đang dùng khóa này sẽ bị từ chối. Không thể hoàn tác.`, 'Thu hồi'))) return;
+    err.textContent = ''; status.textContent = '';
+    const i = Math.max(0, items.findIndex((k) => String(k.id) === id));
+    try {
+      await api.revokeKey(id);
+      items = items.filter((k) => String(k.id) !== id);
+      draw();
+      status.textContent = `Đã thu hồi khóa "${name}".`;
+      const btns = list.querySelectorAll('button[data-revoke]');
+      (btns[Math.min(i, btns.length - 1)] || nameEl).focus();
+    } catch (ex) { err.textContent = ex.message; }
+  };
+
+  load();
 }
 
 // ---------- kết quả ----------

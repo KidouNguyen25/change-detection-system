@@ -20,7 +20,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from psycopg.types.json import Jsonb
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import worker
@@ -49,6 +49,11 @@ LABELS = {
 META_KEYS = ("area_name", "province_id", "district_id", "captured_before", "captured_after",
              "operator_name", "organization", "note")
 
+KEY_PREFIX = "cds_"
+MAX_KEYS = 10
+KEY_ACTIVE = "revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now())"
+KEY_FIELDS = "id, name, prefix, created_at, expires_at, last_used_at"
+
 hasher = PasswordHasher()
 DUMMY_HASH = hasher.hash("khong-ton-tai")
 
@@ -72,8 +77,31 @@ def user_json(u):
             "role": u["role"], "tbu_link": None}
 
 
-def current_user(cds_session: str | None = Cookie(None)):
-    if cds_session:
+def key_user(auth: str):
+    scheme, _, secret = auth.partition(" ")
+    if scheme.lower() != "bearer" or not secret.startswith(KEY_PREFIX):
+        return None
+    with connect() as conn:
+        u = conn.execute(
+            f"""SELECT u.*, k.id AS key_id,
+                       (k.last_used_at IS NULL OR k.last_used_at < now() - interval '1 minute') AS stale
+                FROM api_keys k JOIN users u ON u.id = k.user_id
+                WHERE k.key_hash = %s AND {KEY_ACTIVE} AND u.is_active""",
+            (token_hash(secret),)).fetchone()
+        if u:
+            key_id, stale = u.pop("key_id"), u.pop("stale")
+            if stale:  # ghi nhiều nhất một lần mỗi phút cho mỗi khóa
+                conn.execute("UPDATE api_keys SET last_used_at = now() WHERE id = %s", (key_id,))
+        return u
+
+
+def current_user(request: Request, cds_session: str | None = Cookie(None)):
+    auth = request.headers.get("authorization")
+    if auth is not None:  # có Authorization thì chỉ xét khóa API, không quay về cookie
+        u = key_user(auth)
+        if u:
+            return u
+    elif cds_session:
         with connect() as conn:
             u = conn.execute(
                 """SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id
@@ -84,8 +112,15 @@ def current_user(cds_session: str | None = Cookie(None)):
     raise err(401, "Chưa đăng nhập hoặc phiên đã hết hạn.")
 
 
+def session_user(request: Request, user=Depends(current_user)):
+    if "authorization" in request.headers:
+        raise err(403, "Khóa API không được dùng để quản lý khóa.")
+    return user
+
+
 def check_origin(request: Request):
-    if request.method in ("POST", "PUT", "DELETE"):
+    # Yêu cầu có Authorization không dùng cookie nên không thể bị giả mạo từ trang khác.
+    if request.method in ("POST", "PUT", "DELETE") and "authorization" not in request.headers:
         origin = request.headers.get("origin")
         if origin and urlparse(origin).netloc != request.headers.get("host"):
             raise err(403, "Nguồn yêu cầu không hợp lệ.")
@@ -151,6 +186,66 @@ def logout(cds_session: str | None = Cookie(None)):
 @api.get("/auth/me")
 def me(user=Depends(current_user)):
     return user_json(user)
+
+
+# ---- Khóa API ----
+
+class KeyCreate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    name: str = Field(min_length=1, max_length=60)
+    expires_in_days: int | None = Field(None, ge=1, le=365)
+
+
+def key_json(k):
+    return {"id": str(k["id"]), "name": k["name"], "prefix": k["prefix"],
+            "created_at": iso(k["created_at"]), "expires_at": iso(k["expires_at"]),
+            "last_used_at": iso(k["last_used_at"])}
+
+
+def list_keys(conn, user_id):
+    return conn.execute(f"SELECT {KEY_FIELDS} FROM api_keys WHERE user_id = %s AND revoked_at IS NULL "
+                        "ORDER BY created_at DESC", (user_id,)).fetchall()
+
+
+def create_key(conn, user_id, name, days):
+    """Trả về (hàng khóa, mã bí mật). Mã bí mật chỉ còn ở giá trị trả về, DB chỉ giữ băm."""
+    conn.execute("SELECT 1 FROM users WHERE id = %s FOR UPDATE", (user_id,))  # tạo khóa lần lượt, giữ đúng giới hạn
+    n = conn.execute(f"SELECT count(*) AS n FROM api_keys WHERE user_id = %s AND {KEY_ACTIVE}",
+                     (user_id,)).fetchone()["n"]
+    if n >= MAX_KEYS:
+        raise err(409, f"Mỗi tài khoản chỉ có tối đa {MAX_KEYS} khóa API đang dùng.")
+    secret = KEY_PREFIX + secrets.token_urlsafe(30)
+    row = conn.execute(
+        f"""INSERT INTO api_keys (user_id, name, prefix, key_hash, expires_at)
+            VALUES (%s, %s, %s, %s, now() + make_interval(days => %s)) RETURNING {KEY_FIELDS}""",
+        (user_id, name, secret[:12], token_hash(secret), days)).fetchone()
+    return row, secret
+
+
+@api.get("/keys")
+def read_keys(user=Depends(session_user)):
+    with connect() as conn:
+        return {"items": [key_json(k) for k in list_keys(conn, user["id"])]}
+
+
+@api.post("/keys", status_code=201)
+def add_key(body: KeyCreate, user=Depends(session_user)):
+    with connect() as conn:
+        row, secret = create_key(conn, user["id"], body.name, body.expires_in_days)
+    return {"key": key_json(row), "secret": secret}
+
+
+@api.delete("/keys/{key_id}", status_code=204)
+def revoke_key(key_id: UUID, user=Depends(session_user)):
+    with connect() as conn:
+        k = conn.execute("SELECT user_id FROM api_keys WHERE id = %s AND revoked_at IS NULL",
+                         (key_id,)).fetchone()
+        if not k:
+            raise err(404, "Không tìm thấy khóa.")
+        if user["role"] != "admin" and k["user_id"] != user["id"]:
+            raise err(403, "Bạn không có quyền với khóa này.")
+        conn.execute("UPDATE api_keys SET revoked_at = now() WHERE id = %s", (key_id,))
+    return Response(status_code=204)
 
 
 # ---- Việc ----

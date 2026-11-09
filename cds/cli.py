@@ -2,6 +2,7 @@ import argparse
 import getpass
 import os
 import sys
+from uuid import UUID
 
 import psycopg
 from argon2 import PasswordHasher
@@ -25,6 +26,51 @@ def create_user(args):
     print("Đã tạo tài khoản", args.username)
 
 
+def key_owner(conn, username):
+    u = conn.execute("SELECT id FROM users WHERE lower(username) = lower(%s)", (username,)).fetchone()
+    if not u:
+        sys.exit("Không có tài khoản này.")
+    return u["id"]
+
+
+def key_create(args):
+    from fastapi import HTTPException
+    from pydantic import ValidationError
+
+    from .app import KeyCreate, create_key
+    try:
+        body = KeyCreate(name=args.name, expires_in_days=args.days)
+    except ValidationError:
+        sys.exit("Tên khóa dài 1 đến 60 ký tự, số ngày từ 1 đến 365.")
+    init_db()
+    try:
+        with connect() as conn:
+            _, secret = create_key(conn, key_owner(conn, args.username), body.name, body.expires_in_days)
+    except HTTPException as e:
+        sys.exit(e.detail)
+    print("Hãy lưu khóa này ngay, hệ thống không hiển thị lại.", file=sys.stderr)
+    print(secret)
+
+
+def key_list(args):
+    from .app import iso, list_keys
+    init_db()
+    with connect() as conn:
+        for k in list_keys(conn, key_owner(conn, args.username)):
+            print(k["id"], k["prefix"], iso(k["expires_at"]) or "-", iso(k["last_used_at"]) or "-", k["name"],
+                  sep="\t")
+
+
+def key_revoke(args):
+    init_db()
+    with connect() as conn:
+        done = conn.execute("UPDATE api_keys SET revoked_at = now() WHERE id = %s AND revoked_at IS NULL "
+                            "RETURNING id", (args.key_id,)).fetchone()
+    if not done:
+        sys.exit("Không tìm thấy khóa.")
+    print("Đã thu hồi khóa", args.key_id)
+
+
 def serve(args):
     import uvicorn
     os.environ["CDS_ROLE"] = args.role
@@ -46,6 +92,23 @@ def main():
     s.add_argument("--name", default="")
     s.add_argument("--admin", action="store_true")
     s.set_defaults(func=create_user)
+
+    s = sub.add_parser("key", help="quản lý khóa API")
+    ks = s.add_subparsers(dest="action", required=True)
+
+    k = ks.add_parser("create", help="tạo khóa, in mã một lần")
+    k.add_argument("username")
+    k.add_argument("--name", required=True)
+    k.add_argument("--days", type=int)
+    k.set_defaults(func=key_create)
+
+    k = ks.add_parser("list", help="liệt kê khóa của một tài khoản")
+    k.add_argument("username")
+    k.set_defaults(func=key_list)
+
+    k = ks.add_parser("revoke", help="thu hồi khóa")
+    k.add_argument("key_id", type=UUID)
+    k.set_defaults(func=key_revoke)
 
     s = sub.add_parser("init-db", help="tạo bảng")
     s.set_defaults(func=lambda a: init_db())

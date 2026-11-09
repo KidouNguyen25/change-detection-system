@@ -42,6 +42,11 @@ export const deleteJob = (id) => request('DELETE', `/api/jobs/${id}`);
 export const createJob = (payload) => request('POST', '/api/jobs', payload);
 export const submitJob = (submitUrl) => request('POST', submitUrl);
 
+// Khóa API. Giá trị khóa (secret) chỉ có trong phản hồi của createKey.
+export const listKeys = async () => (await request('GET', '/api/keys')).items;
+export const createKey = (name, expiresInDays) => request('POST', '/api/keys', { name, expires_in_days: expiresInDays });
+export const revokeKey = (id) => request('DELETE', `/api/keys/${encodeURIComponent(id)}`);
+
 const asList = (d) => (Array.isArray(d) ? d : d.items);
 export const provinces = async () => asList(await request('GET', '/api/regions/provinces'));
 export const districts = async (provinceId) =>
