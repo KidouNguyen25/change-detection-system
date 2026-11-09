@@ -4,10 +4,11 @@ Lõi tính toán biến động tán cây từ cặp ảnh UAV RGB (ảnh trư�
 
 Thuật toán "lai" giữ nguyên số học của bản mẫu:
   1. Lưới phân tích chung (~0,25 m, căn theo lưới ảnh trước), mỗi ô tổng hợp các pixel gốc.
-  2. Đăng ký hình học bằng tương quan pha (bù lệch tịnh tiến).
-  3. Chuẩn hoá bức xạ tương đối bằng hồi quy bền, lặp 2 vòng.
+  2. Đăng ký hình học bằng tương quan pha: lệch chung, rồi lệch còn lại theo từng vùng 16 m (lệch ghép ảnh).
+  3. Chuẩn hoá bức xạ tương đối bằng hồi quy bền, lặp 2 vòng, thêm hệ số sửa sáng theo vùng (bóng mây).
   4. Vector thay đổi 5 chiều (độ xanh, L*, a*, b*, độ nhám), ngưỡng trễ.
-  5. Gán loại theo hướng vector và trạng thái tán; bỏ vùng nhỏ hơn ngưỡng diện tích.
+  5. Gán loại theo hướng vector và trạng thái tán (mất / đổi trên tán cũ cần có tán ở ảnh trước, tăng cây cần
+     có tán ở ảnh sau); bỏ vùng nhỏ hơn ngưỡng diện tích.
 
 Bản mẫu phân 4 loại thay đổi; ở đây gộp về 4 lớp của hệ thống:
   0 Không thay đổi, 1 Tăng cây, 2 Mất cây, 3 Thay đổi trên tán cũ.
@@ -17,21 +18,27 @@ Chỉ dùng numpy, scipy, OpenCV, scikit-image, rasterio.
 import logging
 import math
 import os
+import warnings
 
 import cv2
 import numpy as np
 import rasterio
 from rasterio.enums import ColorInterp, MaskFlags, Resampling
+from rasterio.crs import CRS
 from rasterio.errors import RasterioIOError
 from rasterio.transform import Affine
-from rasterio.warp import reproject, transform_bounds
+from rasterio.vrt import WarpedVRT
+from rasterio.warp import calculate_default_transform, reproject, transform_bounds
 from rasterio.windows import Window
 from scipy import ndimage as ndi
 from skimage.filters import apply_hysteresis_threshold
 
 log = logging.getLogger("cds.algorithm")
 
-PHIEN_BAN = "1.0"
+# Bộ nhớ đệm khối của GDAL mặc định 5 % RAM máy; đọc tuần tự không cần nhiều, đặt thấp để RAM đỉnh ổn định.
+os.environ.setdefault("GDAL_CACHEMAX", "128")
+
+PHIEN_BAN = "1.1"
 
 # Mã lớp -> tên, màu (dùng chung cho raster, SHP, bản đồ, lớp phủ web).
 LOP = {
@@ -67,6 +74,8 @@ THAM_SO_MAC_DINH = dict(
     uu_the_vung=1.0,
     ban_kinh_dong_nhat_o=1.5,
     dang_ky=True, chuan_hoa=True,
+    doi_xanh_lop3=2.5,            # |đổi độ xanh| tối thiểu để thành lớp 3
+    sigma_sang_m=10.0,            # độ trơn của hệ số sửa sáng theo vùng
 )
 
 
@@ -77,6 +86,29 @@ class DataError(ValueError):
 # ----------------------------------------------------------------------------
 # Đọc ảnh
 # ----------------------------------------------------------------------------
+def _ve_luoi_chuan(src, ten):
+    """Ảnh hệ toạ độ địa lý (độ) hoặc lưới xoay -> ảnh ảo ở hệ phẳng mét, lưới hướng bắc, đọc theo cửa sổ.
+    Hệ địa lý đổi sang UTM theo múi của tâm ảnh; lưới xoay giữ nguyên hệ toạ độ và kích thước pixel."""
+    t = src.transform
+    pts = [t @ (c, r) for c, r in ((0, 0), (src.width, 0), (0, src.height), (src.width, src.height))]
+    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+    khung = (min(xs), min(ys), max(xs), max(ys))
+    try:
+        if src.crs.is_geographic:
+            lon, lat = (khung[0] + khung[2]) / 2, (khung[1] + khung[3]) / 2
+            dst = CRS.from_epsg((32600 if lat >= 0 else 32700) + int((lon + 180) // 6) % 60 + 1)
+            dt, w, h = calculate_default_transform(src.crs, dst, src.width, src.height, *khung)
+        else:
+            dst, res = src.crs, math.hypot(t.a, t.d)
+            dt = Affine(res, 0.0, khung[0], 0.0, -res, khung[3])
+            w, h = math.ceil((khung[2] - khung[0]) / res), math.ceil((khung[3] - khung[1]) / res)
+        has_alpha = ColorInterp.alpha in src.colorinterp
+        return WarpedVRT(src, crs=dst, transform=dt, width=w, height=h, resampling=Resampling.bilinear,
+                         add_alpha=not has_alpha)
+    except Exception as e:
+        raise DataError(f"Không nắn được ảnh '{ten}' về lưới mét hướng bắc: {e}")
+
+
 class Anh:
     def __init__(self, path):
         ten = os.path.basename(path)
@@ -84,31 +116,30 @@ class Anh:
             self.ds = rasterio.open(path)
         except RasterioIOError as e:
             raise DataError(f"Không mở được ảnh '{ten}': {e}")
+        self.goc = None
         ds = self.ds
         if ds.count < 3:
             raise DataError(f"Ảnh '{ten}' chỉ có {ds.count} kênh; cần ảnh màu R, G, B.")
         t = ds.transform
         if t == Affine.identity():
             raise DataError(f"Ảnh '{ten}' chưa có toạ độ (cần GeoTIFF đã nắn).")
-        if abs(t.b) > 1e-12 or abs(t.d) > 1e-12:
-            raise DataError(f"Ảnh '{ten}' bị xoay lưới - chưa hỗ trợ, hãy xuất lại ảnh không xoay.")
         if ds.crs is None:
             raise DataError(f"Ảnh '{ten}' không có hệ toạ độ.")
-        if ds.crs.is_geographic:
-            raise DataError(f"Ảnh '{ten}' ở hệ toạ độ địa lý (độ). "
-                            "Hãy dùng ảnh ở hệ toạ độ phẳng mét (VN-2000, UTM...).")
-        self.crs = ds.crs
-        self.x0, self.y0 = t.c, t.f
-        self.W, self.H = ds.width, ds.height
-        self.res = abs(t.a)
-        if abs(abs(t.e) - self.res) > 1e-6 * self.res:
-            log.warning("Pixel không vuông (%.5f x %.5f) - dùng kích thước theo trục x", t.a, t.e)
         # tìm kênh R, G, B theo colorinterp (mặc định 1,2,3)
         ci = {c: i + 1 for i, c in enumerate(ds.colorinterp)}
         if all(c in ci for c in (ColorInterp.red, ColorInterp.green, ColorInterp.blue)):
             self.bands = [ci[ColorInterp.red], ci[ColorInterp.green], ci[ColorInterp.blue]]
         else:
             self.bands = [1, 2, 3]
+        if ds.crs.is_geographic or abs(t.b) > 1e-12 or abs(t.d) > 1e-12:
+            self.goc, self.ds = ds, _ve_luoi_chuan(ds, ten)      # hệ độ hoặc lưới xoay: nắn về lưới mét hướng bắc
+            ds, t = self.ds, self.ds.transform
+        self.crs = ds.crs
+        self.x0, self.y0 = t.c, t.f
+        self.W, self.H = ds.width, ds.height
+        self.res = abs(t.a)
+        if abs(abs(t.e) - self.res) > 1e-6 * self.res:
+            log.warning("Pixel không vuông (%.5f x %.5f) - dùng kích thước theo trục x", t.a, t.e)
         self.scale = 1.0
         if ds.dtypes[self.bands[0] - 1] != "uint8":
             self.scale = self._uoc_he_so()
@@ -125,6 +156,11 @@ class Anh:
                 vals.append(np.percentile(arr, 99.8))
         hi = max(vals) if vals else 255.0
         return 255.0 / hi if hi > 0 else 1.0
+
+    def dong(self):
+        self.ds.close()
+        if self.goc is not None:
+            self.goc.close()
 
     def khung(self):
         return self.x0, self.y0 - self.H * self.res, self.x0 + self.W * self.res, self.y0   # xmin, ymin, xmax, ymax
@@ -255,12 +291,65 @@ def dang_ky_hinh_hoc(f1, f2, valid):
     return dict(dx=sx, dy=sy, ap_dung=ap_dung)
 
 
+def truong_lech_cuc_bo(f1, f2, valid, dx, dy, khoi=64, buoc=32):
+    """Lệch còn lại theo từng vùng sau khi đã bù lệch chung: tương quan pha trên các khối, lọc trung vị
+    để bỏ khối bị vùng thay đổi chi phối, nội suy thành trường trơn. Trả về (dx, dy) cỡ ảnh hoặc None."""
+    h, w = valid.shape
+    if min(h, w) < 2 * khoi or valid.sum() < 1000:
+        return None
+    a = f1["Y"].astype(np.float32).copy()
+    b = cv2.warpAffine(f2["Y"].astype(np.float32), np.float32([[1, 0, -dx], [0, 1, -dy]]), (w, h),
+                       flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
+    a[~valid] = float(a[valid].mean()); b[~valid] = float(b[valid].mean())
+    y0s = sorted(set(list(range(0, h - khoi + 1, buoc)) + [h - khoi]))
+    x0s = sorted(set(list(range(0, w - khoi + 1, buoc)) + [w - khoi]))
+    win = cv2.createHanningWindow((khoi, khoi), cv2.CV_32F)
+    sx = np.full((len(y0s), len(x0s)), np.nan, np.float32); sy = sx.copy()
+    for i, y0 in enumerate(y0s):
+        for j, x0 in enumerate(x0s):
+            if valid[y0:y0 + khoi, x0:x0 + khoi].mean() < 0.9:
+                continue
+            # phaseCorrelate nhân cửa sổ vào chính mảng đầu vào: phải đưa bản sao, khối chồng nhau
+            (u, v), resp = cv2.phaseCorrelate(a[y0:y0 + khoi, x0:x0 + khoi].copy(), b[y0:y0 + khoi, x0:x0 + khoi].copy(), win)
+            if resp >= 0.05 and abs(u) < 3 and abs(v) < 3:
+                sx[i, j], sy[i, j] = u, v
+    if np.isfinite(sx).mean() < 0.3:
+        return None
+    for g in (sx, sy):
+        pad = np.pad(g, 1, constant_values=np.nan)
+        win3 = np.stack([pad[i:i + g.shape[0], j:j + g.shape[1]] for i in range(3) for j in range(3)])
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)          # khối không có hàng xóm hợp lệ
+            med = np.nanmedian(win3, axis=0)
+        g[:] = np.where(np.isfinite(g) & (np.abs(g - med) > 0.5), np.nan, g)         # khối lệch hẳn xung quanh: bỏ
+    out = []
+    cy = np.array(y0s, np.float32) + khoi / 2.0; cx = np.array(x0s, np.float32) + khoi / 2.0
+    ys = np.clip(np.interp(np.arange(h), cy, np.arange(len(cy))), 0, len(cy) - 1).astype(np.float32)
+    xs = np.clip(np.interp(np.arange(w), cx, np.arange(len(cx))), 0, len(cx) - 1).astype(np.float32)
+    for g in (sx, sy):
+        ok = np.isfinite(g).astype(np.float32)
+        num = ndi.gaussian_filter(np.where(ok > 0, g, 0), 1.0, mode="nearest")
+        den = ndi.gaussian_filter(ok, 1.0, mode="nearest")
+        g = np.where(den > 1e-3, num / np.maximum(den, 1e-3), 0).astype(np.float32)
+        out.append(cv2.remap(g, np.tile(xs, (h, 1)), np.tile(ys[:, None], (1, w)), cv2.INTER_LINEAR,
+                             borderMode=cv2.BORDER_REPLICATE))
+    return out[0], out[1]
+
+
 def dich_chuyen(f, dx, dy):
-    M = np.float32([[1, 0, -dx], [0, 1, -dy]])
+    """Dịch ảnh sau: ảnh mới tại (x, y) lấy giá trị tại (x + dx, y + dy). dx, dy là số hoặc mảng cỡ ảnh."""
     out = {}
+    if np.isscalar(dx):
+        M = np.float32([[1, 0, -dx], [0, 1, -dy]])
+        for k, x in f.items():
+            out[k] = cv2.warpAffine(x.astype(np.float32), M, (x.shape[1], x.shape[0]), flags=cv2.INTER_LINEAR,
+                                    borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+        return out
+    h, w = dx.shape
+    mx = (np.arange(w, dtype=np.float32)[None, :] + dx).astype(np.float32)
+    my = (np.arange(h, dtype=np.float32)[:, None] + dy).astype(np.float32)
     for k, x in f.items():
-        out[k] = cv2.warpAffine(x.astype(np.float32), M, (x.shape[1], x.shape[0]), flags=cv2.INTER_LINEAR,
-                                borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+        out[k] = cv2.remap(x.astype(np.float32), mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
     return out
 
 
@@ -291,6 +380,26 @@ def chuan_hoa_buc_xa(f1, f2, valid, loai_tru=None, n=400000, seed=0):
         out[k] = (a * f2[k] + b).astype(np.float32)
     a, b = he_so["Y"]
     out["Y2"] = (a * a * f2["Y2"] + 2 * a * b * f2["Y"] + b * b).astype(np.float32)
+    return out
+
+
+def chuan_hoa_cuc_bo(f1, f2, valid, sigma_o, loai_tru=None):
+    """Sửa độ sáng đổi chậm theo vùng (bóng mây, loang sáng) mà hồi quy chung không bắt được.
+    Lấy tỉ số sáng ảnh sau / ảnh trước, chỉ trên các ô có tỉ số R, G, B cùng nhau (chỉ sáng tối đổi, màu giữ),
+    làm trơn Gauss rồi chia ra. Vùng đổi thật (đổi màu) tự bị loại nên không bị hấp thụ vào hệ số sửa."""
+    eps = 2.0
+    lr, lg, lb, ly = [np.log((f2[k] + eps) / (f1[k] + eps)) for k in ("R", "G", "B", "Y")]
+    w = np.exp(-(np.maximum(np.abs(lr - lg), np.abs(lb - lg)) / 0.06) ** 2).astype(np.float32) * valid
+    if loai_tru is not None:
+        w = w * ~loai_tru
+    num = cv2.GaussianBlur(ly * w, (0, 0), sigma_o)
+    den = cv2.GaussianBlur(w, (0, 0), sigma_o)
+    g = np.where(den > 0.02, num / np.maximum(den, 1e-6), 0.0).clip(-0.7, 0.7).astype(np.float32)
+    k = np.exp(-g)
+    out = dict(f2)
+    for key in ("R", "G", "B", "Y"):
+        out[key] = (f2[key] * k).astype(np.float32)
+    out["Y2"] = (f2["Y2"] * k * k).astype(np.float32)
     return out
 
 
@@ -415,12 +524,15 @@ def phat_hien(d1, d2, valid, P, cell_m2):
     sigr = {k: max(san[k], _sd_ben(Dr[k], valid)) for k in keys}
     M = np.sqrt(sum((D[k] / sig[k]) ** 2 for k in keys) / 5.0); M[~valid] = 0
     Mr = np.sqrt(sum((Dr[k] / sigr[k]) ** 2 for k in keys) / 5.0); Mr[~valid] = 0
+    del Dr                                                    # giải phóng sớm: ảnh 10000 x 10000 đã gần 1 GB
     c = apply_hysteresis_threshold(M, P["k_thap"], P["k_cao"]) & valid
+    del M
     if P["ban_kinh_dong_o"] > 0:
         c = cv2.morphologyEx(c.astype(np.uint8), cv2.MORPH_CLOSE, _dia(P["ban_kinh_dong_o"])).astype(bool) & valid
     if P["nguong_cat_vien"] > 0:
         inner = cv2.erode(c.astype(np.uint8), _dia(P["ban_kinh_vien_o"])).astype(bool)
         c = inner | (c & (Mr >= P["nguong_cat_vien"]))
+    del Mr
     ts = otsu(np.concatenate([d1["sd"][valid][::5], d2["sd"][valid][::5]]))
     lab, n = ndi.label(c, ST8)
     if n:
@@ -441,10 +553,15 @@ def phat_hien(d1, d2, valid, P, cell_m2):
     g1s = _tb_trong(d1["g"], c, s); g2s = _tb_trong(d2["g"], c, s)
     tau_s = P["nguong_nham_ti_le"] * sd_tan
     giam = c & (Sg < 0); tang = c & ~giam
-    mat = giam & (g2s < tg + P["bien_xanh"]) & ((Ss < -tau_s) | (Sz < P["nguong_z"]))
-    rat_tot = tang & (g1s < tg + P["bien_xanh"]) & ((Ss > tau_s) | (Sz > -P["nguong_z"]))
+    # Mất / đổi trên tán cũ cần có tán ở ảnh trước; tăng cây cần có tán ở ảnh sau. Đổi tông nền trống
+    # (bùn ướt, nước triều) không có tán ở bên nào nên không thành loại nào.
+    co_tan_truoc = g1s >= tg - P["bien_xanh"]
+    co_tan_sau = g2s >= tg - P["bien_xanh"]
+    mat = giam & co_tan_truoc & (g2s < tg + P["bien_xanh"]) & ((Ss < -tau_s) | (Sz < P["nguong_z"]))
+    rat_tot = tang & co_tan_sau & (g1s < tg + P["bien_xanh"]) & ((Ss > tau_s) | (Sz > -P["nguong_z"]))
     cls = np.zeros(c.shape, np.uint8)
-    cls[tang] = 2; cls[rat_tot] = 1; cls[giam] = 3; cls[mat] = 4
+    doi_xanh = np.abs(Sg) >= P["doi_xanh_lop3"]      # lớp 3 là đổi độ xanh; chỉ tối đi (bóng) thì không tính
+    cls[tang & co_tan_truoc & doi_xanh] = 2; cls[rat_tot] = 1; cls[giam & co_tan_truoc & doi_xanh] = 3; cls[mat] = 4
     if P["uu_the_vung"] < 1.0:
         lab, n = ndi.label(c, ST8)
         if n:
@@ -483,19 +600,26 @@ def tinh_bien_dong(anh_truoc, anh_sau, min_area_m2=50.0, progress=None):
         bao(25)
         f2_goc = dac_trung_anh_sau(a2, a1, luoi)
     finally:
-        a1.ds.close(); a2.ds.close()
+        a1.dong(); a2.dong()
     bao(45)
     valid = (f1["v"] > 0.99) & (f2_goc["v"] > 0.99)
     if valid.sum() < 1000:
         raise DataError("Phần chồng lấp có dữ liệu ở cả hai ảnh quá nhỏ.")
     if P["dang_ky"]:
         dk = dang_ky_hinh_hoc(f1, f2_goc, valid)
-        if dk["ap_dung"]:
-            f2_goc = dich_chuyen(f2_goc, dk["dx"], dk["dy"])
+        gx, gy = (dk["dx"], dk["dy"]) if dk["ap_dung"] else (0.0, 0.0)
+        cb = truong_lech_cuc_bo(f1, f2_goc, valid, gx, gy)
+        if cb is not None:
+            f2_goc = dich_chuyen(f2_goc, cb[0] + gx, cb[1] + gy)
+        elif dk["ap_dung"]:
+            f2_goc = dich_chuyen(f2_goc, gx, gy)
+        if cb is not None or dk["ap_dung"]:
             valid = (f1["v"] > 0.99) & (f2_goc["v"] > 0.99)
     bao(55)
     d1 = dan_xuat(f1)
     f2 = chuan_hoa_buc_xa(f1, f2_goc, valid) if P["chuan_hoa"] else f2_goc
+    if P["chuan_hoa"]:
+        f2 = chuan_hoa_cuc_bo(f1, f2, valid, P["sigma_sang_m"] / luoi["cell"])
     d2 = dan_xuat(f2)
     cls, c = phat_hien(d1, d2, valid, P, cell_m2)
     bao(70)
@@ -503,6 +627,7 @@ def tinh_bien_dong(anh_truoc, anh_sau, min_area_m2=50.0, progress=None):
         # vòng 2: chuẩn hoá lại, loại trừ vùng vừa phát hiện thay đổi
         loai_tru = cv2.dilate(c.astype(np.uint8), _dia(3)).astype(bool)
         f2 = chuan_hoa_buc_xa(f1, f2_goc, valid, loai_tru=loai_tru)
+        f2 = chuan_hoa_cuc_bo(f1, f2, valid, P["sigma_sang_m"] / luoi["cell"], loai_tru=loai_tru)
         d2 = dan_xuat(f2)
         cls, c = phat_hien(d1, d2, valid, P, cell_m2)
     bao(85)
