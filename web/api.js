@@ -53,12 +53,13 @@ export const districts = async (provinceId) =>
   asList(await request('GET', '/api/regions/districts?province_id=' + encodeURIComponent(provinceId)));
 
 // PUT tệp thô, có tiến độ. onProgress nhận số từ 0 đến 1.
-export function uploadFile(url, file, onProgress) {
+export function uploadFile(url, file, onProgress, imageName) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('PUT', url);
     xhr.withCredentials = true;
     xhr.setRequestHeader('X-File-Name', encodeURIComponent(file.name));
+    if (imageName) xhr.setRequestHeader('X-Image-Name', encodeURIComponent(imageName));
     xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(e.loaded / e.total); };
     xhr.onerror = () => reject(new ApiError('Không kết nối được máy chủ.', 0));
     xhr.onload = () => {

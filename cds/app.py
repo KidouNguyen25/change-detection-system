@@ -1,6 +1,7 @@
 import hashlib
 import mimetypes
 import os
+import re
 import secrets
 import shutil
 import threading
@@ -31,6 +32,8 @@ COOKIE = "cds_session"
 SESSION_HOURS = 8
 MAX_UPLOAD = 4 * 1024**3
 ROLES = ("before", "after")
+MAX_FLYCAM_IMAGES = 100
+FLYCAM_FILE = re.compile(r"[A-Za-z0-9_-]+\.(png|json)")  # tệp kết quả flycam, đặt theo tên ảnh
 SHP_PARTS = ("shp", "shx", "dbf", "prj", "cpg")
 FILES = (
     {f"bien_dong.{e}" for e in SHP_PARTS}
@@ -262,8 +265,10 @@ class JobCreate(BaseModel):
 JOB_SELECT = "SELECT j.*, u.username FROM jobs j LEFT JOIN users u ON u.id = j.created_by"
 
 
-def out_files(job_id):
+def out_files(job_id, flycam=False):
     d = job_dir(job_id) / "out"
+    if flycam:
+        return sorted(p.name for p in d.glob("*") if p.is_file() and FLYCAM_FILE.fullmatch(p.name))
     return sorted(n for n in FILES if (d / n).is_file() and not n.endswith(SHP_PARTS[1:]))
 
 
@@ -284,7 +289,7 @@ def job_json(j, detail=False):
     }
     if detail and done:
         out["result"] = result
-        out["files"] = out_files(j["id"])
+        out["files"] = out_files(j["id"], j["job_type"] == "flycam")
     return out
 
 
@@ -302,22 +307,25 @@ def own_or_admin(j, user):
 
 @api.post("/jobs", status_code=201)
 def create_job(body: JobCreate, user=Depends(current_user)):
-    if body.job_type != "uav":
-        raise err(400, "Bản demo chỉ hỗ trợ loại việc UAV.")
+    if body.job_type not in ("uav", "flycam"):
+        raise err(400, "Bản demo chỉ hỗ trợ loại việc UAV và flycam.")
     if body.before_image or body.after_image:
         raise err(400, "Bản demo chưa hỗ trợ chọn ảnh từ thư viện. Hãy tải ảnh lên.")
-    min_area = body.params.get("min_area_m2", 50)
-    if isinstance(min_area, bool) or not isinstance(min_area, (int, float)) or min_area <= 0:
-        raise err(400, "Diện tích tối thiểu phải là số dương.")
+    flycam = body.job_type == "flycam"
+    key, default = ("min_pixels", 100) if flycam else ("min_area_m2", 50)
+    value = body.params.get(key, default)
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
+        raise err(400, "Ngưỡng tối thiểu phải là số dương.")
+    params = {key: value, "images": {}} if flycam else {key: value}
     meta = {k: body.metadata.get(k) for k in META_KEYS}
     with connect() as conn:
         row = conn.execute(
-            "INSERT INTO jobs (name, job_type, params, metadata, created_by) VALUES (%s, 'uav', %s, %s, %s) RETURNING id",
-            (body.name, Jsonb({"min_area_m2": min_area}), Jsonb(meta), user["id"])).fetchone()
+            "INSERT INTO jobs (name, job_type, params, metadata, created_by) VALUES (%s, %s, %s, %s, %s) RETURNING id",
+            (body.name, body.job_type, Jsonb(params), Jsonb(meta), user["id"])).fetchone()
         job = get_job(conn, row["id"])
     base = f"/api/jobs/{row['id']}"
     return {"job": job_json(job),
-            "upload_urls": {r: f"{base}/images/{r}" for r in ROLES},
+            "upload_urls": {} if flycam else {r: f"{base}/images/{r}" for r in ROLES},
             "submit_url": f"{base}/submit"}
 
 
@@ -331,10 +339,14 @@ def inspect_raster(path):
 
 @api.put("/jobs/{job_id}/images/{role}")
 async def upload_image(job_id: UUID, role: str, request: Request, user=Depends(current_user)):
-    if role not in ROLES:
-        raise err(404, "Không tìm thấy loại ảnh.")
     with connect() as conn:
         j = get_job(conn, job_id)
+    flycam = j["job_type"] == "flycam"
+    # flycam: role là số thứ tự ảnh 1..MAX_FLYCAM_IMAGES; UAV: before hoặc after
+    if flycam and not (role.isascii() and role.isdigit() and 1 <= int(role) <= MAX_FLYCAM_IMAGES):
+        raise err(404, "Không tìm thấy vị trí ảnh.")
+    if not flycam and role not in ROLES:
+        raise err(404, "Không tìm thấy loại ảnh.")
     own_or_admin(j, user)
     if j["status"] != "waiting_images":
         raise err(409, "Việc không còn ở bước tải ảnh.")
@@ -363,16 +375,22 @@ async def upload_image(job_id: UUID, role: str, request: Request, user=Depends(c
             raise err(400, "Tệp tải lên không đủ dung lượng.")
         info = await run_in_threadpool(inspect_raster, part)
         if info is None:
-            raise err(400, "Không đọc được ảnh. Hãy dùng tệp GeoTIFF.")
+            raise err(400, "Không đọc được ảnh. Hãy dùng JPEG, PNG hoặc TIFF." if flycam
+                      else "Không đọc được ảnh. Hãy dùng tệp GeoTIFF.")
         if info[2] < 3:
             raise err(400, "Ảnh phải có ít nhất 3 băng.")
         os.replace(part, d / role)
     finally:
         part.unlink(missing_ok=True)
     with connect() as conn:
-        col = f"{role}_image"
-        conn.execute(f"UPDATE jobs SET {col} = %s WHERE id = %s AND status = 'waiting_images'",
-                     (file_name, job_id))
+        if flycam:
+            label = unquote(request.headers.get("x-image-name", "")).strip()[:120] or Path(file_name).stem
+            conn.execute("""UPDATE jobs SET params = jsonb_set(params, ARRAY['images', %s::text], %s)
+                            WHERE id = %s AND status = 'waiting_images'""",
+                         (role, Jsonb({"file_name": file_name, "name": label}), job_id))
+        else:
+            conn.execute(f"UPDATE jobs SET {role}_image = %s WHERE id = %s AND status = 'waiting_images'",
+                         (file_name, job_id))
     return {"job_id": str(job_id), "role": role, "file_name": file_name,
             "width": info[0], "height": info[1], "band_count": info[2]}
 
@@ -384,9 +402,12 @@ def submit_job(job_id: UUID, user=Depends(current_user)):
         own_or_admin(j, user)
         if j["status"] != "waiting_images":
             raise err(409, "Việc đã được gửi.")
-        if not j["before_image"]:
+        if j["job_type"] == "flycam":
+            if not j["params"].get("images"):
+                raise err(400, "Chưa có ảnh nào.")
+        elif not j["before_image"]:
             raise err(400, "Chưa có ảnh trước.")
-        if not j["after_image"]:
+        elif not j["after_image"]:
             raise err(400, "Chưa có ảnh sau.")
         conn.execute("UPDATE jobs SET status = 'queued', queued_at = now(), step = 'Trong hàng đợi' WHERE id = %s",
                      (job_id,))
@@ -433,10 +454,10 @@ def delete_job(job_id: UUID, user=Depends(current_user)):
 
 @api.get("/jobs/{job_id}/files/{name}")
 def job_file(job_id: UUID, name: str, download: int = 0, user=Depends(current_user)):
-    if name not in FILES:
-        raise err(400, "Tên tệp không hợp lệ.")
     with connect() as conn:
-        get_job(conn, job_id)
+        j = get_job(conn, job_id)
+    if name not in FILES and not (j["job_type"] == "flycam" and FLYCAM_FILE.fullmatch(name)):
+        raise err(400, "Tên tệp không hợp lệ.")
     path = job_dir(job_id) / "out" / name
     if not path.is_file():
         raise err(404, "Không có tệp này.")

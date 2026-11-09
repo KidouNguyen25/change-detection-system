@@ -30,6 +30,24 @@ def _child(before, after, out_dir, min_area_m2, q):
         q.put(("error", GENERIC_ERROR))
 
 
+def _child_flycam(images, out_dir, min_pixels, q):
+    try:
+        from cds.flycam import DataError, analyze_many
+    except Exception:
+        q.put(("error", GENERIC_ERROR))
+        return
+
+    def progress(percent, step=""):
+        q.put(("progress", float(percent) / 100, str(step)))
+
+    try:
+        q.put(("done", analyze_many(images, out_dir, min_pixels, progress)))
+    except DataError as e:
+        q.put(("error", str(e)))
+    except Exception:
+        q.put(("error", GENERIC_ERROR))
+
+
 def _json_default(o):
     return o.item() if hasattr(o, "item") else str(o)
 
@@ -41,7 +59,7 @@ def _claim():
                       progress = 0, step = 'Đang bắt đầu', message = ''
                WHERE id = (SELECT id FROM jobs WHERE status = 'queued'
                            ORDER BY queued_at FOR UPDATE SKIP LOCKED LIMIT 1)
-               RETURNING id, params""").fetchone()
+               RETURNING id, job_type, params""").fetchone()
 
 
 def _update(job_id, sql, *args):
@@ -54,12 +72,17 @@ def _run(job):
     d = job_dir(job_id)
     out_dir = d / "out"
     out_dir.mkdir(parents=True, exist_ok=True)
-    min_area = (job["params"] or {}).get("min_area_m2", 50)
+    params = job["params"] or {}
 
     ctx = multiprocessing.get_context("spawn")
     q = ctx.Queue()
-    proc = ctx.Process(target=_child, args=(
-        str(d / "in" / "before"), str(d / "in" / "after"), str(out_dir), min_area, q))
+    if job["job_type"] == "flycam":
+        images = [(v["name"], str(d / "in" / k)) for k, v in sorted(params.get("images", {}).items(),
+                                                                    key=lambda kv: int(kv[0]))]
+        proc = ctx.Process(target=_child_flycam, args=(images, str(out_dir), params.get("min_pixels", 100), q))
+    else:
+        proc = ctx.Process(target=_child, args=(
+            str(d / "in" / "before"), str(d / "in" / "after"), str(out_dir), params.get("min_area_m2", 50), q))
     proc.start()
     outcome = None
     while outcome is None:

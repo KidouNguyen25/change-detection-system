@@ -1,3 +1,4 @@
+import urllib.parse
 import uuid
 
 import psycopg
@@ -62,7 +63,7 @@ def test_create_job(client):
     assert body["job"]["status"] == "waiting_images"
     assert body["submit_url"].endswith("/submit")
     assert client.post("/api/jobs/" + body["job"]["job_id"] + "/submit").status_code == 400
-    assert client.post("/api/jobs", json={"job_type": "flycam"}).status_code == 400
+    assert client.post("/api/jobs", json={"job_type": "sentinel2"}).status_code == 400
     assert client.get("/api/jobs?created_by=me").json()["total"] >= 1
 
 
@@ -75,3 +76,49 @@ def test_delete_permission(client):
     login(client, make_user(admin=True))
     assert client.delete(f"/api/jobs/{job_id}").status_code == 204
     assert client.get(f"/api/jobs/{job_id}").status_code == 404
+
+
+def _png(color):
+    import cv2
+    import numpy as np
+    ok, buf = cv2.imencode(".png", np.full((60, 80, 3), color, np.uint8))
+    return buf.tobytes()
+
+
+def _put(client, job_id, role, data, file_name, image_name=None):
+    h = {"X-File-Name": urllib.parse.quote(file_name)}
+    if image_name:
+        h["X-Image-Name"] = urllib.parse.quote(image_name)
+    return client.put(f"/api/jobs/{job_id}/images/{role}", content=data, headers=h)
+
+
+def test_flycam_upload_and_run(client, tmp_path):
+    from cds import worker
+    login(client, make_user())
+    r = client.post("/api/jobs", json={"job_type": "flycam", "params": {"min_pixels": 50}})
+    assert r.status_code == 201
+    job_id = r.json()["job"]["job_id"]
+    assert r.json()["upload_urls"] == {}
+    assert client.post(f"/api/jobs/{job_id}/submit").status_code == 400  # chưa có ảnh
+    assert _put(client, job_id, "0", _png((110, 130, 150)), "x.png").status_code == 404
+    assert _put(client, job_id, "101", _png((110, 130, 150)), "x.png").status_code == 404
+    assert _put(client, job_id, "1", b"khong phai anh", "x.png").status_code == 400
+    assert _put(client, job_id, "1", _png((110, 130, 150)), "dat_trong.png").status_code == 200
+    assert _put(client, job_id, "2", _png((70, 150, 70)), "rung.png", "Rừng đước").status_code == 200
+    j = client.get(f"/api/jobs/{job_id}").json()
+    assert j["params"]["images"]["1"]["name"] == "dat_trong"  # không đặt tên thì lấy tên tệp
+    assert j["params"]["images"]["2"]["name"] == "Rừng đước"
+    assert client.post(f"/api/jobs/{job_id}/submit").json()["job"]["status"] == "queued"
+
+    with connect() as conn:
+        job = conn.execute("SELECT id, job_type, params FROM jobs WHERE id = %s", (job_id,)).fetchone()
+    worker._run(job)
+    done = client.get(f"/api/jobs/{job_id}").json()
+    assert done["status"] == "done"
+    assert done["areas"] is None
+    assert [i["name"] for i in done["result"]["images"]] == ["dat_trong", "Rừng đước"]
+    assert {"dat_trong.png", "dat_trong.json", "Rung_duoc.png", "Rung_duoc.json", "thong_ke.json"} <= set(done["files"])
+    f = client.get(f"/api/jobs/{job_id}/files/Rung_duoc.json")
+    assert f.status_code == 200 and f.json()["name"] == "Rừng đước"
+    assert client.get(f"/api/jobs/{job_id}/files/..%2Fx.json").status_code in (400, 404)
+    assert client.get(f"/api/jobs/{job_id}/files/bao_cao.json").status_code == 404

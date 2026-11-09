@@ -88,7 +88,7 @@ Script có thể gửi `Authorization: Bearer cds_...` thay cho cookie, xem mụ
 }
 ```
 
-`result` và `files` chỉ có ở `GET /api/jobs/{id}` khi job `done`. Với flycam, `areas` là `null` và `result.pixels` chứa số pixel theo lớp.
+`result` và `files` chỉ có ở `GET /api/jobs/{id}` khi job `done`. Với flycam, `areas` là `null` và `result.images` liệt kê từng ảnh (xem mục 6, tệp flycam).
 
 | `status` | `status_label` |
 |---|---|
@@ -242,7 +242,7 @@ Cần phiên. Body giống `POST /api/auth/tbu/login`.
 | `job_type` | Có | `uav` hoặc `flycam` |
 | `name` | Không | Tối đa 120 ký tự |
 | `params.min_area_m2` | Không | Chỉ `uav`, mặc định 50 |
-| `params.min_pixels` | Không | Chỉ `flycam` |
+| `params.min_pixels` | Không | Chỉ `flycam`, mặc định 100. Vùng xanh và tán nhỏ hơn số điểm ảnh này bị bỏ |
 | `before_image`, `after_image` | Không | Đường dẫn từ `/api/library`. Có thì phải có cả hai, và job vào hàng đợi ngay |
 | `metadata` | Không | Xem REQ-DB-1 |
 
@@ -261,12 +261,13 @@ Cần phiên. Body giống `POST /api/auth/tbu/login`.
 
 ### `PUT /api/jobs/{id}/images/{role}`
 
-`role` là `before` hoặc `after`. Thân yêu cầu là nội dung tệp.
+`role` là `before` hoặc `after` với `uav`. Với `flycam`, `role` là số thứ tự ảnh từ 1 đến 100, tải được nhiều ảnh, và `upload_urls` của job là `{}`. Thân yêu cầu là nội dung tệp.
 
 | Header | Bắt buộc | Ghi chú |
 |---|---|---|
 | `Content-Length` | Có | Tối đa 4 GB |
 | `X-File-Name` | Có | Tên tệp, mã hóa URL |
+| `X-Image-Name` | Không | Chỉ `flycam`. Tên ảnh, mã hóa URL, tối đa 120 ký tự. Bỏ trống thì lấy tên tệp bỏ phần mở rộng |
 
 `200`:
 
@@ -274,11 +275,11 @@ Cần phiên. Body giống `POST /api/auth/tbu/login`.
 {"job_id": "7f2d...", "role": "before", "file_name": "truoc.tif", "width": 12000, "height": 9000, "band_count": 3}
 ```
 
-Lỗi: `400` tệp không đọc được hoặc sai định dạng; `404`; `409` job không ở `waiting_images`; `411`; `413`.
+Với `flycam`, ảnh là JPEG, PNG hoặc TIFF, không cần tọa độ. Lỗi: `400` tệp không đọc được hoặc sai định dạng; `404` (kể cả `role` flycam ngoài 1 đến 100); `409` job không ở `waiting_images`; `411`; `413`.
 
 ### `POST /api/jobs/{id}/submit`
 
-`200` trả `{"job": {...}}`. Thiếu ảnh: `400`. Sai trạng thái: `409`.
+`200` trả `{"job": {...}}`. Thiếu ảnh: `400` (`flycam` cần ít nhất một ảnh). Sai trạng thái: `409`.
 
 ### `GET /api/jobs`
 
@@ -305,7 +306,41 @@ Trả nội dung tệp. Thêm `?download=1` để trình duyệt tải về. Tê
 
 Tệp UAV và Sentinel-2: `bien_dong.shp` cùng các tệp đi kèm, `lop_bien_dong.tif`, `ban_do_bien_dong.png`, `ban_do_bien_dong.pdf`, `bao_cao.html`, `bao_cao.json`, `dien_tich.csv`, `danh_sach_vung.csv`, `ket_qua.zip`.
 
-Tệp flycam: `ban_do_bien_dong.png`, `thong_ke.json`.
+Tệp flycam, với mỗi ảnh đặt tên `<tên>`:
+
+- `<tên>.png`: ảnh chồng lớp gồm hai nửa. Nửa trái: vùng xanh, khung bao tán (đỏ), vạch ngang là ranh giới vùng gần ống kính. Nửa phải: bản đồ mật độ phủ xanh tương đối.
+- `<tên>.json`: dữ liệu khung bao và thống kê của ảnh.
+- `thong_ke.json`: tóm tắt mọi ảnh.
+
+`<tên>` là tên ảnh bỏ dấu, ký tự ngoài chữ, số, `_`, `-` đổi thành `_`; trùng tên thì thêm `_2`, `_3`. Danh sách tệp có trong `files` của `GET /api/jobs/{id}`.
+
+`result` của job flycam:
+
+```json
+{
+  "images": [
+    {"name": "Rừng đước", "file_base": "Rung_duoc", "png": "Rung_duoc.png", "json": "Rung_duoc.json",
+     "width": 2000, "height": 1498, "green_cover_pct": 34.7, "crown_count": 105, "error": null}
+  ],
+  "failed": 0,
+  "note": "Ước lượng cho vùng gần ống kính, không đổi ra diện tích. Không phải số cây của cả ảnh."
+}
+```
+
+Ảnh lỗi có `error` và không có tệp kết quả, các ảnh khác vẫn chạy. Mọi ảnh lỗi thì job `failed`.
+
+`<tên>.json`:
+
+| Trường | Ý nghĩa |
+|---|---|
+| `name`, `width`, `height` | Tên ảnh và kích thước ảnh gốc, điểm ảnh |
+| `green_cover_pct` | Tỉ lệ điểm ảnh xanh trên vùng ảnh hợp lệ, % |
+| `exg_threshold` | Ngưỡng chỉ số xanh ExG đã dùng |
+| `density_grid` | Mật độ phủ xanh tương đối, lưới 32 cột, mỗi ô từ 0 đến 1, `null` nếu ô quá tối |
+| `near_zone` | `from_y` (hàng bắt đầu vùng gần ống kính, 60 % chiều cao), `crown_count` (số tán), `note` |
+| `boxes` | Khung bao tán `[x_min, y_min, x_max, y_max]`, điểm ảnh của ảnh gốc, chỉ ở vùng gần ống kính |
+
+Số tán là ước lượng cho vùng gần ống kính, không đổi ra diện tích và không phải số cây của cả ảnh. Ảnh chụp xiên không có độ cao nên không có đơn vị mét.
 
 Ảnh web: `xem_anh_truoc.jpg`, `xem_anh_sau.jpg`, `xem_lop_phu.png`.
 

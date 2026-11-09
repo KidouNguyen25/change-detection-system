@@ -165,7 +165,7 @@ function newPage() {
   app.innerHTML = `<div class="page">${BG}<div class="layout">
     ${sidebar('new', `<div class="side-body"><h2>Kiểm tra</h2><ul class="check" id="check" aria-live="polite"></ul></div>`)}
     <main class="panel new"><form id="f" novalidate>
-      <div class="new-head"><h1>Phân tích mới</h1><nav class="tabs" aria-label="Loại phân tích"><span aria-current="page">UAV, có tọa độ</span></nav></div>
+      <div class="new-head"><h1>Phân tích mới</h1><nav class="tabs" aria-label="Loại phân tích"><span aria-current="page">UAV, có tọa độ</span><a href="#/new/flycam">Flycam, không tọa độ</a></nav></div>
       <div class="drops" id="drops"></div>
       <div class="info"><h2>Thông tin việc</h2>
         <div class="full"><label for="ten">Tên việc</label><input id="ten" type="text"></div>
@@ -278,6 +278,97 @@ function newPage() {
       ['before', 'after'].forEach(drawDrop);
     }
   };
+}
+
+// ---------- phân tích mới (flycam) ----------
+function newFlycamPage() {
+  const items = []; // {file, name, progress, done}
+  let created = null;
+  let busy = false;
+  app.innerHTML = `<div class="page">${BG}<div class="layout">
+    ${sidebar('new', '')}
+    <main class="panel new"><form id="f" novalidate>
+      <div class="new-head"><h1>Phân tích mới</h1><nav class="tabs" aria-label="Loại phân tích"><a href="#/new">UAV, có tọa độ</a><span aria-current="page">Flycam, không tọa độ</span></nav></div>
+      <div class="drops"><div class="drop empty-drop" id="drop">
+        <span class="title">Ảnh flycam</span><span>Kéo thả nhiều ảnh vào đây, hoặc</span>
+        <button type="button" class="btn primary small" id="pick">Chọn ảnh</button>
+        <input id="files" type="file" accept=".jpg,.jpeg,.png,.tif,.tiff" multiple hidden></div></div>
+      <div class="fly-list" id="list" aria-live="polite"></div>
+      <div class="info"><h2>Thông tin việc</h2>
+        <div class="full"><label for="ten">Tên việc</label><input id="ten" type="text"></div>
+        <div class="full"><label for="khu">Khu vực</label><input id="khu" type="text"></div>
+        <div class="full"><label for="ghichu">Ghi chú</label><textarea id="ghichu" rows="2" placeholder="Không bắt buộc"></textarea></div>
+        <div><label for="min">Vùng tối thiểu (điểm ảnh)</label><input id="min" type="number" value="100" min="1"></div>
+      </div>
+      <div class="new-foot"><span class="err" id="e" role="alert"></span><a class="link" href="#/jobs">Hủy</a><button class="btn primary" type="submit" id="go">Gửi tính toán</button></div>
+    </form></main></div></div>`;
+  bindLogout();
+
+  const stem = (n) => n.replace(/\.[^.]+$/, '');
+  const draw = () => {
+    $('#list').innerHTML = items.map((it, i) => `<div class="fly-item">
+      <span class="fname">${esc(it.file.name)} (${fmtSize(it.file.size)})</span>
+      <input type="text" data-name="${i}" value="${esc(it.name)}" placeholder="${esc(stem(it.file.name))}" aria-label="Tên ảnh ${esc(it.file.name)}"${busy ? ' disabled' : ''}>
+      <span>${it.done ? 'Đã tải' : it.progress != null ? Math.round(it.progress * 100) + '%' : `<button type="button" class="btn small" data-rm="${i}"${busy ? ' disabled' : ''}>Bỏ</button>`}</span></div>`).join('');
+  };
+  const add = (list) => {
+    if (busy) return;
+    const ok = [...list].filter((f) => /\.(jpe?g|png|tiff?)$/i.test(f.name));
+    $('#e').textContent = ok.length < list.length ? 'Chỉ nhận ảnh JPEG, PNG hoặc TIFF.' : '';
+    created = null; // đổi danh sách ảnh thì tạo việc mới
+    ok.forEach((f) => items.push({ file: f, name: '' }));
+    items.forEach((it) => { delete it.done; delete it.progress; });
+    draw();
+  };
+  $('#pick').onclick = () => $('#files').click();
+  $('#files').onchange = (e) => { add(e.target.files); e.target.value = ''; };
+  const drop = $('#drop');
+  drop.ondragover = (e) => { e.preventDefault(); drop.classList.add('over'); };
+  drop.ondragleave = () => drop.classList.remove('over');
+  drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove('over'); add(e.dataTransfer.files); };
+  $('#list').oninput = (e) => { if (e.target.dataset.name) items[e.target.dataset.name].name = e.target.value; };
+  $('#list').onclick = (e) => {
+    const b = e.target.closest('button[data-rm]');
+    if (!b || busy) return;
+    items.splice(Number(b.dataset.rm), 1);
+    created = null;
+    items.forEach((it) => { delete it.done; delete it.progress; });
+    draw();
+  };
+
+  $('#f').onsubmit = async (e) => {
+    e.preventDefault();
+    if (busy) return;
+    const err = $('#e');
+    err.textContent = '';
+    if (!items.length) { err.textContent = 'Cần chọn ít nhất một ảnh.'; return; }
+    busy = true; $('#go').disabled = true; draw();
+    const v = (id) => $(id).value.trim();
+    try {
+      if (!created) {
+        created = await api.createJob({
+          job_type: 'flycam', name: v('#ten') || undefined,
+          params: { min_pixels: Number($('#min').value) || 100 },
+          metadata: { area_name: v('#khu'), operator_name: user.display_name || '', note: v('#ghichu') },
+        });
+      }
+      for (const [i, it] of items.entries()) {
+        if (it.done) continue;
+        it.progress = 0; draw();
+        await api.uploadFile(`/api/jobs/${created.job.job_id}/images/${i + 1}`, it.file,
+          (p) => { it.progress = p; draw(); }, it.name.trim() || undefined);
+        it.done = true; draw();
+      }
+      await api.submitJob(created.submit_url);
+      go('#/jobs/' + created.job.job_id);
+    } catch (ex) {
+      err.textContent = ex.message;
+      busy = false; $('#go').disabled = false;
+      items.forEach((it) => { if (!it.done) delete it.progress; });
+      draw();
+    }
+  };
+  draw();
 }
 
 // ---------- hồ sơ ----------
@@ -407,10 +498,11 @@ function renderJob(job) {
   const progressBox = !done && job.status !== 'failed' ? `<div class="res-sec"><div class="bar" role="progressbar" aria-label="Tiến độ" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><div><i style="width:${pct}%"></i></div><span>${pct}%</span></div>${job.step ? `<span >${esc(job.step)}</span>` : ''}</div>` : '';
   const failBox = job.status === 'failed' && job.message ? `<span class="err">${esc(job.message)}</span>` : '';
 
+  const fly = job.job_type === 'flycam';
   const info = `<section class="res-sec"><h2>Thông tin việc</h2><dl class="res-info">
     <dt>Khu vực</dt><dd>${esc(m.area_name)}</dd>
-    <dt>Ảnh trước</dt><dd class="mono">${fmtDay(m.captured_before)}</dd>
-    <dt>Ảnh sau</dt><dd class="mono">${fmtDay(m.captured_after)}</dd>
+    ${fly ? '' : `<dt>Ảnh trước</dt><dd class="mono">${fmtDay(m.captured_before)}</dd>
+    <dt>Ảnh sau</dt><dd class="mono">${fmtDay(m.captured_after)}</dd>`}
     <dt>Người làm</dt><dd>${esc(m.operator_name)}</dd><dt>Đơn vị</dt><dd>${esc(m.organization)}</dd>
     <dt>Ghi chú</dt><dd${m.note ? '' : ' style="color:inherit"'}>${esc(m.note || 'Không có ghi chú.')}</dd></dl></section>`;
 
@@ -418,7 +510,19 @@ function renderJob(job) {
   const del = `<button type="button" class="btn danger" id="del" ${canDelete ? '' : ' disabled'}>Xóa việc</button>`;
 
   let extra = '';
-  if (done) {
+  if (done && fly) {
+    const r = job.result || {};
+    const imgs = (r.images || []).map((it, i) => `<div class="cls"><div class="t">
+        ${it.error ? `<span>${esc(it.name)}</span><small class="err">${esc(it.error)}</small>`
+          : `<button type="button" class="btn small" data-img="${esc(it.png)}" aria-pressed="${i === 0}">${esc(it.name)}</button>
+        <small>Phủ xanh ${fmt(it.green_cover_pct, 1)} %. Tán vùng gần ống kính: khoảng ${fmt(it.crown_count, 0)} (ước lượng, không đổi ra diện tích).</small>
+        <small><a class="link" href="${api.fileUrl(id, it.json, true)}">Khung bao (JSON)</a> <a class="link" href="${api.fileUrl(id, it.png, true)}">Ảnh PNG</a></small>`}
+      </div></div>`).join('');
+    extra = `<section class="res-sec"><h2>Ảnh</h2>${imgs}
+        <small>${esc(r.note || '')} Ảnh bên trái: vùng xanh (xanh lá), khung bao tán (đỏ), vạch ngang là ranh giới vùng gần ống kính. Ảnh bên phải: mật độ phủ xanh tương đối.</small></section>
+      ${info}
+      <section class="res-sec"><h2>Tải về</h2><div class="dl-grid"><a class="btn dl small primary" href="${api.fileUrl(id, 'thong_ke.json', true)}">Thống kê JSON</a></div>${del}</section>`;
+  } else if (done) {
     const areas = api.jobAreas(job) || {};
     let total = 0;
     const rows = CLASSES.filter((c) => c.id !== '0' && areas[c.id] != null).map((c) => {
@@ -440,9 +544,13 @@ function renderJob(job) {
   }
 
   const side = `<div class="side-body">${header}${progressBox}${failBox}${extra}</div>`;
-  const tools = done ? `<div class="tools"><div class="seg"><button type="button" id="b-truoc" aria-pressed="false">Ảnh trước</button><button type="button" id="b-sau" aria-pressed="true">Ảnh sau</button></div>
+  const tools = done && fly ? `<div class="tools"><div class="zoom"><button type="button" id="z-in" aria-label="Phóng to">+</button><button type="button" id="z-out" aria-label="Thu nhỏ">−</button></div></div>`
+    : done ? `<div class="tools"><div class="seg"><button type="button" id="b-truoc" aria-pressed="false">Ảnh trước</button><button type="button" id="b-sau" aria-pressed="true">Ảnh sau</button></div>
       <div class="zoom"><button type="button" id="z-in" aria-label="Phóng to">+</button><button type="button" id="z-out" aria-label="Thu nhỏ">−</button></div></div>` : '';
-  const stage = done ? `<div class="stage" id="stage"><div class="zoomer" id="zoomer">
+  const first = fly && done && ((job.result || {}).images || []).find((it) => !it.error);
+  const stage = first ? `<div class="stage" id="stage"><div class="zoomer" id="zoomer">
+      <img id="base" alt="Kết quả ${esc(first.name)}" src="${api.fileUrl(id, first.png)}" style="object-fit:contain"></div></div>`
+    : done && !fly ? `<div class="stage" id="stage"><div class="zoomer" id="zoomer">
       <img id="base" alt="Ảnh sau" src="${api.fileUrl(id, 'xem_anh_sau.jpg')}">
       <img id="overlay" alt="Lớp biến động" src="${api.fileUrl(id, 'xem_lop_phu.png')}" style="opacity:.8"></div></div>` : '';
 
@@ -453,10 +561,10 @@ function renderJob(job) {
     if (!(await confirmDialog('Xóa việc', `Xóa việc "${job.name || 'Không tên'}" và các tệp kết quả? Không thể hoàn tác.`, 'Xóa việc'))) return;
     try { await api.deleteJob(id); go('#/jobs'); } catch (err) { alert(err.message); }
   };
-  if (done) bindViewer(id);
+  if (done && (!fly || first)) bindViewer(id, fly);
 }
 
-function bindViewer(id) {
+function bindViewer(id, fly) {
   const stage = $('#stage'), zoomer = $('#zoomer');
   let k = 1, x = 0, y = 0;
   const apply = () => { zoomer.style.transform = `translate(${x}px,${y}px) scale(${k})`; };
@@ -476,6 +584,15 @@ function bindViewer(id) {
   $('#z-in').onclick = () => zoomAt(innerWidth / 2, innerHeight / 2, 1.5);
   $('#z-out').onclick = () => zoomAt(innerWidth / 2, innerHeight / 2, 1 / 1.5);
 
+  if (fly) {
+    app.querySelectorAll('button[data-img]').forEach((b) => {
+      b.onclick = () => {
+        $('#base').src = api.fileUrl(id, b.dataset.img);
+        app.querySelectorAll('button[data-img]').forEach((o) => o.setAttribute('aria-pressed', o === b));
+      };
+    });
+    return;
+  }
   const show = (after) => {
     $('#base').src = api.fileUrl(id, after ? 'xem_anh_sau.jpg' : 'xem_anh_truoc.jpg');
     $('#overlay').style.display = after ? '' : 'none';
@@ -498,6 +615,7 @@ async function route() {
   const m = hash.match(/^#\/jobs\/([^/]+)$/);
   if (m) jobPage(m[1]);
   else if (hash === '#/new') newPage();
+  else if (hash === '#/new/flycam') newFlycamPage();
   else if (hash === '#/profile') profilePage();
   else jobsPage();
   requestAnimationFrame(() => { const h = $('h1'); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } });
