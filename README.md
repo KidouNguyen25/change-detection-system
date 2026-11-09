@@ -11,7 +11,7 @@ Dịch vụ tính vùng biến động cây từ ảnh UAV, ảnh flycam và Sen
 | Nguồn | Đầu vào | Kết quả |
 |---|---|---|
 | UAV | 2 ảnh có tọa độ của 2 thời kỳ | SHP, raster, bản đồ, báo cáo diện tích |
-| Flycam | 2 ảnh không tọa độ | Bản đồ PNG, thống kê pixel dạng JSON |
+| Flycam | Nhiều ảnh không tọa độ, xử lý từng ảnh | Phủ xanh, mật độ tương đối, khung bao tán gần ống kính (PNG, JSON). Xem `docs/flycam-nhan-dien.md` |
 | Sentinel-2 | Vùng tính và 2 khoảng thời gian | SHP, raster, bản đồ, báo cáo diện tích |
 
 Các lớp biến động:
