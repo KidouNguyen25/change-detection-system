@@ -21,7 +21,8 @@ Hai ảnh flycam do thầy đưa, 2000 x 1498 điểm ảnh, JPEG, không EXIF, 
 | (b) cùng model, ảnh thu nhỏ 0,5 lần | không chạy | 7 khung (0 ở vùng gần) | 0,98 GB | 18 s | Không dùng được |
 | (b) cùng model, ảnh phóng 1,5 lần | không chạy | 71 khung (18 ở vùng gần) | 1,03 GB | 195 s | Không dùng được |
 | (c) Model phân đoạn nhỏ chạy ONNX | chưa thử | chưa thử | | | Không tìm thấy model có sẵn cho ảnh xiên rừng ngập mặn. Chưa tải gì |
-| (d) MobileSAM, FastSAM | chưa thử | chưa thử | | | Chưa có phép tải. Dự kiến không tách được từng cây trong tán dày |
+| (d) MobileSAM, tự phân vùng toàn vùng gần (16 và 32 điểm mỗi cạnh) | 9 mặt nạ, 1 sau lọc | 12 và 18 mặt nạ, 4 và 5 sau lọc | 2,8 đến 2,9 GB | 60 s (16 điểm), 233 đến 240 s (32 điểm) | Không dùng được: mặt nạ nằm trên vệt bùn, không có mặt nạ tán cây |
+| (d) MobileSAM, nhắc bằng 107 đỉnh xanh của phương pháp (a) | không chạy | 1 mặt nạ phủ gần hết rừng (diện tích trung vị 354 976 điểm ảnh trên vùng 1,2 triệu) | 0,8 GB | 2,4 s mã hóa, 35 s tổng | Không dùng được: không tách từng cây |
 
 Ghi chú về (a): hai số phủ xanh khác nhau chút giữa bản thử nhanh (24,7 và 39,0 %) và bản trong `cds/flycam` (23,8 và 34,7 %) vì bản trong sản phẩm bỏ vùng xanh nhỏ hơn `min_pixels` và bỏ góc tối. Số tán gần như không đổi khi ảnh to gấp đôi (105 và 106), vì cỡ lọc tính theo bề ngang ảnh.
 
@@ -32,6 +33,8 @@ Ghi chú về (b):
 - Số khung đổi rất mạnh theo cỡ ảnh (124, 7, 71), nên không có cỡ nào đáng tin.
 - Model huấn luyện trên ảnh nhìn thẳng xuống ở độ phân giải khoảng 10 cm. Ảnh xiên không khớp giả định này.
 - Cần PyTorch (torch CPU 458 MB trên đĩa) và tệp trọng số 123 MB, quá nặng cho VPS 6 GB RAM, trống dưới 1 GB.
+
+Ghi chú về (d): MobileSAM chạy trên vùng gần ống kính (40 % dưới ảnh, 2000 x 600), ở chế độ tự phân vùng với bộ lọc xanh (ExG trung bình trên 0,05) và diện tích 300 đến 15 000 điểm ảnh. Ở chế độ nhắc bằng điểm, lấy mặt nạ nhỏ nhất trong ba mặt nạ SAM trả về cho mỗi điểm. Cả hai đều coi cả tán rừng liền khối là một đối tượng. Thử trên một cấu hình mỗi chế độ, chưa chỉnh ngưỡng sâu hơn. Nguồn: kho ChaoningZhang/MobileSAM, trọng số `mobile_sam.pt` 40,7 MB, Apache-2.0.
 
 Nguồn và giấy phép: DeepForest 2.1.0 (thư viện `deepforest`, kho weecology/DeepForest) và trọng số `weecology/deepforest-tree` trên Hugging Face. Giấy phép là MIT theo hiểu biết lúc viết, cần kiểm lại trên trang model trước khi đưa vào sản phẩm. DeepForest không được đưa vào sản phẩm nên không nằm trong `pyproject.toml`.
 
