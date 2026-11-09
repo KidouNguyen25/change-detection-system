@@ -320,7 +320,8 @@ Tệp flycam, với mỗi ảnh đặt tên `<tên>`:
 {
   "images": [
     {"name": "Rừng đước", "file_base": "Rung_duoc", "png": "Rung_duoc.png", "json": "Rung_duoc.json",
-     "width": 2000, "height": 1498, "green_cover_pct": 34.7, "crown_count": 105, "error": null}
+     "width": 2000, "height": 1498, "green_cover_pct": 34.7, "crown_count": 105,
+     "source": "classical", "error": null}
   ],
   "failed": 0,
   "note": "Ước lượng cho vùng gần ống kính, không đổi ra diện tích. Không phải số cây của cả ảnh."
@@ -337,10 +338,13 @@ Tệp flycam, với mỗi ảnh đặt tên `<tên>`:
 | `green_cover_pct` | Tỉ lệ điểm ảnh xanh trên vùng ảnh hợp lệ, % |
 | `exg_threshold` | Ngưỡng chỉ số xanh ExG đã dùng |
 | `density_grid` | Mật độ phủ xanh tương đối, lưới 32 cột, mỗi ô từ 0 đến 1, `null` nếu ô quá tối |
-| `near_zone` | `from_y` (hàng bắt đầu vùng gần ống kính, 60 % chiều cao), `crown_count` (số tán), `note` |
-| `boxes` | Khung bao tán `[x_min, y_min, x_max, y_max]`, điểm ảnh của ảnh gốc, chỉ ở vùng gần ống kính |
+| `near_zone` | `from_y` (hàng bắt đầu vùng gần ống kính, 60 % chiều cao), `crown_count` (số tán có tâm ở vùng gần), `note` |
+| `source` | `classical` (thuật toán cổ điển, chỉ có khung ở vùng gần ống kính) hoặc `model` (model ONNX, phát hiện trên cả ảnh) |
+| `boxes` | Khung bao tán `[x_min, y_min, x_max, y_max]`, điểm ảnh của ảnh gốc |
+| `scores` | Chỉ khi `source` là `model`. Điểm tin cậy của từng khung |
+| `total_count` | Chỉ khi `source` là `model`. Số khung trên cả ảnh |
 
-Số tán là ước lượng cho vùng gần ống kính, không đổi ra diện tích và không phải số cây của cả ảnh. Ảnh chụp xiên không có độ cao nên không có đơn vị mét.
+Với `source` là `classical`, số tán là ước lượng cho vùng gần ống kính, không đổi ra diện tích và không phải số cây của cả ảnh. Với `model`, `crown_count` trong `result.images` là `total_count`. Cách cấu hình model: `docs/flycam-huan-luyen.md`. Ảnh chụp xiên không có độ cao nên không có đơn vị mét.
 
 Ảnh web: `xem_anh_truoc.jpg`, `xem_anh_sau.jpg`, `xem_lop_phu.png`.
 

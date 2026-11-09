@@ -65,7 +65,11 @@ Chưa kiểm chứng:
 - Chưa thử ảnh nhiều sương, ngược sáng, ảnh chụp thẳng xuống, ảnh có cây ở dải thưa và ảnh nhiều loài.
 - Chưa đo trên VPS thật. Số RAM ở trên đo trên máy phát triển. Peak 406 MB cho ảnh 12 MP gồm cả bước giải nén JPEG.
 
-## 6. Dữ liệu cần để đi tiếp
+## 6. Hướng thay thế đã làm: model phát hiện tinh chỉnh
+
+Sau khi các model có sẵn không dùng được, hướng được chọn là tinh chỉnh YOLO11 trên nhãn riêng, huấn luyện trên Kaggle, chạy ONNX trên VPS. Nghiên cứu chọn model và quy trình: `docs/flycam-huan-luyen.md`. Phần suy luận (`cds/flycam/phat_hien.py`) và công cụ gán nhãn (`tools/gan_nhan`) đã có. Chưa có nhãn nên chưa có model thật.
+
+## 7. Dữ liệu cần để đi tiếp
 
 - Nhãn tán cây do người dùng hoặc thầy gán, ít nhất vài trăm tán trên chục ảnh, đủ vùng gần ống kính, tán thưa và tán dày. Có nhãn mới đo được sai số đếm và mới tinh chỉnh được model nhỏ (mốc 4, chưa làm).
 - Nếu muốn có số cây trên diện tích: độ cao bay và thông số camera, hoặc ít nhất một vật có kích thước biết trước trong ảnh.

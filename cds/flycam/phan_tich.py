@@ -1,7 +1,8 @@
 """Nhận diện thực vật và tán cây trên một ảnh flycam, không cần tọa độ.
 
-Phương pháp cổ điển: chỉ số xanh ExG, ngưỡng Otsu, đỉnh xanh cục bộ và phân vùng
-watershed. Số tán chỉ đếm ở vùng gần ống kính (phần dưới ảnh). Kết quả không đổi
+Phủ xanh và mật độ: chỉ số xanh ExG và ngưỡng Otsu. Tán cây: nếu cấu hình model ONNX
+(CDS_FLYCAM_MODEL, xem phat_hien.py) thì phát hiện trên cả ảnh, nếu không thì đỉnh xanh
+cục bộ và watershed, chỉ đếm ở vùng gần ống kính (phần dưới ảnh). Kết quả không đổi
 ra diện tích và không phải số cây của cả ảnh.
 """
 import json
@@ -16,6 +17,8 @@ from skimage.filters import threshold_otsu
 from skimage.measure import regionprops
 from skimage.segmentation import watershed
 
+from .phat_hien import from_env
+
 MAX_SIDE = 3000          # cạnh dài tối đa khi xử lý, ảnh lớn hơn bị thu nhỏ
 MAX_PIXELS = 100_000_000  # ảnh lớn hơn bị từ chối
 EXG_MIN = 0.03           # ngưỡng xanh thấp nhất, tránh gọi ảnh không có cây là có cây
@@ -23,6 +26,8 @@ NEAR_FROM = 0.6          # vùng gần ống kính bắt đầu ở 60 % chiều
 GRID = 32                # số cột của bản đồ mật độ
 NOTE = ("Ước lượng cho vùng gần ống kính, không đổi ra diện tích. "
         "Không phải số cây của cả ảnh.")
+MODEL_NOTE = ("Số tán do model phát hiện trên cả ảnh, không đổi ra diện tích. "
+              "Tán xa, nhỏ và dính nhau dễ bị bỏ sót.")
 
 
 class DataError(Exception):
@@ -86,7 +91,7 @@ def _crowns(exg, green, valid, th, min_pixels):
     return boxes
 
 
-def _picture(bgr, green, valid, boxes, density, out_png):
+def _picture(bgr, green, valid, boxes, density, out_png):  # boxes theo cỡ ảnh bgr
     h, w = bgr.shape[:2]
     left = bgr.copy()
     left[green] = (0.5 * left[green] + 0.5 * np.array([0, 255, 0])).astype(np.uint8)
@@ -108,7 +113,7 @@ def _picture(bgr, green, valid, boxes, density, out_png):
     cv2.imwrite(str(out_png), both)
 
 
-def analyze(image, out_png, out_json, name="", min_pixels=100, progress=None):
+def analyze(image, out_png, out_json, name="", min_pixels=100, progress=None, detector=None):
     """Phân tích một ảnh. Ghi ảnh chồng lớp PNG và JSON khung bao. Trả về thống kê."""
     step = progress or (lambda p, s="": None)
     if isinstance(min_pixels, bool) or not isinstance(min_pixels, (int, float)) or min_pixels < 1:
@@ -125,21 +130,37 @@ def analyze(image, out_png, out_json, name="", min_pixels=100, progress=None):
     green = keep[lab]
     cover = float(green.sum() / valid.sum())
     density = _density(green, valid)
-    step(50, "Tìm tán cây gần ống kính")
-    boxes = _crowns(exg, green, valid, th, min_pixels * k * k)
+    scores = None
+    if detector is None:
+        step(50, "Tìm tán cây gần ống kính")
+        boxes = _crowns(exg, green, valid, th, min_pixels * k * k)
+        boxes_out = [[int(round(v / k)) for v in b] for b in boxes]
+    else:
+        full = bgr if k == 1 else cv2.imread(str(image), cv2.IMREAD_COLOR)
+        det = detector.detect(full, lambda f: step(30 + 55 * f, "Phát hiện tán cây"))
+        boxes_out = [[int(round(v)) for v in d[:4]] for d in det]
+        scores = [round(float(d[4]), 3) for d in det]
+        boxes = [[v * k for v in b] for b in boxes_out]
+        full = None
     step(85, "Vẽ kết quả")
-    _picture(bgr, green, valid, boxes, density, out_png)
-    boxes_out = [[int(round(v / k)) for v in b] for b in boxes]
+    _picture(bgr, green, valid, [[int(v) for v in b] for b in boxes], density, out_png)
+    near_y = int(NEAR_FROM * h0)
+    near = [b for b in boxes_out if (b[1] + b[3]) / 2 >= near_y]
     result = {
         "name": name,
         "width": w0, "height": h0,
         "green_cover_pct": round(100 * cover, 1),
         "exg_threshold": round(th, 4),
         "density_grid": density,
-        "near_zone": {"from_y": int(NEAR_FROM * h0), "crown_count": len(boxes_out), "note": NOTE},
+        "near_zone": {"from_y": near_y, "crown_count": len(near),
+                      "note": NOTE if detector is None else MODEL_NOTE},
+        "source": "model" if detector else "classical",
         "boxes": boxes_out,
         "box_format": "[x_min, y_min, x_max, y_max] theo điểm ảnh của ảnh gốc",
     }
+    if scores is not None:
+        result["scores"] = scores
+        result["total_count"] = len(boxes_out)
     Path(out_json).write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
     step(100, "Xong")
     return result
@@ -164,6 +185,7 @@ def analyze_many(images, out_dir, min_pixels=100, progress=None):
     step = progress or (lambda p, s="": None)
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
+    detector = from_env()
     used, items = set(), []
     for i, (name, path) in enumerate(images):
         slug = _slug(name, used)
@@ -174,13 +196,15 @@ def analyze_many(images, out_dir, min_pixels=100, progress=None):
 
         item = {"name": name, "file_base": slug, "png": f"{slug}.png", "json": f"{slug}.json"}
         try:
-            r = analyze(path, out / item["png"], out / item["json"], name, min_pixels, sub)
+            r = analyze(path, out / item["png"], out / item["json"], name, min_pixels, sub, detector)
             item.update(width=r["width"], height=r["height"], green_cover_pct=r["green_cover_pct"],
-                        crown_count=r["near_zone"]["crown_count"], error=None)
+                        crown_count=r.get("total_count", r["near_zone"]["crown_count"]),
+                        source=r["source"], error=None)
         except DataError as e:
             item.update(error=str(e))
         items.append(item)
-    result = {"images": items, "failed": sum(1 for x in items if x["error"]), "note": NOTE}
+    result = {"images": items, "failed": sum(1 for x in items if x["error"]),
+              "note": NOTE if detector is None else MODEL_NOTE}
     (out / "thong_ke.json").write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
     if result["failed"] == len(items):
         raise DataError(items[0]["error"] if items else "Chưa có ảnh nào.")

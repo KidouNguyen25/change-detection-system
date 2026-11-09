@@ -515,11 +515,11 @@ function renderJob(job) {
     const imgs = (r.images || []).map((it, i) => `<div class="cls"><div class="t">
         ${it.error ? `<span>${esc(it.name)}</span><small class="err">${esc(it.error)}</small>`
           : `<button type="button" class="btn small" data-img="${esc(it.png)}" aria-pressed="${i === 0}">${esc(it.name)}</button>
-        <small>Phủ xanh ${fmt(it.green_cover_pct, 1)} %. Tán vùng gần ống kính: khoảng ${fmt(it.crown_count, 0)} (ước lượng, không đổi ra diện tích).</small>
+        <small>Phủ xanh ${fmt(it.green_cover_pct, 1)} %. ${it.source === 'model' ? `Số tán phát hiện: ${fmt(it.crown_count, 0)}` : `Tán vùng gần ống kính: khoảng ${fmt(it.crown_count, 0)}`} (ước lượng, không đổi ra diện tích).</small>
         <small><a class="link" href="${api.fileUrl(id, it.json, true)}">Khung bao (JSON)</a> <a class="link" href="${api.fileUrl(id, it.png, true)}">Ảnh PNG</a></small>`}
       </div></div>`).join('');
     extra = `<section class="res-sec"><h2>Ảnh</h2>${imgs}
-        <small>${esc(r.note || '')} Ảnh bên trái: vùng xanh (xanh lá), khung bao tán (đỏ), vạch ngang là ranh giới vùng gần ống kính. Ảnh bên phải: mật độ phủ xanh tương đối.</small></section>
+        <small>${esc(r.note || '')} Ảnh bên trái: vùng xanh (xanh lá), khung bao tán (đỏ), vạch ngang là ranh giới vùng gần ống kính (chỉ có ý nghĩa khi chưa dùng model). Ảnh bên phải: mật độ phủ xanh tương đối.</small></section>
       ${info}
       <section class="res-sec"><h2>Tải về</h2><div class="dl-grid"><a class="btn dl small primary" href="${api.fileUrl(id, 'thong_ke.json', true)}">Thống kê JSON</a></div>${del}</section>`;
   } else if (done) {

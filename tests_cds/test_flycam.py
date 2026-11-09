@@ -72,3 +72,35 @@ def test_analyze_many_all_failed(tmp_path):
     (tmp_path / "bad.png").write_bytes(b"hong")
     with pytest.raises(DataError):
         analyze_many([("x", tmp_path / "bad.png")], tmp_path / "out")
+
+
+def test_tiles_cover_image():
+    from cds.flycam.phat_hien import starts
+    assert starts(500, 1024, 768) == [0]
+    for n in (1024, 1500, 2000, 4000):
+        s = starts(n, 1024, 768)
+        assert s[0] == 0 and s[-1] + 1024 == max(n, 1024) and all(b - a <= 768 for a, b in zip(s, s[1:]))
+
+
+def test_decode_and_nms():
+    from cds.flycam.phat_hien import decode, nms
+    # (1, 4 + 1 lớp, N): hai khung gần trùng, còn lại điểm thấp
+    out = np.zeros((1, 5, 20), np.float32)
+    out[0, :, 0], out[0, :, 1] = [50, 50, 20, 20, 0.9], [52, 50, 20, 20, 0.8]
+    out[0, 4, 2:] = 0.1
+    boxes, scores = decode(out, 0.25)
+    assert boxes.shape == (2, 4) and list(boxes[0]) == [40, 40, 60, 60]
+    assert list(nms(boxes, scores, 0.5)) == [0]
+
+
+class FakeDetector:
+    def detect(self, bgr, progress=None):
+        progress and progress(1.0)
+        return np.array([[10, 20, 50, 60, 0.9], [100, 450, 140, 490, 0.8]], np.float32)
+
+
+def test_analyze_with_detector(tmp_path):
+    _scene(tmp_path / "a.png")
+    r = analyze(tmp_path / "a.png", tmp_path / "o.png", tmp_path / "o.json", detector=FakeDetector())
+    assert r["source"] == "model" and r["total_count"] == 2 and r["boxes"][1] == [100, 450, 140, 490]
+    assert r["near_zone"]["crown_count"] == 1 and r["scores"] == [0.9, 0.8]
