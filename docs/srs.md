@@ -444,5 +444,4 @@ Không dùng: microservices, Celery/Redis, CQRS, Event Sourcing, DI container.
 | --- | --- |
 | Độ chính xác trên ảnh UAV/flycam thực địa có nhãn chuẩn | Chưa kiểm chứng; kết quả giả lập không đại diện cho dữ liệu thật |
 | Thời lượng và bộ nhớ trên VPS mục tiêu | Chưa kiểm chứng trên môi trường triển khai |
-| Trang đổi mật khẩu trên trình duyệt sau khi xóa toàn bộ phiên | Chưa kiểm chứng bằng kiểm thử trình duyệt |
 | Cấu hình TLS, sao lưu và khôi phục của môi trường triển khai | Ngoài phạm vi nghiệm thu mã nguồn này |
