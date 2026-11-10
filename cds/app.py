@@ -6,7 +6,7 @@ import secrets
 import shutil
 import threading
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 from uuid import UUID
@@ -59,6 +59,10 @@ KEY_FIELDS = "id, name, prefix, created_at, expires_at, last_used_at"
 
 hasher = PasswordHasher()
 DUMMY_HASH = hasher.hash("khong-ton-tai")
+
+# Rate limiting constants (NFR-19): 5 failed attempts in 15 minutes per username and IP
+LOGIN_MAX_ATTEMPTS = 5
+LOGIN_WINDOW_MINUTES = 15
 
 
 def err(status: int, message: str) -> HTTPException:
@@ -155,7 +159,20 @@ def health():
 
 @api.post("/auth/login")
 def login(body: Login, request: Request, response: Response):
+    # Rate limiting: check failed attempts in last 15 minutes per username + IP (NFR-19)
+    client_ip = request.client.host if request.client else "unknown"
+    username = body.username.strip().lower()
     with connect() as conn:
+        recent_fails = conn.execute(
+            """SELECT count(*) AS n FROM login_attempts
+               WHERE lower(username) = lower(%s) AND ip = %s
+                 AND success = false
+                 AND created_at > now() - make_interval(minutes => %s)""",
+            (username, client_ip, LOGIN_WINDOW_MINUTES)
+        ).fetchone()["n"]
+        if recent_fails >= LOGIN_MAX_ATTEMPTS:
+            raise err(429, f"Quá nhiều lần đăng nhập sai. Vui lòng thử lại sau {LOGIN_WINDOW_MINUTES} phút.")
+
         u = conn.execute("SELECT * FROM users WHERE lower(username) = lower(%s)",
                          (body.username,)).fetchone()
         try:
@@ -163,8 +180,16 @@ def login(body: Login, request: Request, response: Response):
             ok = u is not None and u["is_active"]
         except VerifyMismatchError:
             ok = False
+
+        # Record login attempt
+        conn.execute(
+            "INSERT INTO login_attempts (username, ip, success) VALUES (%s, %s, %s)",
+            (username, client_ip, ok)
+        )
+
         if not ok:
             raise err(401, "Sai tên đăng nhập hoặc mật khẩu.")
+
         token = secrets.token_urlsafe(32)
         conn.execute(
             "INSERT INTO sessions (user_id, token_hash, expires_at) VALUES (%s, %s, now() + make_interval(hours => %s))",
@@ -249,6 +274,35 @@ def revoke_key(key_id: UUID, user=Depends(session_user)):
             raise err(403, "Bạn không có quyền với khóa này.")
         conn.execute("UPDATE api_keys SET revoked_at = now() WHERE id = %s", (key_id,))
     return Response(status_code=204)
+
+
+# ---- Đổi mật khẩu ----
+
+class PasswordChange(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    current_password: str = Field(min_length=1)
+    new_password: str = Field(min_length=12, max_length=128)
+
+
+@api.post("/auth/password/change")
+def change_password(body: PasswordChange, user=Depends(session_user)):
+    with connect() as conn:
+        u = conn.execute("SELECT * FROM users WHERE id = %s", (user["id"],)).fetchone()
+        try:
+            hasher.verify(u["password_hash"], body.current_password)
+        except VerifyMismatchError:
+            raise err(401, "Mật khẩu hiện tại không đúng.")
+
+        if len(body.new_password) < 12:
+            raise err(400, "Mật khẩu mới phải có ít nhất 12 ký tự.")
+        if body.new_password == body.current_password:
+            raise err(400, "Mật khẩu mới phải khác mật khẩu hiện tại.")
+
+        new_hash = hasher.hash(body.new_password)
+        conn.execute("UPDATE users SET password_hash = %s WHERE id = %s", (new_hash, user["id"]))
+        # Invalidate all existing sessions for this user
+        conn.execute("DELETE FROM sessions WHERE user_id = %s", (user["id"],))
+    return {"message": "Đổi mật khẩu thành công. Vui lòng đăng nhập lại."}
 
 
 # ---- Việc ----
