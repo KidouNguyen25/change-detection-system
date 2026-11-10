@@ -1,6 +1,6 @@
 # Test Cases - Hệ thống biến động
 
-Phiên bản 0.2, bản nháp, ngày 2026-11-10. Kế hoạch: [test-plan.md](test-plan.md).
+Phiên bản 0.3, ngày 2026-11-11. Kế hoạch: [test-plan.md](test-plan.md).
 
 Mức: U unit, I integration, E end-to-end, M thủ công, A độ chính xác. Ưu tiên: C cao, T trung bình, L thấp.
 
@@ -65,7 +65,7 @@ Mức: U unit, I integration, E end-to-end, M thủ công, A độ chính xác. 
 | TC-JOB-11 | REQ-JOB-5 | I | C | Hai worker cùng lấy một job | Chỉ một worker lấy được |
 | TC-JOB-12 | REQ-JOB-6, NFR-1 | I | C | Đặt giới hạn thời gian rất nhỏ | Job `failed`, tiến trình con bị dừng |
 | TC-JOB-13 | REQ-JOB-6, NFR-6 | I | C | Tiến trình con chết đột ngột | Job `failed`, worker vẫn chạy |
-| TC-JOB-14 | REQ-JOB-3, NFR-3 | I | C | Tải tệp vượt 4 GB theo `Content-Length` | `413`, không ghi đĩa |
+| TC-JOB-14 | REQ-JOB-3, NFR-3 | M | C | Tải tệp vượt 4 GB theo `Content-Length` | Chưa kiểm chứng tự động; mã trả `413` theo giới hạn 4 GB |
 | TC-JOB-15 | NFR-7 | I | C | Ngắt kết nối giữa lúc tải | Không có ảnh hoàn chỉnh, được tải lại |
 | TC-JOB-16 | REQ-JOB-2 | I | C | `X-File-Name` chứa `../` | Tệp vẫn nằm trong thư mục job |
 
@@ -110,7 +110,7 @@ Mức: U unit, I integration, E end-to-end, M thủ công, A độ chính xác. 
 | TC-AUTH-21 | REQ-AUTH-3 | I | C | Đổi mật khẩu: xác nhận không khớp | Lỗi trên form |
 | TC-AUTH-22 | REQ-AUTH-3 | I | C | Đổi mật khẩu: trùng mật khẩu cũ | Lỗi trên form |
 | TC-AUTH-23 | REQ-AUTH-3 | I | C | Đổi mật khẩu thành công | 200, chuyển về login, mật khẩu cũ bị từ chối |
-| TC-AUTH-24 | REQ-AUTH-4, NFR-19 | I | C | Đăng nhập sai 5 lần trong 15 phút | Lần 6 trả `429` |
+| TC-AUTH-24 | REQ-AUTH-4, NFR-19 | I | C | Đăng nhập sai 5 lần trong 15 phút (`tests_cds/test_rate_limit.py`) | Lần 6 trả `429` |
 | TC-AUTH-25 | REQ-AUTH-4, NFR-19 | I | C | Rate limit theo username + IP | Đúng cặp username+IP bị chặn |
 | TC-AUTH-26 | REQ-AUTH-4, NFR-19 | I | C | Rate limit reset sau 15 phút | Được thử lại sau thời gian chờ |
 | TC-AUTH-27 | REQ-AUTH-5, OTH-3 | I | C | Tạo khóa API (`cds key create`) | Khóa `cds_...` hiện 1 lần |
@@ -149,6 +149,7 @@ Mức: U unit, I integration, E end-to-end, M thủ công, A độ chính xác. 
 | REQ-JOB-5 (khôi phục job `running` sau restart) | Chưa có test tích hợp full-stack |
 | REQ-DATA-7 (tự xóa kết quả cũ) | Không có cơ chế tự động |
 | REQ-DATA-6 (xóa thư mục dữ liệu của job) | Chưa kiểm chứng độc lập |
+| REQ-FLY-2 (flycam thực tế) | Chưa có dữ liệu flycam thực tế để kiểm chứng |
 | NFR-4 (số tiến trình song song) | Worker đơn luồng, chưa cấu hình concurrency |
 | NFR-15 (độ chính xác < 3-4%) | Chỉ có hồi quy trên dữ liệu giả lập, chưa nghiệm thu thực địa |
 | NFR-16 (Linux) | Chỉ test trên Windows |
