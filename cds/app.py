@@ -167,7 +167,7 @@ def login(body: Login, request: Request, response: Response):
             """SELECT count(*) AS n FROM login_attempts
                WHERE lower(username) = lower(%s) AND ip = %s
                  AND success = false
-                 AND created_at > now() - make_interval(minutes => %s)""",
+                 AND created_at > now() - make_interval(mins => %s::int)""",
             (username, client_ip, LOGIN_WINDOW_MINUTES)
         ).fetchone()["n"]
         if recent_fails >= LOGIN_MAX_ATTEMPTS:
@@ -188,6 +188,7 @@ def login(body: Login, request: Request, response: Response):
         )
 
         if not ok:
+            conn.commit()
             raise err(401, "Sai tên đăng nhập hoặc mật khẩu.")
 
         token = secrets.token_urlsafe(32)
