@@ -2,6 +2,7 @@ import json
 import logging
 import multiprocessing
 import queue
+import shutil
 import threading
 import traceback
 
@@ -114,6 +115,7 @@ def _run(job):
                 """UPDATE jobs SET status = 'done', progress = 1, step = 'Hoàn thành',
                           result = %s, finished_at = now() WHERE id = %s""",
                 Jsonb(outcome[1], dumps=lambda o: json.dumps(o, default=_json_default)))
+        shutil.rmtree(d / "in", ignore_errors=True)  # REQ-DATA-3: xóa ảnh gốc sau khi tính xong
     else:
         _update(job_id,
                 "UPDATE jobs SET status = 'failed', message = %s, finished_at = now() WHERE id = %s",
