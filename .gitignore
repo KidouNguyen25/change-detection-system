@@ -2,6 +2,10 @@ __pycache__/
 *.pyc
 .pytest_cache/
 .claude/
+.codex/
+.gemini/
+.vscode/
+sentinel2/
 dist/
 *tmp/
 data/
