@@ -201,6 +201,23 @@ Cần phiên. Body giống `POST /api/auth/tbu/login`.
 
 `204`. Chưa liên kết: `404`.
 
+### `POST /api/auth/password/change`
+
+Đổi mật khẩu tài khoản riêng. Cần phiên (cookie).
+
+```json
+{"current_password": "...", "new_password": "..."}
+```
+
+| Mã | Khi nào |
+|---|---|
+| 200 | Đổi thành công, mọi phiên cũ bị hủy, phải đăng nhập lại |
+| 400 | Mật khẩu mới quá ngắn (<12 ký tự) hoặc trùng mật khẩu cũ |
+| 401 | Mật khẩu hiện tại không đúng |
+| 403 | Dùng khóa API (chỉ cho phép cookie) |
+
+Mật khẩu mới: tối thiểu 12 ký tự, tối đa 128 ký tự, phải khác mật khẩu cũ.
+
 ## 5. Danh mục
 
 | Route | Tham số | Phần tử |
