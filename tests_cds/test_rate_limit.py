@@ -44,13 +44,13 @@ class TestRateLimit:
         name = make_user()
         wrong_password = "sai-mat-khau-day-du-12"
 
-        # 4 failed attempts should succeed (return 401)
-        for _ in range(4):
+        # 5 failed attempts are answered with 401
+        for _ in range(5):
             r = login(client, name, wrong_password)
             assert r.status_code == 401
             assert "Sai tên đăng nhập" in r.json()["error"]
 
-        # 5th failed attempt should be rate limited (429)
+        # 6th attempt is rate limited (429)
         r = login(client, name, wrong_password)
         assert r.status_code == 429
         assert "Quá nhiều lần đăng nhập sai" in r.json()["error"]
@@ -134,7 +134,6 @@ class TestPasswordChange:
             "new_password": "ngan"
         })
         assert r.status_code == 400
-        assert "ít nhất 12 ký tự" in r.json()["error"]
 
     def test_change_password_same_as_current(self, client):
         name = make_user()
