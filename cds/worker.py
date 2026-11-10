@@ -1,7 +1,9 @@
 import json
+import logging
 import multiprocessing
 import queue
 import threading
+import traceback
 
 from psycopg.types.json import Jsonb
 
@@ -9,13 +11,15 @@ from .db import connect, job_dir
 
 GENERIC_ERROR = "Không xử lý được ảnh. Vui lòng kiểm tra lại dữ liệu."
 
+log = logging.getLogger("cds.worker")
+
 
 def _child(before, after, out_dir, min_area_m2, q):
     # Chạy trong tiến trình con để lỗi nặng không làm sập máy chủ.
     try:
         from cds.algorithm import DataError, compute
     except Exception:
-        q.put(("error", GENERIC_ERROR))
+        q.put(("error", GENERIC_ERROR, traceback.format_exc()))
         return
 
     def progress(percent, step=""):
@@ -27,14 +31,14 @@ def _child(before, after, out_dir, min_area_m2, q):
     except DataError as e:
         q.put(("error", str(e)))
     except Exception:
-        q.put(("error", GENERIC_ERROR))
+        q.put(("error", GENERIC_ERROR, traceback.format_exc()))
 
 
 def _child_flycam(images, out_dir, min_pixels, q):
     try:
         from cds.flycam import DataError, analyze_many
     except Exception:
-        q.put(("error", GENERIC_ERROR))
+        q.put(("error", GENERIC_ERROR, traceback.format_exc()))
         return
 
     def progress(percent, step=""):
@@ -45,7 +49,7 @@ def _child_flycam(images, out_dir, min_pixels, q):
     except DataError as e:
         q.put(("error", str(e)))
     except Exception:
-        q.put(("error", GENERIC_ERROR))
+        q.put(("error", GENERIC_ERROR, traceback.format_exc()))
 
 
 def _json_default(o):
@@ -92,11 +96,15 @@ def _run(job):
             if not proc.is_alive():
                 outcome = ("error", GENERIC_ERROR)
             continue
+
         if msg[0] == "progress":
             _update(job_id, "UPDATE jobs SET progress = %s, step = %s WHERE id = %s",
                     min(max(msg[1], 0), 1), msg[2])
         else:
+            if msg[0] == "error" and len(msg) > 2:
+                log.error("Lỗi ngoài dự kiến khi xử lý việc %s:\n%s", job_id, msg[2])
             outcome = msg
+
     proc.join(10)
     if proc.is_alive():
         proc.kill()
@@ -122,10 +130,12 @@ def _loop(stop: threading.Event):
             try:
                 _run(job)
             except Exception:
+                log.exception("Lỗi khi xử lý việc %s", job["id"])
                 _update(job["id"],
                         "UPDATE jobs SET status = 'failed', message = %s, finished_at = now() WHERE id = %s",
                         GENERIC_ERROR)
         except Exception:
+            log.exception("Worker gặp lỗi khi lấy việc")
             stop.wait(5)
 
 
