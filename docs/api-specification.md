@@ -1,112 +1,77 @@
-# API Specification - Hệ thống biến động
+# Đặc tả API - Hệ thống biến động
 
 | Mục | Giá trị |
 |---|---|
-| Phiên bản API | 1.0, bản nháp |
-| Ngày | 2026-11-09 |
-| Trạng thái | Thiết kế. Chưa có code |
+| Phiên bản API | 1.0.0 |
+| Ngày | 2026-11-10 |
+| Mã nguồn | `cds.app:create_app` |
 
-Khi code xong, FastAPI sinh OpenAPI tại `/openapi.json`. Tài liệu này là chuẩn để đối chiếu.
+Đặc tả này mô tả các route có trong ứng dụng FastAPI hiện tại. TBU, Sentinel-2/Earth Engine, thư viện ảnh máy chủ và danh mục địa giới không thuộc API của bản này. OpenAPI được cung cấp tại `/openapi.json`.
 
 ## 1. Quy ước chung
 
 | Nội dung | Quy ước |
 |---|---|
-| Base URL | Máy riêng: `http://localhost:8765`. TBU: `https://<subdomain>` |
-| Định dạng | JSON UTF-8, trừ tải ảnh và tải tệp |
-| Tên trường | `snake_case`, tiếng Anh |
-| Thời gian | ISO 8601 UTC, ví dụ `2026-11-09T07:30:00Z` |
-| Ngày | `YYYY-MM-DD` |
-| Danh sách | `{"items": [...], "total": 0, "limit": 50, "offset": 0}` |
-| Phân trang | `limit` mặc định 50, tối đa 200; `offset` mặc định 0 |
+| Base URL | Mặc định `http://127.0.0.1:8765`; thay đổi bằng `cds serve --host --port` |
+| Định dạng | JSON UTF-8, trừ nội dung tải ảnh và tải tệp |
+| Tên trường | Tiếng Anh `snake_case` |
+| Thời gian | ISO 8601 UTC, ví dụ `2026-11-10T07:30:00Z` |
+| Lỗi | JSON có trường `error`, thông báo tiếng Việt |
+| Xác thực | Cookie phiên `cds_session` hoặc `Authorization: Bearer <api_key>` |
 
-### 1.1 Lỗi
-
-Mọi lỗi trả JSON, nội dung tiếng Việt:
+Ví dụ lỗi:
 
 ```json
-{"error": "Chưa có ảnh sau."}
+{"error": "Chưa đăng nhập hoặc phiên đã hết hạn."}
 ```
 
 | Mã | Ý nghĩa |
 |---|---|
 | 400 | Dữ liệu không hợp lệ |
-| 401 | Chưa đăng nhập, sai tài khoản hoặc phiên hết hạn |
-| 403 | Không có quyền |
-| 404 | Không tìm thấy |
-| 409 | Trạng thái hiện tại không cho phép thao tác |
-| 411 | Thiếu `Content-Length` |
-| 413 | Tệp vượt giới hạn |
+| 401 | Chưa đăng nhập, thông tin đăng nhập sai hoặc khóa/phiên không hợp lệ |
+| 403 | Không có quyền hoặc nguồn yêu cầu không hợp lệ |
+| 404 | Không tìm thấy tài nguyên |
+| 409 | Trạng thái hiện tại không cho phép thao tác hoặc giới hạn khóa đã đạt |
+| 411 | Thiếu `Content-Length` khi tải ảnh |
+| 413 | Ảnh vượt giới hạn 4 GB |
+| 429 | Vượt giới hạn đăng nhập |
 | 500 | Lỗi máy chủ |
-| 503 | Dịch vụ ngoài (TBU, Earth Engine) hoặc DB không phản hồi |
+| 503 | Cơ sở dữ liệu không phản hồi |
 
-### 1.2 Xác thực
+Lỗi xác thực đầu vào của FastAPI cũng được chuyển thành `400` với `{"error": "Dữ liệu không hợp lệ."}`.
 
-Đăng nhập tạo cookie `cds_session`: `HttpOnly`, `SameSite=Lax`, có `Secure` khi chạy HTTPS. Mọi route cần phiên, trừ `/api/health`, `/api/auth/login`, `/api/auth/tbu/login`.
+### 1.1 Xác thực và nguồn yêu cầu
 
-Yêu cầu `POST`, `PUT`, `DELETE` từ trình duyệt phải có `Origin` trùng với host của hệ thống.
+- `/api/health`, `/api/auth/login` và `/api/auth/logout` không cần phiên hợp lệ.
+- Các route khác cần cookie phiên còn hạn hoặc khóa Bearer hợp lệ.
+- Tạo/liệt kê/thu hồi khóa và đổi mật khẩu chỉ chấp nhận cookie phiên; dùng khóa Bearer trả `403`.
+- Với yêu cầu `POST`, `PUT`, `DELETE` không có `Authorization`, nếu có header `Origin` thì host phải trùng `Host`; nếu không trùng trả `403`.
+- Đăng nhập tạo cookie `HttpOnly`, `SameSite=Lax`, hết hạn sau 8 giờ; đặt `Secure` khi URL là HTTPS.
+- Sau 5 lần đăng nhập sai trong 15 phút theo tên đăng nhập chuẩn hóa và IP, lần tiếp theo trả `429`.
 
-Script có thể gửi `Authorization: Bearer cds_...` thay cho cookie, xem mục 8. Yêu cầu có header này không kiểm tra `Origin`.
+## 2. Route hệ thống và tài khoản
 
-## 2. Đối tượng dữ liệu
+| Phương thức | Đường dẫn | Xác thực | Thành công |
+|---|---|---|---|
+| GET | `/api/health` | Không | `200` khi DB hoạt động, `503` khi DB lỗi |
+| POST | `/api/auth/login` | Không | `200`, trả thông tin tài khoản và cookie |
+| POST | `/api/auth/logout` | Không bắt buộc | `204`, xóa cookie và phiên tương ứng nếu có |
+| GET | `/api/auth/me` | Cookie hoặc Bearer | `200`, trả tài khoản hiện tại |
+| POST | `/api/auth/password/change` | Cookie | `200`, đổi mật khẩu và xóa toàn bộ phiên |
 
-### 2.1 Job
+### `GET /api/health`
+
+Phản hồi gồm `status`, `version`, `time`, `database`, `queue.queued`, `queue.running`, `last_scan_at`. `last_scan_at` hiện là `null` vì không có bộ quét thư mục.
+
+### `POST /api/auth/login`
+
+Yêu cầu:
 
 ```json
-{
-  "job_id": "7f2d9c1e-3a44-4c1b-9a53-2b6d1e0f8a11",
-  "job_type": "uav",
-  "name": "Khu A tháng 11",
-  "source": "web",
-  "status": "done",
-  "status_label": "Hoàn thành",
-  "progress": 1.0,
-  "step": "Hoàn thành",
-  "message": "",
-  "params": {"min_area_m2": 50},
-  "before_image": "truoc.tif",
-  "after_image": "sau.tif",
-  "created_by": {"id": "b1c2...", "username": "nguyenvana"},
-  "created_at": "2026-11-09T07:30:00Z",
-  "queued_at": "2026-11-09T07:31:00Z",
-  "started_at": "2026-11-09T07:31:05Z",
-  "finished_at": "2026-11-09T07:42:10Z",
-  "warnings": [],
-  "metadata": {
-    "area_name": "Khu A",
-    "province_id": "fdca33cf-...",
-    "district_id": "6c9e1e03-...",
-    "captured_before": "2026-05-01",
-    "captured_after": "2026-11-01",
-    "operator_name": "Nguyễn Văn A",
-    "organization": "Đơn vị A",
-    "note": ""
-  },
-  "areas": {"1": 1200.5, "2": 840.0, "3": 310.2},
-  "result": {},
-  "files": ["bien_dong.shp", "ket_qua.zip"]
-}
+{"username": "nguyenvana", "password": "..."}
 ```
 
-`result` và `files` chỉ có ở `GET /api/jobs/{id}` khi job `done`. Với flycam, `areas` là `null` và `result.images` liệt kê từng ảnh (xem mục 6, tệp flycam).
-
-| `status` | `status_label` |
-|---|---|
-| `waiting_images` | Chờ tải ảnh |
-| `submitted` | Đã ghi nhận, chờ xử lý |
-| `queued` | Trong hàng đợi |
-| `running` | Đang tính |
-| `done` | Hoàn thành |
-| `failed` | Lỗi |
-
-| Mã lớp | Lớp |
-|---|---|
-| 0 | Không thay đổi |
-| 1 | Tăng cây |
-| 2 | Mất cây |
-| 3 | Thay đổi trên tán cũ |
-
-### 2.2 User
+Thành công trả `200` với:
 
 ```json
 {
@@ -114,137 +79,77 @@ Script có thể gửi `Authorization: Bearer cds_...` thay cho cookie, xem mụ
   "username": "nguyenvana",
   "display_name": "Nguyễn Văn A",
   "role": "user",
-  "tbu_link": {"tbu_username": "cb_nguyenvana", "linked_at": "2026-11-09T07:00:00Z"}
+  "tbu_link": null
 }
 ```
 
-`tbu_link` là `null` khi chưa liên kết. `role` là `user` hoặc `admin`.
-
-### 2.3 AOI
-
-Một trong hai dạng:
-
-```json
-{"kind": "geometry", "source": "draw", "geometry": {"type": "Polygon", "coordinates": []}}
-```
-
-```json
-{"kind": "boundary", "boundary_id": "c3d4..."}
-```
-
-`source` là `draw` hoặc `upload`. Tọa độ theo EPSG:4326.
-
-## 3. Hệ thống
-
-### `GET /api/health`
-
-Không cần đăng nhập.
-
-```json
-{
-  "status": "ok",
-  "version": "1.0.0",
-  "time": "2026-11-09T07:30:00Z",
-  "database": "ok",
-  "queue": {"queued": 2, "running": 1},
-  "last_scan_at": "2026-11-09T07:29:55Z"
-}
-```
-
-DB lỗi: `503`, `status` là `degraded`.
-
-## 4. Tài khoản
-
-### `POST /api/auth/login`
-
-```json
-{"username": "nguyenvana", "password": "..."}
-```
-
-`200` trả User và đặt cookie. Sai tài khoản hoặc tài khoản bị khóa: `401`.
-
-### `POST /api/auth/logout`
-
-`204`, hủy phiên.
-
-### `GET /api/auth/me`
-
-`200` trả User.
-
-### `POST /api/auth/tbu/login`
-
-Đăng nhập bằng tài khoản TBU đã liên kết.
-
-```json
-{"username": "tai-khoan-tbu", "password": "..."}
-```
-
-| Mã | Khi nào |
-|---|---|
-| 200 | Trả User và đặt cookie |
-| 401 | TBU từ chối tài khoản |
-| 403 | Tài khoản TBU chưa liên kết |
-| 503 | TBU không phản hồi trong 5 giây |
-
-### `POST /api/auth/tbu/link`
-
-Cần phiên. Body giống `POST /api/auth/tbu/login`.
-
-| Mã | Khi nào |
-|---|---|
-| 200 | Trả User đã có `tbu_link` |
-| 401 | TBU từ chối tài khoản |
-| 409 | Tài khoản riêng đã liên kết, hoặc tài khoản TBU đã gắn với người khác |
-| 503 | TBU không phản hồi |
-
-### `DELETE /api/auth/tbu/link`
-
-`204`. Chưa liên kết: `404`.
+Sai thông tin hoặc tài khoản không hoạt động trả `401`. Tài khoản không hỗ trợ liên kết TBU; `tbu_link` luôn là `null`.
 
 ### `POST /api/auth/password/change`
 
-Đổi mật khẩu tài khoản riêng. Cần phiên (cookie).
+Yêu cầu phiên cookie:
 
 ```json
 {"current_password": "...", "new_password": "..."}
 ```
 
-| Mã | Khi nào |
-|---|---|
-| 200 | Đổi thành công, mọi phiên cũ bị hủy, phải đăng nhập lại |
-| 400 | Mật khẩu mới quá ngắn (<12 ký tự) hoặc trùng mật khẩu cũ |
-| 401 | Mật khẩu hiện tại không đúng |
-| 403 | Dùng khóa API (chỉ cho phép cookie) |
+Mật khẩu mới từ 12 đến 128 ký tự, phải khác mật khẩu hiện tại. Thành công trả `200` với thông báo yêu cầu đăng nhập lại. Mật khẩu hiện tại sai trả `401`; mật khẩu mới không hợp lệ trả `400`. Khóa Bearer trả `403`.
 
-Mật khẩu mới: tối thiểu 12 ký tự, tối đa 128 ký tự, phải khác mật khẩu cũ.
+## 3. Khóa API
 
-## 5. Danh mục
+| Phương thức | Đường dẫn | Xác thực | Thành công |
+|---|---|---|---|
+| GET | `/api/keys` | Cookie | `200`, `{"items": [Key]}` |
+| POST | `/api/keys` | Cookie | `201`, trả thông tin khóa và `secret` một lần |
+| DELETE | `/api/keys/{key_id}` | Cookie | `204`, thu hồi khóa |
 
-| Route | Tham số | Phần tử |
-|---|---|---|
-| `GET /api/library` | | `path`, `name`, `size_mb`, `width`, `height`, `band_count`, `pixel_m`, `crs` |
-| `GET /api/regions/provinces` | | `id`, `name`, `central_meridian` |
-| `GET /api/regions/districts` | `province_id` | `id`, `name`, `province_id` |
-| `GET /api/regions/areas` | `province_id`, `district_id`, `area_type` | `id`, `name`, `latitude`, `longitude`, `province_id`, `district_id`, `area_type` |
-| `GET /api/regions/boundaries` | `level`, `name` | `id`, `level`, `name`, `source` |
+Yêu cầu tạo khóa:
 
-`GET /api/regions/boundaries` kèm trường `warning` báo ranh giới có thể không khớp 34 tỉnh.
+```json
+{"name": "Máy trạm", "expires_in_days": 90}
+```
 
-## 6. Job UAV và flycam
+`name` dài 1–60 ký tự. `expires_in_days` có thể bỏ trống (không hết hạn) hoặc nằm trong 1–365. Mỗi tài khoản có tối đa 10 khóa đang hoạt động. Khi đạt giới hạn, trả `409`.
 
-### `POST /api/jobs`
+Phản hồi tạo khóa:
+
+```json
+{
+  "key": {
+    "id": "e5f6...",
+    "name": "Máy trạm",
+    "prefix": "cds_a1B2c3D4",
+    "created_at": "2026-11-10T07:30:00Z",
+    "expires_at": "2027-02-08T07:30:00Z",
+    "last_used_at": null
+  },
+  "secret": "cds_..."
+}
+```
+
+Chỉ `secret` trong phản hồi tạo khóa là mã đầy đủ; CSDL chỉ lưu hash SHA-256. `GET /api/keys` chỉ liệt kê khóa chưa thu hồi của người đang đăng nhập. Quản trị có thể thu hồi khóa của tài khoản khác; khóa không tồn tại/đã thu hồi trả `404`.
+
+Gửi khóa khi gọi API:
+
+```http
+Authorization: Bearer cds_...
+```
+
+Khóa có cùng quyền truy cập job như tài khoản sở hữu. Nếu có header `Authorization` không hợp lệ, hệ thống không quay về xác thực cookie.
+
+## 4. Job UAV và flycam
+
+### 4.1 Tạo job
+
+`POST /api/jobs` cần cookie hoặc khóa Bearer, trả `201`.
 
 ```json
 {
   "job_type": "uav",
   "name": "Khu A tháng 11",
   "params": {"min_area_m2": 50},
-  "before_image": null,
-  "after_image": null,
   "metadata": {
     "area_name": "Khu A",
-    "province_id": null,
-    "district_id": null,
     "captured_before": "2026-05-01",
     "captured_after": "2026-11-01",
     "operator_name": "Nguyễn Văn A",
@@ -254,240 +159,73 @@ Mật khẩu mới: tối thiểu 12 ký tự, tối đa 128 ký tự, phải kh
 }
 ```
 
-| Trường | Bắt buộc | Ghi chú |
-|---|---|---|
-| `job_type` | Có | `uav` hoặc `flycam` |
-| `name` | Không | Tối đa 120 ký tự |
-| `params.min_area_m2` | Không | Chỉ `uav`, mặc định 50 |
-| `params.min_pixels` | Không | Chỉ `flycam`, mặc định 100. Vùng xanh và tán nhỏ hơn số điểm ảnh này bị bỏ |
-| `before_image`, `after_image` | Không | Đường dẫn từ `/api/library`. Có thì phải có cả hai, và job vào hàng đợi ngay |
-| `metadata` | Không | Xem REQ-DB-1 |
+`job_type` là `uav` hoặc `flycam`; tên tối đa 120 ký tự. Với UAV, `params.min_area_m2` là số dương, mặc định 50. Với flycam, `params.min_pixels` là số dương, mặc định 100. Trường `before_image`/`after_image` được nhận trong schema nhưng chọn ảnh thư viện chưa được hỗ trợ; gửi giá trị không rỗng trả `400`.
 
-`201`:
+Metadata tùy chọn gồm `area_name`, `province_id`, `district_id`, `captured_before`, `captured_after`, `operator_name`, `organization`, `note`. `province_id` và `district_id` chỉ được giữ như metadata, không tra cứu hay xác thực với danh mục.
+
+Phản hồi gồm:
 
 ```json
 {
   "job": {},
   "upload_urls": {
-    "before": "/api/jobs/7f2d.../images/before",
-    "after": "/api/jobs/7f2d.../images/after"
+    "before": "/api/jobs/<job_id>/images/before",
+    "after": "/api/jobs/<job_id>/images/after"
   },
-  "submit_url": "/api/jobs/7f2d.../submit"
+  "submit_url": "/api/jobs/<job_id>/submit"
 }
 ```
 
-### `PUT /api/jobs/{id}/images/{role}`
+Với flycam, `upload_urls` là `{}`; client tạo URL ảnh đánh số từ 1 đến 100.
 
-`role` là `before` hoặc `after` với `uav`. Với `flycam`, `role` là số thứ tự ảnh từ 1 đến 100, tải được nhiều ảnh, và `upload_urls` của job là `{}`. Thân yêu cầu là nội dung tệp.
+### 4.2 Tải ảnh
 
-| Header | Bắt buộc | Ghi chú |
+`PUT /api/jobs/{job_id}/images/{role}` cần cookie hoặc khóa Bearer của chủ job/quản trị; job phải ở `waiting_images`.
+
+- UAV: `role` là `before` hoặc `after`.
+- Flycam: `role` là số thứ tự ASCII từ 1 đến 100.
+- Nội dung yêu cầu là byte của tệp, tối đa 4 GB; cần `Content-Length` và `X-File-Name`.
+- Flycam có thể gửi thêm `X-Image-Name` (tối đa 120 ký tự).
+- UAV yêu cầu GeoTIFF đọc được; flycam nhận JPEG, PNG hoặc TIFF. Ảnh cần tối thiểu 3 băng.
+
+Thành công trả `200` gồm `job_id`, `role`, `file_name`, `width`, `height`, `band_count`. Thiếu `Content-Length` trả `411`; tệp quá giới hạn trả `413`; tệp không đọc được, rỗng hoặc thiếu băng trả `400`; sai role trả `404`; job không còn chờ ảnh trả `409`.
+
+### 4.3 Submit và quản lý job
+
+| Phương thức | Đường dẫn | Mục đích |
 |---|---|---|
-| `Content-Length` | Có | Tối đa 4 GB |
-| `X-File-Name` | Có | Tên tệp, mã hóa URL |
-| `X-Image-Name` | Không | Chỉ `flycam`. Tên ảnh, mã hóa URL, tối đa 120 ký tự. Bỏ trống thì lấy tên tệp bỏ phần mở rộng |
+| POST | `/api/jobs/{job_id}/submit` | Xếp job vào hàng đợi |
+| GET | `/api/jobs` | Liệt kê job |
+| GET | `/api/jobs/{job_id}` | Xem chi tiết job |
+| DELETE | `/api/jobs/{job_id}` | Xóa job |
+| GET | `/api/jobs/{job_id}/files/{name}` | Tải tệp kết quả |
 
-`200`:
+`POST .../submit` trả `200` với job đã xếp hàng. UAV cần đủ `before` và `after`; flycam cần ít nhất một ảnh. Thiếu ảnh trả `400`; trạng thái không phù hợp trả `409`. Chỉ chủ job hoặc quản trị được submit.
 
-```json
-{"job_id": "7f2d...", "role": "before", "file_name": "truoc.tif", "width": 12000, "height": 9000, "band_count": 3}
-```
+`GET /api/jobs` hỗ trợ `limit` (1–200, mặc định 50), `offset` (mặc định 0), `status`, `job_type`, `created_by=me`. Phản hồi có `items`, `total`, `limit`, `offset`. Mọi tài khoản đã xác thực có thể xem mọi job; bộ lọc `created_by=me` giới hạn theo chủ tài khoản.
 
-Với `flycam`, ảnh là JPEG, PNG hoặc TIFF, không cần tọa độ. Lỗi: `400` tệp không đọc được hoặc sai định dạng; `404` (kể cả `role` flycam ngoài 1 đến 100); `409` job không ở `waiting_images`; `411`; `413`.
+`GET /api/jobs/{job_id}` cũng cho mọi tài khoản đã xác thực xem job. Phản hồi job có các trường:
 
-### `POST /api/jobs/{id}/submit`
+`job_id`, `job_type`, `name`, `source`, `status`, `status_label`, `progress`, `step`, `message`, `error`, `params`, `before_image`, `after_image`, `created_by`, `created_at`, `queued_at`, `started_at`, `finished_at`, `warnings`, `metadata`, `areas`.
 
-`200` trả `{"job": {...}}`. Thiếu ảnh: `400` (`flycam` cần ít nhất một ảnh). Sai trạng thái: `409`.
+Các trạng thái: `waiting_images`, `submitted`, `queued`, `running`, `done`, `failed`. Với job `done`, phản hồi chi tiết thêm `result` và `files`.
 
-### `GET /api/jobs`
+Chỉ chủ job hoặc quản trị được xóa. Job `running` trả `409`; không có quyền trả `403`; thành công trả `204`. Xóa job sẽ xóa bản ghi và thử xóa thư mục dữ liệu của job.
 
-Tham số: `limit`, `offset`, `status`, `job_type`, `created_by=me`. `200` trả danh sách Job, mới nhất trước.
+Tải tệp chỉ cho người dùng đã xác thực; tên tệp ngoài danh sách hợp lệ trả `400`, tệp không tồn tại trả `404`. Có thể gửi `?download=1` để tải về.
 
-### `GET /api/jobs/{id}`
+## 5. Kết quả
 
-`200` trả Job.
+### UAV
 
-### `DELETE /api/jobs/{id}`
+Các tệp có thể có: `bien_dong.shp` và các tệp thành phần, `lop_bien_dong.tif`, `ban_do_bien_dong.png`, `ban_do_bien_dong.pdf`, `bao_cao.html`, `bao_cao.json`, `dien_tich.csv`, `danh_sach_vung.csv`, `ket_qua.zip`, `xem_anh_truoc.jpg`, `xem_anh_sau.jpg`, `xem_lop_phu.png`.
 
-Xóa hẳn job và tệp kết quả. Giao diện phải hỏi xác nhận trước khi gọi.
+`areas` là diện tích theo lớp; `result` chứa dữ liệu tóm tắt và các trường kết quả hiện có. Giá trị cụ thể phụ thuộc thuật toán và được mô tả trong phản hồi OpenAPI.
 
-| Mã | Khi nào |
-|---|---|
-| 204 | Đã xóa |
-| 403 | Không phải người tạo hoặc quản trị |
-| 404 | Không tìm thấy |
-| 409 | Job đang `running` |
+### Flycam
 
-### `GET /api/jobs/{id}/files/{name}`
+`areas` là `null`. `result.images` liệt kê ảnh đã phân tích, tệp PNG/JSON, số liệu theo pixel và lỗi từng ảnh nếu có. Có thể có `thong_ke.json`. Ảnh lỗi riêng lẻ không ngăn các ảnh khác chạy; nếu tất cả ảnh lỗi, job `failed`. Không có đầu ra SHP hoặc diện tích thực địa.
 
-Trả nội dung tệp. Thêm `?download=1` để trình duyệt tải về. Tên không hợp lệ: `400`. Không có tệp: `404`.
+## 6. Route ngoài phạm vi
 
-Tệp UAV và Sentinel-2: `bien_dong.shp` cùng các tệp đi kèm, `lop_bien_dong.tif`, `ban_do_bien_dong.png`, `ban_do_bien_dong.pdf`, `bao_cao.html`, `bao_cao.json`, `dien_tich.csv`, `danh_sach_vung.csv`, `ket_qua.zip`.
-
-Tệp flycam, với mỗi ảnh đặt tên `<tên>`:
-
-- `<tên>.png`: ảnh chồng lớp gồm hai nửa. Nửa trái: vùng xanh, khung bao tán (đỏ), vạch ngang là ranh giới vùng gần ống kính. Nửa phải: bản đồ mật độ phủ xanh tương đối.
-- `<tên>.json`: dữ liệu khung bao và thống kê của ảnh.
-- `thong_ke.json`: tóm tắt mọi ảnh.
-
-`<tên>` là tên ảnh bỏ dấu, ký tự ngoài chữ, số, `_`, `-` đổi thành `_`; trùng tên thì thêm `_2`, `_3`. Danh sách tệp có trong `files` của `GET /api/jobs/{id}`.
-
-`result` của job flycam:
-
-```json
-{
-  "images": [
-    {"name": "Rừng đước", "file_base": "Rung_duoc", "png": "Rung_duoc.png", "json": "Rung_duoc.json",
-     "width": 2000, "height": 1498, "green_cover_pct": 34.7, "crown_count": 105,
-     "source": "classical", "error": null}
-  ],
-  "failed": 0,
-  "note": "Ước lượng cho vùng gần ống kính, không đổi ra diện tích. Không phải số cây của cả ảnh."
-}
-```
-
-Ảnh lỗi có `error` và không có tệp kết quả, các ảnh khác vẫn chạy. Mọi ảnh lỗi thì job `failed`.
-
-`<tên>.json`:
-
-| Trường | Ý nghĩa |
-|---|---|
-| `name`, `width`, `height` | Tên ảnh và kích thước ảnh gốc, điểm ảnh |
-| `green_cover_pct` | Tỉ lệ điểm ảnh xanh trên vùng ảnh hợp lệ, % |
-| `exg_threshold` | Ngưỡng chỉ số xanh ExG đã dùng |
-| `density_grid` | Mật độ phủ xanh tương đối, lưới 32 cột, mỗi ô từ 0 đến 1, `null` nếu ô quá tối |
-| `near_zone` | `from_y` (hàng bắt đầu vùng gần ống kính, 60 % chiều cao), `crown_count` (số tán có tâm ở vùng gần), `note` |
-| `source` | `classical` (thuật toán cổ điển, chỉ có khung ở vùng gần ống kính) hoặc `model` (model ONNX, phát hiện trên cả ảnh) |
-| `boxes` | Khung bao tán `[x_min, y_min, x_max, y_max]`, điểm ảnh của ảnh gốc |
-| `scores` | Chỉ khi `source` là `model`. Điểm tin cậy của từng khung |
-| `total_count` | Chỉ khi `source` là `model`. Số khung trên cả ảnh |
-
-Với `source` là `classical`, số tán là ước lượng cho vùng gần ống kính, không đổi ra diện tích và không phải số cây của cả ảnh. Với `model`, `crown_count` trong `result.images` là `total_count`. Cách cấu hình model: `docs/flycam-huan-luyen.md`. Ảnh chụp xiên không có độ cao nên không có đơn vị mét.
-
-Ảnh web: `xem_anh_truoc.jpg`, `xem_anh_sau.jpg`, `xem_lop_phu.png`.
-
-## 7. Sentinel-2
-
-### `POST /api/sentinel2/aoi`
-
-`multipart/form-data`, trường `file`, chứa `.geojson` hoặc `.zip` của SHP.
-
-`200`:
-
-```json
-{"geometry": {"type": "MultiPolygon", "coordinates": []}, "area_km2": 12.5}
-```
-
-Tệp không đọc được hoặc không có polygon: `400`.
-
-### `POST /api/sentinel2/dates`
-
-```json
-{"aoi": {}, "start_date": "2026-10-01", "end_date": "2026-10-31", "cloud_max": 100}
-```
-
-`200`:
-
-```json
-{"items": [{"date": "2026-10-01", "image_count": 2, "cloud_percent": 12.4}], "total": 1}
-```
-
-Earth Engine lỗi: `503`.
-
-### `POST /api/sentinel2/jobs`
-
-```json
-{
-  "name": "Thái Bình 2025-2026",
-  "aoi": {},
-  "period_before": {"start": "2025-01-01", "end": "2025-12-31"},
-  "period_after": {"start": "2026-01-01", "end": "2026-10-31"},
-  "params": {"cloud_max": 10},
-  "metadata": {}
-}
-```
-
-`period_before` phải kết thúc trước `period_after`. `201` trả `{"job": {...}}`, job vào hàng đợi ngay với `job_type` là `sentinel2`. Vùng vượt 50 tile có cảnh báo trong `warnings`.
-
-## 8. Khóa API
-
-Khóa API cho script gọi API mà không cần cookie. Mỗi tài khoản có tối đa 10 khóa đang dùng (chưa thu hồi, chưa hết hạn).
-
-Khóa có dạng `cds_` và 40 ký tự URL-safe. Hệ thống chỉ lưu giá trị băm SHA-256, nên mã đầy đủ chỉ hiện một lần lúc tạo. `prefix` là 12 ký tự đầu, để nhận ra khóa trong danh sách.
-
-```
-Authorization: Bearer cds_...
-```
-
-| Quy tắc | Nội dung |
-|---|---|
-| Phạm vi | Mọi route cần phiên, trừ `/api/keys`. Quyền bằng quyền của người tạo khóa |
-| Quản lý khóa | Chỉ làm được bằng cookie. Dùng khóa gọi `/api/keys`: `403` |
-| Khóa sai, thu hồi, hết hạn, hoặc tài khoản bị khóa | `401`, không quay về cookie |
-| `last_used_at` | Cập nhật tối đa một lần mỗi phút cho mỗi khóa |
-
-Tạo khóa bằng dòng lệnh: `cds key create <username> --name <tên> [--days <số ngày>]`. Xem khóa: `cds key list <username>`. Thu hồi: `cds key revoke <id>`.
-
-### 8.1 Đối tượng Key
-
-```json
-{
-  "id": "e5f6...",
-  "name": "Máy trạm",
-  "prefix": "cds_a1B2c3D4",
-  "created_at": "2026-11-09T07:30:00Z",
-  "expires_at": "2027-02-07T07:30:00Z",
-  "last_used_at": null
-}
-```
-
-`expires_at` là `null` khi khóa không hết hạn.
-
-### `GET /api/keys`
-
-Cần cookie. `200` trả `{"items": [Key]}` gồm khóa của người đang đăng nhập, chưa thu hồi, mới nhất trước.
-
-### `POST /api/keys`
-
-Cần cookie.
-
-```json
-{"name": "Máy trạm", "expires_in_days": 90}
-```
-
-| Trường | Bắt buộc | Ghi chú |
-|---|---|---|
-| `name` | Có | 1 đến 60 ký tự |
-| `expires_in_days` | Không | 1 đến 365. `null` hoặc bỏ trống: không hết hạn |
-
-`201`:
-
-```json
-{"key": {}, "secret": "cds_..."}
-```
-
-`secret` chỉ có trong phản hồi này. Đã đủ 10 khóa đang dùng: `409`.
-
-### `DELETE /api/keys/{id}`
-
-Cần cookie. Thu hồi khóa, không khôi phục được.
-
-| Mã | Khi nào |
-|---|---|
-| 204 | Đã thu hồi |
-| 403 | Không phải chủ khóa hoặc quản trị |
-| 404 | Không tìm thấy, hoặc đã thu hồi |
-
-## 9. Đối chiếu với API cũ
-
-| Cũ | Mới |
-|---|---|
-| `GET /api/suc-khoe` | `GET /api/health` |
-| `GET /api/thu-vien` | `GET /api/library` |
-| `GET, POST /api/viec` | `GET, POST /api/jobs` |
-| `GET /api/viec/<ma>` | `GET /api/jobs/{id}` |
-| `PUT /api/viec/<ma>/anh/truoc` | `PUT /api/jobs/{id}/images/before` |
-| `PUT /api/viec/<ma>/anh/sau` | `PUT /api/jobs/{id}/images/after` |
-| `POST /api/viec/<ma>/gui` | `POST /api/jobs/{id}/submit` |
-| `GET /api/viec/<ma>/tep/<ten>?tai=1` | `GET /api/jobs/{id}/files/{name}?download=1` |
-| `X-Ten-Tep` | `X-File-Name` |
-| `X-Khoa-API` | Cookie phiên, hoặc `Authorization: Bearer cds_...` cho script |
+Các route `/api/library`, `/api/regions/*`, `/api/sentinel2/*`, `/api/auth/tbu/*` và route đồng bộ TBU không tồn tại trong phiên bản này. Không dùng các trường metadata địa giới để suy ra có danh mục hoặc xác thực tỉnh/huyện.
