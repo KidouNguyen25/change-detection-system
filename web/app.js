@@ -378,7 +378,8 @@ function profilePage() {
     <dt>Đăng nhập</dt><dd>${esc(user.username)}</dd>
     <dt>Tên</dt><dd>${esc(user.display_name)}</dd>
     <dt>Vai trò</dt><dd>${isAdmin ? 'Quản trị' : 'Người dùng'}</dd>
-    <dt>Quyền</dt><dd>${isAdmin ? 'Xem và xóa mọi việc' : 'Xem mọi việc, xóa việc của mình'}</dd></dl></div>`;
+    <dt>Quyền</dt><dd>${isAdmin ? 'Xem và xóa mọi việc' : 'Xem mọi việc, xóa việc của mình'}</dd></dl>
+    <a class="btn primary" href="#/profile/password">Đổi mật khẩu</a></div>`;
   app.innerHTML = `<div class="page">${BG}<div class="layout">${sidebar('profile', body)}
     <main class="panel keys" aria-labelledby="keys-t"><h2 id="keys-t">Khóa API</h2>
       <form class="keys-form" id="keys-f">
@@ -396,6 +397,53 @@ function profilePage() {
 }
 
 const KEY_EXPIRY = [['', 'Không hết hạn'], ['30', '30 ngày'], ['90', '90 ngày'], ['365', '365 ngày']];
+
+// ---------- đổi mật khẩu ----------
+function changePasswordPage() {
+  app.innerHTML = `<div class="page">${BG}<div class="layout">
+    ${sidebar('profile', `<div class="side-body"><h1 class="small">Tài khoản</h1><dl>
+      <dt>Đăng nhập</dt><dd>${esc(user.username)}</dd>
+      <dt>Tên</dt><dd>${esc(user.display_name)}</dd>
+      <dt>Vai trò</dt><dd>${user.role === 'admin' ? 'Quản trị' : 'Người dùng'}</dd>
+      <dt>Quyền</dt><dd>${user.role === 'admin' ? 'Xem và xóa mọi việc' : 'Xem mọi việc, xóa việc của mình'}</dd></dl></div>`)}
+    <main class="panel keys" aria-labelledby="pwd-t"><h2 id="pwd-t">Đổi mật khẩu</h2>
+      <form class="keys-form" id="pwd-f">
+        <div class="k-name"><label for="cur-pwd">Mật khẩu hiện tại</label><input id="cur-pwd" type="password" autocomplete="current-password" required aria-required="true" aria-describedby="pwd-e"></div>
+        <div class="k-name"><label for="new-pwd">Mật khẩu mới</label><input id="new-pwd" type="password" autocomplete="new-password" required aria-required="true" aria-describedby="pwd-e" minlength="12" placeholder="Tối thiểu 12 ký tự"></div>
+        <div class="k-name"><label for="cfm-pwd">Xác nhận mật khẩu mới</label><input id="cfm-pwd" type="password" autocomplete="new-password" required aria-required="true" aria-describedby="pwd-e" placeholder="Nhập lại mật khẩu mới"></div>
+        <div class="err" id="pwd-e" role="alert"></div>
+        <button class="btn primary" type="submit" id="pwd-go">Đổi mật khẩu</button>
+      </form>
+      <p id="pwd-status" role="status"></p>
+    </main></div></div>`;
+  bindLogout();
+
+  $('#pwd-f').onsubmit = async (e) => {
+    e.preventDefault();
+    const err = $('#pwd-e');
+    const status = $('#pwd-status');
+    err.textContent = ''; status.textContent = '';
+    const cur = $('#cur-pwd').value;
+    const nw = $('#new-pwd').value;
+    const cfm = $('#cfm-pwd').value;
+    if (nw !== cfm) { err.textContent = 'Mật khẩu xác nhận không khớp.'; return; }
+    if (nw.length < 12) { err.textContent = 'Mật khẩu mới phải có ít nhất 12 ký tự.'; return; }
+    if (nw === cur) { err.textContent = 'Mật khẩu mới phải khác mật khẩu hiện tại.'; return; }
+    const btn = $('#pwd-go');
+    btn.disabled = true;
+    try {
+      await api.changePassword(cur, nw);
+      status.textContent = 'Đổi mật khẩu thành công. Đang chuyển về trang đăng nhập...';
+      btn.disabled = false;
+      // API xóa tất cả session, cần đăng nhập lại
+      await new Promise(r => setTimeout(r, 800));
+      go('#/login');
+    } catch (ex) {
+      err.textContent = ex.message;
+      btn.disabled = false;
+    }
+  };
+}
 
 function keyRow(k) {
   const expired = k.expires_at && new Date(k.expires_at) < new Date();
@@ -616,6 +664,7 @@ async function route() {
   if (m) jobPage(m[1]);
   else if (hash === '#/new') newPage();
   else if (hash === '#/new/flycam') newFlycamPage();
+  else if (hash === '#/profile/password') changePasswordPage();
   else if (hash === '#/profile') profilePage();
   else jobsPage();
   requestAnimationFrame(() => { const h = $('h1'); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } });

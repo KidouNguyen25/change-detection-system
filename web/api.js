@@ -47,6 +47,9 @@ export const listKeys = async () => (await request('GET', '/api/keys')).items;
 export const createKey = (name, expiresInDays) => request('POST', '/api/keys', { name, expires_in_days: expiresInDays });
 export const revokeKey = (id) => request('DELETE', `/api/keys/${encodeURIComponent(id)}`);
 
+export const changePassword = (current_password, new_password) =>
+  request('POST', '/api/auth/password/change', { current_password, new_password });
+
 const asList = (d) => (Array.isArray(d) ? d : d.items);
 export const provinces = async () => asList(await request('GET', '/api/regions/provinces'));
 export const districts = async (provinceId) =>
