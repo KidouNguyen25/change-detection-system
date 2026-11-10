@@ -15,6 +15,7 @@ PASSWORD = "mat-khau-thu"
 @pytest.fixture(scope="module")
 def client(tmp_path_factory):
     import os
+
     os.environ["CDS_ROLE"] = "api"
     os.environ["CDS_DATA_DIR"] = str(tmp_path_factory.mktemp("data"))
     try:
@@ -28,8 +29,10 @@ def client(tmp_path_factory):
 def make_user(admin=False):
     name = "t" + uuid.uuid4().hex[:10]
     with connect() as conn:
-        conn.execute("INSERT INTO users (username, password_hash, display_name, role) VALUES (%s, %s, %s, %s)",
-                     (name, PasswordHasher().hash(PASSWORD), name, "admin" if admin else "user"))
+        conn.execute(
+            "INSERT INTO users (username, password_hash, display_name, role) VALUES (%s, %s, %s, %s)",
+            (name, PasswordHasher().hash(PASSWORD), name, "admin" if admin else "user"),
+        )
     return name
 
 
@@ -81,6 +84,7 @@ def test_delete_permission(client):
 def _png(color):
     import cv2
     import numpy as np
+
     ok, buf = cv2.imencode(".png", np.full((60, 80, 3), color, np.uint8))
     return buf.tobytes()
 
@@ -94,6 +98,7 @@ def _put(client, job_id, role, data, file_name, image_name=None):
 
 def test_flycam_upload_and_run(client, tmp_path):
     from cds import worker
+
     login(client, make_user())
     r = client.post("/api/jobs", json={"job_type": "flycam", "params": {"min_pixels": 50}})
     assert r.status_code == 201

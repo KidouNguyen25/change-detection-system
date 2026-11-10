@@ -56,9 +56,12 @@ def test_analyze_many_names_and_errors(tmp_path):
     _scene(tmp_path / "a.png")
     (tmp_path / "bad.png").write_bytes(b"hong")
     steps = []
-    res = analyze_many([("Rừng đước", tmp_path / "a.png"), ("Rừng đước", tmp_path / "a.png"),
-                        ("hỏng", tmp_path / "bad.png")], tmp_path / "out", 100,
-                       lambda p, s="": steps.append(p))
+    res = analyze_many(
+        [("Rừng đước", tmp_path / "a.png"), ("Rừng đước", tmp_path / "a.png"), ("hỏng", tmp_path / "bad.png")],
+        tmp_path / "out",
+        100,
+        lambda p, s="": steps.append(p),
+    )
     names = [i["json"] for i in res["images"]]
     assert names == ["Rung_duoc.json", "Rung_duoc_2.json", "hong.json"]
     assert res["failed"] == 1 and res["images"][2]["error"]
@@ -76,6 +79,7 @@ def test_analyze_many_all_failed(tmp_path):
 
 def test_tiles_cover_image():
     from cds.flycam.phat_hien import starts
+
     assert starts(500, 1024, 768) == [0]
     for n in (1024, 1500, 2000, 4000):
         s = starts(n, 1024, 768)
@@ -84,6 +88,7 @@ def test_tiles_cover_image():
 
 def test_decode_and_nms():
     from cds.flycam.phat_hien import decode, nms
+
     # (1, 4 + 1 lớp, N): hai khung gần trùng, còn lại điểm thấp
     out = np.zeros((1, 5, 20), np.float32)
     out[0, :, 0], out[0, :, 1] = [50, 50, 20, 20, 0.9], [52, 50, 20, 20, 0.8]

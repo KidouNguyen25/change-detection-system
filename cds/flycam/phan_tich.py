@@ -5,6 +5,7 @@ Phủ xanh và mật độ: chỉ số xanh ExG và ngưỡng Otsu. Tán cây: n
 cục bộ và watershed, chỉ đếm ở vùng gần ống kính (phần dưới ảnh). Kết quả không đổi
 ra diện tích và không phải số cây của cả ảnh.
 """
+
 import json
 import re
 import unicodedata
@@ -19,15 +20,13 @@ from skimage.segmentation import watershed
 
 from .phat_hien import from_env
 
-MAX_SIDE = 3000          # cạnh dài tối đa khi xử lý, ảnh lớn hơn bị thu nhỏ
+MAX_SIDE = 3000  # cạnh dài tối đa khi xử lý, ảnh lớn hơn bị thu nhỏ
 MAX_PIXELS = 100_000_000  # ảnh lớn hơn bị từ chối
-EXG_MIN = 0.03           # ngưỡng xanh thấp nhất, tránh gọi ảnh không có cây là có cây
-NEAR_FROM = 0.6          # vùng gần ống kính bắt đầu ở 60 % chiều cao ảnh
-GRID = 32                # số cột của bản đồ mật độ
-NOTE = ("Ước lượng cho vùng gần ống kính, không đổi ra diện tích. "
-        "Không phải số cây của cả ảnh.")
-MODEL_NOTE = ("Số tán do model phát hiện trên cả ảnh, không đổi ra diện tích. "
-              "Tán xa, nhỏ và dính nhau dễ bị bỏ sót.")
+EXG_MIN = 0.03  # ngưỡng xanh thấp nhất, tránh gọi ảnh không có cây là có cây
+NEAR_FROM = 0.6  # vùng gần ống kính bắt đầu ở 60 % chiều cao ảnh
+GRID = 32  # số cột của bản đồ mật độ
+NOTE = "Ước lượng cho vùng gần ống kính, không đổi ra diện tích. Không phải số cây của cả ảnh."
+MODEL_NOTE = "Số tán do model phát hiện trên cả ảnh, không đổi ra diện tích. Tán xa, nhỏ và dính nhau dễ bị bỏ sót."
 
 
 class DataError(Exception):
@@ -64,18 +63,18 @@ def _density(green, valid):
     rows = max(1, round(GRID * h / w))
     g = cv2.resize(green.astype(np.float32), (cols, rows), interpolation=cv2.INTER_AREA)
     v = cv2.resize(valid.astype(np.float32), (cols, rows), interpolation=cv2.INTER_AREA)
-    return [[round(float(a / b), 3) if b >= 0.5 else None for a, b in zip(ga, vb)]
-            for ga, vb in zip(g, v)]
+    return [[round(float(a / b), 3) if b >= 0.5 else None for a, b in zip(ga, vb)] for ga, vb in zip(g, v)]
 
 
 def _crowns(exg, green, valid, th, min_pixels):
     h, w = exg.shape
     near = np.zeros_like(green)
-    near[int(NEAR_FROM * h):] = True
+    near[int(NEAR_FROM * h) :] = True
     near &= green & valid
     smooth = cv2.GaussianBlur(exg, (0, 0), 0.007 * w)
-    pk = peak_local_max(np.where(near, smooth, 0), min_distance=max(2, round(0.011 * w)),
-                        threshold_abs=th, exclude_border=False)
+    pk = peak_local_max(
+        np.where(near, smooth, 0), min_distance=max(2, round(0.011 * w)), threshold_abs=th, exclude_border=False
+    )
     if len(pk) == 0:
         return []
     markers = np.zeros((h, w), np.int32)
@@ -86,8 +85,14 @@ def _crowns(exg, green, valid, th, min_pixels):
         if r.area >= min_pixels:  # khung vuông quanh tâm, cỡ bằng đường kính tương đương của tán
             cy, cx = r.centroid
             half = r.equivalent_diameter_area / 2
-            boxes.append((max(0, round(cx - half)), max(0, round(cy - half)),
-                          min(w - 1, round(cx + half)), min(h - 1, round(cy + half))))
+            boxes.append(
+                (
+                    max(0, round(cx - half)),
+                    max(0, round(cy - half)),
+                    min(w - 1, round(cx + half)),
+                    min(h - 1, round(cy + half)),
+                )
+            )
     return boxes
 
 
@@ -148,12 +153,12 @@ def analyze(image, out_png, out_json, name="", min_pixels=100, progress=None, de
     near = [b for b in boxes_out if (b[1] + b[3]) / 2 >= near_y]
     result = {
         "name": name,
-        "width": w0, "height": h0,
+        "width": w0,
+        "height": h0,
         "green_cover_pct": round(100 * cover, 1),
         "exg_threshold": round(th, 4),
         "density_grid": density,
-        "near_zone": {"from_y": near_y, "crown_count": len(near),
-                      "note": NOTE if detector is None else MODEL_NOTE},
+        "near_zone": {"from_y": near_y, "crown_count": len(near), "note": NOTE if detector is None else MODEL_NOTE},
         "source": "model" if detector else "classical",
         "boxes": boxes_out,
         "box_format": "[x_min, y_min, x_max, y_max] theo điểm ảnh của ảnh gốc",
@@ -197,14 +202,22 @@ def analyze_many(images, out_dir, min_pixels=100, progress=None):
         item = {"name": name, "file_base": slug, "png": f"{slug}.png", "json": f"{slug}.json"}
         try:
             r = analyze(path, out / item["png"], out / item["json"], name, min_pixels, sub, detector)
-            item.update(width=r["width"], height=r["height"], green_cover_pct=r["green_cover_pct"],
-                        crown_count=r.get("total_count", r["near_zone"]["crown_count"]),
-                        source=r["source"], error=None)
+            item.update(
+                width=r["width"],
+                height=r["height"],
+                green_cover_pct=r["green_cover_pct"],
+                crown_count=r.get("total_count", r["near_zone"]["crown_count"]),
+                source=r["source"],
+                error=None,
+            )
         except DataError as e:
             item.update(error=str(e))
         items.append(item)
-    result = {"images": items, "failed": sum(1 for x in items if x["error"]),
-              "note": NOTE if detector is None else MODEL_NOTE}
+    result = {
+        "images": items,
+        "failed": sum(1 for x in items if x["error"]),
+        "note": NOTE if detector is None else MODEL_NOTE,
+    }
     (out / "thong_ke.json").write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
     if result["failed"] == len(items):
         raise DataError(items[0]["error"] if items else "Chưa có ảnh nào.")

@@ -1,4 +1,5 @@
 """Kiểm thử cds_client với máy chủ giả chạy thật trên 127.0.0.1, không dùng mạng ngoài."""
+
 import json
 import os
 import socket
@@ -12,8 +13,13 @@ import pytest
 import cds_client
 
 KEY = "cds_testkey123"
-LABELS = {"waiting_images": "Chờ tải ảnh", "queued": "Trong hàng đợi", "running": "Đang tính",
-          "done": "Hoàn thành", "failed": "Lỗi"}
+LABELS = {
+    "waiting_images": "Chờ tải ảnh",
+    "queued": "Trong hàng đợi",
+    "running": "Đang tính",
+    "done": "Hoàn thành",
+    "failed": "Lỗi",
+}
 PROGRESS = {"waiting_images": 0.0, "queued": 0.0, "running": 0.5, "done": 1.0, "failed": 0.5}
 FAIL_TEXT = "Ảnh không chồng lấp."
 IMAGE = bytes(range(256)) * 6144  # 1,5 MiB: một khối đầy và một nửa khối
@@ -35,9 +41,15 @@ class Fake:
     def add_job(self, status="done", progress=None, error=None, name="Khu A"):
         job_id = str(uuid.uuid4())
         self.jobs[job_id] = {
-            "job_id": job_id, "name": name, "status": status,
-            "progress": PROGRESS[status] if progress is None else progress, "error": error,
-            "created_at": "2026-11-09T07:30:00Z", "uploads": {}, "sequence": None, "polls": 0,
+            "job_id": job_id,
+            "name": name,
+            "status": status,
+            "progress": PROGRESS[status] if progress is None else progress,
+            "error": error,
+            "created_at": "2026-11-09T07:30:00Z",
+            "uploads": {},
+            "sequence": None,
+            "polls": 0,
         }
         return job_id
 
@@ -75,10 +87,14 @@ class Handler(BaseHTTPRequestHandler):
                 fake.created.append(json.loads(body))
                 job_id = fake.add_job("waiting_images", name=fake.created[-1].get("name", ""))
                 base = f"/api/jobs/{job_id}"
-                return self.reply(201, {"job": fake.view(fake.jobs[job_id]),
-                                        "upload_urls": {"before": f"{base}/images/before",
-                                                        "after": f"{base}/images/after"},
-                                        "submit_url": f"{base}/submit"})
+                return self.reply(
+                    201,
+                    {
+                        "job": fake.view(fake.jobs[job_id]),
+                        "upload_urls": {"before": f"{base}/images/before", "after": f"{base}/images/after"},
+                        "submit_url": f"{base}/submit",
+                    },
+                )
             fake.queries.append(parse_qs(url.query))
             items = [fake.view(j) for j in reversed(list(fake.jobs.values()))]
             return self.reply(200, {"items": items, "total": len(items), "limit": 50, "offset": 0})
@@ -88,8 +104,7 @@ class Handler(BaseHTTPRequestHandler):
         if len(parts) == 1 and method == "GET":
             if job["sequence"]:
                 status = job["sequence"][min(job["polls"], len(job["sequence"]) - 1)]
-                job.update(status=status, progress=PROGRESS[status],
-                           error=FAIL_TEXT if status == "failed" else None)
+                job.update(status=status, progress=PROGRESS[status], error=FAIL_TEXT if status == "failed" else None)
                 job["polls"] += 1
             return self.reply(200, fake.view(job))
         if len(parts) == 1 and method == "DELETE":
@@ -98,8 +113,7 @@ class Handler(BaseHTTPRequestHandler):
         if parts[1] == "images" and method == "PUT":
             if fake.upload_error:
                 return self.reply(fake.upload_error[0], {"error": fake.upload_error[1]})
-            job["uploads"][parts[2]] = {"name": unquote(self.headers["X-File-Name"]), "data": body,
-                                        "length": length}
+            job["uploads"][parts[2]] = {"name": unquote(self.headers["X-File-Name"]), "data": body, "length": length}
             return self.reply(200, {"job_id": parts[0], "role": parts[2]})
         if parts[1] == "submit" and method == "POST":
             if "after" not in job["uploads"]:
@@ -141,18 +155,36 @@ def images(tmp_path):
 
 # ---- submit ----
 
+
 def test_submit_uploads_both_images_and_prints_only_job_id(fake, images, capsys):
     before, after = images
-    code = run("submit", before, after, "--name", "Khu A", "--min-area", "25", "--area-name", "Khu A",
-               "--operator", "Nguyễn Văn A", "--organization", "Đơn vị A")
+    code = run(
+        "submit",
+        before,
+        after,
+        "--name",
+        "Khu A",
+        "--min-area",
+        "25",
+        "--area-name",
+        "Khu A",
+        "--operator",
+        "Nguyễn Văn A",
+        "--organization",
+        "Đơn vị A",
+    )
     out, err = capsys.readouterr()
     (job_id,) = fake.jobs
     assert code == 0
     assert out == job_id + "\n"
-    assert fake.created == [{
-        "job_type": "uav", "name": "Khu A", "params": {"min_area_m2": 25},
-        "metadata": {"area_name": "Khu A", "operator_name": "Nguyễn Văn A", "organization": "Đơn vị A"},
-    }]
+    assert fake.created == [
+        {
+            "job_type": "uav",
+            "name": "Khu A",
+            "params": {"min_area_m2": 25},
+            "metadata": {"area_name": "Khu A", "operator_name": "Nguyễn Văn A", "organization": "Đơn vị A"},
+        }
+    ]
     uploads = fake.jobs[job_id]["uploads"]
     assert uploads["before"] == {"name": "truoc.tif", "data": IMAGE, "length": len(IMAGE)}
     assert uploads["after"]["name"] == "ảnh sau.tif"  # X-File-Name mã hóa URL rồi giải mã đúng
@@ -204,6 +236,7 @@ def test_submit_upload_error_shows_server_text_and_job_id(fake, images, capsys):
 
 # ---- status, list, wait ----
 
+
 def test_status_prints_label_progress_and_error(fake, capsys):
     running = fake.add_job("running", progress=0.42)
     failed = fake.add_job("failed", error=FAIL_TEXT)
@@ -252,6 +285,7 @@ def test_wait_done_failed_and_timeout(fake, capsys):
 
 # ---- download ----
 
+
 def test_download_default_file_in_chunks(fake, tmp_path, capsys):
     job_id = fake.add_job()
     out_dir = tmp_path / "ra"
@@ -290,6 +324,7 @@ def test_download_missing_file_shows_server_error(fake, tmp_path, capsys):
 
 # ---- delete ----
 
+
 def test_delete_with_yes(fake, capsys):
     job_id = fake.add_job()
     assert run("delete", job_id, "--yes") == 0
@@ -318,6 +353,7 @@ def test_delete_without_terminal_cancels(fake, monkeypatch):
 
 
 # ---- lỗi và cấu hình ----
+
 
 def test_http_401_has_fixed_message_and_never_leaks_key(fake, capsys):
     job_id = fake.add_job()
@@ -357,18 +393,21 @@ def test_non_json_error_falls_back_to_http_status(fake, monkeypatch, capsys):
     assert capsys.readouterr().err == "Lỗi: Máy chủ trả về lỗi HTTP 502.\n"
 
 
-@pytest.mark.parametrize("env, argv", [
-    ({"CDS_URL": None}, ["list"]),
-    ({"CDS_URL": "127.0.0.1:8765"}, ["list"]),
-    ({"CDS_API_KEY": None}, ["list"]),
-    ({"CDS_API_KEY": "cds_có\ndấu"}, ["list"]),
-    ({}, []),
-    ({}, ["status", "khong-phai-uuid"]),
-    ({}, ["submit", "chi-mot-anh.tif"]),
-    ({}, ["list", "--limit", "0"]),
-    ({}, ["wait", str(uuid.uuid4()), "--interval", "-1"]),
-    ({}, ["submit", "a.tif", "b.tif", "--min-area", "abc"]),
-])
+@pytest.mark.parametrize(
+    "env, argv",
+    [
+        ({"CDS_URL": None}, ["list"]),
+        ({"CDS_URL": "127.0.0.1:8765"}, ["list"]),
+        ({"CDS_API_KEY": None}, ["list"]),
+        ({"CDS_API_KEY": "cds_có\ndấu"}, ["list"]),
+        ({}, []),
+        ({}, ["status", "khong-phai-uuid"]),
+        ({}, ["submit", "chi-mot-anh.tif"]),
+        ({}, ["list", "--limit", "0"]),
+        ({}, ["wait", str(uuid.uuid4()), "--interval", "-1"]),
+        ({}, ["submit", "a.tif", "b.tif", "--min-area", "abc"]),
+    ],
+)
 def test_bad_usage_exits_with_two(monkeypatch, capsys, env, argv):
     monkeypatch.setenv("CDS_URL", "http://127.0.0.1:8765")
     monkeypatch.setenv("CDS_API_KEY", KEY)

@@ -16,6 +16,7 @@ MANAGE_ERROR = "Khóa API không được dùng để quản lý khóa."
 @pytest.fixture(scope="module")
 def client(tmp_path_factory):
     import os
+
     os.environ["CDS_ROLE"] = "api"
     os.environ["CDS_DATA_DIR"] = str(tmp_path_factory.mktemp("data"))
     try:
@@ -35,8 +36,10 @@ def anon(client):
 def make_user(admin=False):
     name = "t" + uuid.uuid4().hex[:10]
     with connect() as conn:
-        conn.execute("INSERT INTO users (username, password_hash, display_name, role) VALUES (%s, %s, %s, %s)",
-                     (name, PasswordHasher().hash(PASSWORD), name, "admin" if admin else "user"))
+        conn.execute(
+            "INSERT INTO users (username, password_hash, display_name, role) VALUES (%s, %s, %s, %s)",
+            (name, PasswordHasher().hash(PASSWORD), name, "admin" if admin else "user"),
+        )
     return name
 
 
@@ -92,8 +95,9 @@ def test_bearer_works_without_cookie(client, anon):
     assert anon.get("/api/auth/me", headers=bearer(secret)).json()["username"] == name
 
     # Có Authorization thì không có cookie nào được dùng, nên bỏ qua kiểm tra Origin.
-    r = anon.post("/api/jobs", json={"job_type": "uav"},
-                  headers={**bearer(secret), "Origin": "http://noi-khac.example"})
+    r = anon.post(
+        "/api/jobs", json={"job_type": "uav"}, headers={**bearer(secret), "Origin": "http://noi-khac.example"}
+    )
     assert r.status_code == 201
     assert r.json()["job"]["created_by"]["username"] == name
     # Yêu cầu bằng cookie vẫn bị kiểm tra Origin.
@@ -114,11 +118,13 @@ def test_bearer_cannot_manage_keys(client, anon):
     login(client, make_user())
     body = new_key(client)
     headers = bearer(body["secret"])
-    for r in (anon.get("/api/keys", headers=headers),
-              anon.post("/api/keys", json={"name": "con"}, headers=headers),
-              anon.delete(f"/api/keys/{body['key']['id']}", headers=headers),
-              # kể cả khi trình duyệt còn cookie hợp lệ
-              client.get("/api/keys", headers=headers)):
+    for r in (
+        anon.get("/api/keys", headers=headers),
+        anon.post("/api/keys", json={"name": "con"}, headers=headers),
+        anon.delete(f"/api/keys/{body['key']['id']}", headers=headers),
+        # kể cả khi trình duyệt còn cookie hợp lệ
+        client.get("/api/keys", headers=headers),
+    ):
         assert r.status_code == 403
         assert r.json() == {"error": MANAGE_ERROR}
     assert len(client.get("/api/keys").json()["items"]) == 1
@@ -152,8 +158,7 @@ def test_expired_key_rejected(client, anon):
     headers = bearer(body["secret"])
     assert anon.get("/api/jobs", headers=headers).status_code == 200
     with connect() as conn:
-        conn.execute("UPDATE api_keys SET expires_at = now() - interval '1 minute' WHERE id = %s",
-                     (body["key"]["id"],))
+        conn.execute("UPDATE api_keys SET expires_at = now() - interval '1 minute' WHERE id = %s", (body["key"]["id"],))
     assert anon.get("/api/jobs", headers=headers).status_code == 401
 
 

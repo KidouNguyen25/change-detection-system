@@ -2,6 +2,7 @@
 """
 Xuất kết quả: raster lớp, SHP (pyshp), CSV, JSON, bản đồ PNG, ảnh xem cho web, ZIP.
 """
+
 import csv
 import json
 import os
@@ -20,19 +21,42 @@ from shapely.geometry.polygon import orient
 
 from .thuat_toan import LOP, NODATA, PHIEN_BAN
 
-TEP_ZIP = ("bien_dong.shp", "bien_dong.shx", "bien_dong.dbf", "bien_dong.prj", "bien_dong.cpg",
-           "lop_bien_dong.tif", "dien_tich.csv", "danh_sach_vung.csv", "bao_cao.json", "ban_do_bien_dong.png")
+TEP_ZIP = (
+    "bien_dong.shp",
+    "bien_dong.shx",
+    "bien_dong.dbf",
+    "bien_dong.prj",
+    "bien_dong.cpg",
+    "lop_bien_dong.tif",
+    "dien_tich.csv",
+    "danh_sach_vung.csv",
+    "bao_cao.json",
+    "ban_do_bien_dong.png",
+)
 
 
 def _hex_rgb(h):
     h = h.lstrip("#")
-    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+    return tuple(int(h[i : i + 2], 16) for i in (0, 2, 4))
 
 
 def ghi_lop_tif(path, lop, luoi):
-    with rasterio.open(path, "w", driver="GTiff", width=lop.shape[1], height=lop.shape[0], count=1, dtype="uint8",
-                       crs=luoi["crs"], transform=luoi["transform"], nodata=NODATA, compress="lzw",
-                       tiled=True, blockxsize=256, blockysize=256) as ds:
+    with rasterio.open(
+        path,
+        "w",
+        driver="GTiff",
+        width=lop.shape[1],
+        height=lop.shape[0],
+        count=1,
+        dtype="uint8",
+        crs=luoi["crs"],
+        transform=luoi["transform"],
+        nodata=NODATA,
+        compress="lzw",
+        tiled=True,
+        blockxsize=256,
+        blockysize=256,
+    ) as ds:
         ds.write(lop, 1)
         ds.write_colormap(1, {k: _hex_rgb(v["mau"]) + (255,) for k, v in LOP.items()} | {NODATA: (0, 0, 0, 0)})
 
@@ -42,7 +66,7 @@ def ghi_shp(path, lop, luoi):
     base = os.path.splitext(path)[0]
     vung = []
     for geom, val in shapes(lop, mask=(lop >= 1) & (lop <= 3), transform=luoi["transform"], connectivity=4):
-        poly = orient(shape(geom), sign=-1.0)   # vòng ngoài theo chiều kim đồng hồ (chuẩn SHP)
+        poly = orient(shape(geom), sign=-1.0)  # vòng ngoài theo chiều kim đồng hồ (chuẩn SHP)
         vung.append((int(val), poly))
     # theo mã lớp, diện tích giảm dần
     vung.sort(key=lambda r: (r[0], -r[1].area))
@@ -108,20 +132,23 @@ def _fmt(x, nd=1):
 def ve_ban_do(path_png, q2, l, luoi, areas, tong, meta):
     from matplotlib.figure import Figure
     from matplotlib.patches import Rectangle
+
     ink, ink2, muted = "#0b0b0b", "#52514e", "#898781"
     fig = Figure(figsize=(11.69, 8.27), dpi=150, facecolor="#fcfcfb")
     ax = fig.add_axes([0.04, 0.07, 0.60, 0.86])
     t = luoi["transform"]
     x0, y1 = t.c, t.f
     x1, y0 = x0 + luoi["w"] * luoi["cell"], y1 - luoi["h"] * luoi["cell"]
-    base = (q2.astype(np.float32) * 0.80 + 255 * 0.20) / 255.0   # làm nhạt nền để lớp màu nổi
+    base = (q2.astype(np.float32) * 0.80 + 255 * 0.20) / 255.0  # làm nhạt nền để lớp màu nổi
     ov = _lop_phu_rgba(l).astype(np.float32) / 255.0
     a = ov[..., 3:4]
     ax.imshow(base * (1 - a) + ov[..., :3] * a, extent=(x0, x1, y0, y1), interpolation="nearest")
-    ax.set_xlim(x0, x1); ax.set_ylim(y0, y1)
+    ax.set_xlim(x0, x1)
+    ax.set_ylim(y0, y1)
     ax.tick_params(labelsize=6.5, colors=muted)
     for s in ax.spines.values():
-        s.set_color("#c3c2b7"); s.set_linewidth(0.6)
+        s.set_color("#c3c2b7")
+        s.set_linewidth(0.6)
     ax.ticklabel_format(useOffset=False, style="plain")
     # thước tỉ lệ
     span = x1 - x0
@@ -132,7 +159,9 @@ def ve_ban_do(path_png, q2, l, luoi, areas, tong, meta):
     ax.text(bx + L / 2, by + (y1 - y0) * 0.018, f"{L} m", ha="center", va="bottom", fontsize=7, color=ink, zorder=6)
     # mũi tên bắc
     nx, ny = x1 - span * 0.05, y1 - (y1 - y0) * 0.09
-    ax.annotate("", xy=(nx, ny + (y1 - y0) * 0.05), xytext=(nx, ny), arrowprops=dict(arrowstyle="-|>", color=ink, lw=1.2))
+    ax.annotate(
+        "", xy=(nx, ny + (y1 - y0) * 0.05), xytext=(nx, ny), arrowprops=dict(arrowstyle="-|>", color=ink, lw=1.2)
+    )
     ax.text(nx, ny + (y1 - y0) * 0.055, "B", ha="center", va="bottom", fontsize=8, color=ink, weight="bold")
 
     fig.text(0.67, 0.93, "BẢN ĐỒ BIẾN ĐỘNG TÁN CÂY", fontsize=14, weight="bold", color=ink)
@@ -145,20 +174,41 @@ def ve_ban_do(path_png, q2, l, luoi, areas, tong, meta):
     yy -= 0.045
     for r in (areas[1], areas[2], areas[3], areas[0]):
         cr, cg, cb = _hex_rgb(LOP[r["class"]]["mau"])
-        fig.patches.append(Rectangle((0.67, yy - 0.006), 0.022, 0.026, transform=fig.transFigure,
-                                     facecolor=(cr / 255, cg / 255, cb / 255), edgecolor="#898781", lw=0.5))
+        fig.patches.append(
+            Rectangle(
+                (0.67, yy - 0.006),
+                0.022,
+                0.026,
+                transform=fig.transFigure,
+                facecolor=(cr / 255, cg / 255, cb / 255),
+                edgecolor="#898781",
+                lw=0.5,
+            )
+        )
         fig.text(0.70, yy, r["class_name"], fontsize=8.5, color=ink, va="bottom")
         fig.text(0.885, yy, _fmt(r["area_m2"], 1), fontsize=8.5, color=ink, ha="right", va="bottom")
-        fig.text(0.96, yy, _fmt(100 * r["area_m2"] / tong if tong else 0, 2), fontsize=8.5, color=ink, ha="right", va="bottom")
+        fig.text(
+            0.96,
+            yy,
+            _fmt(100 * r["area_m2"] / tong if tong else 0, 2),
+            fontsize=8.5,
+            color=ink,
+            ha="right",
+            va="bottom",
+        )
         yy -= 0.045
     yy -= 0.01
-    fig.text(0.67, yy, f"Vùng phân tích: {_fmt(tong / 1e4, 2)} ha  ·  ô {_fmt(luoi['cell'], 3)} m", fontsize=7.5, color=ink2)
+    fig.text(
+        0.67, yy, f"Vùng phân tích: {_fmt(tong / 1e4, 2)} ha  ·  ô {_fmt(luoi['cell'], 3)} m", fontsize=7.5, color=ink2
+    )
     yy -= 0.025
     fig.text(0.67, yy, f"Bỏ qua thay đổi nhỏ hơn {_fmt(meta['min_area_m2'], 0)} m²", fontsize=7.5, color=ink2)
     yy -= 0.045
-    for s in ("Tăng cây: tăng xanh trên nền trống, bùn, lỗ tán.",
-              "Mất cây: không còn tán xanh, mất kết cấu hoặc tối đi.",
-              "Thay đổi trên tán cũ: còn cây ở cả hai thời điểm, xanh lên hoặc giảm xanh."):
+    for s in (
+        "Tăng cây: tăng xanh trên nền trống, bùn, lỗ tán.",
+        "Mất cây: không còn tán xanh, mất kết cấu hoặc tối đi.",
+        "Thay đổi trên tán cũ: còn cây ở cả hai thời điểm, xanh lên hoặc giảm xanh.",
+    ):
         fig.text(0.67, yy, s, fontsize=6.8, color=ink2)
         yy -= 0.022
     yy -= 0.01
@@ -179,9 +229,15 @@ def xuat_tat_ca(kq, thu_muc, min_area_m2):
     vung = ghi_shp(p("bien_dong.shp"), lop, luoi)
 
     dem = np.bincount(lop[lop != NODATA].ravel(), minlength=4)[:4]
-    areas = [dict(zip(("class", "class_name", "area_m2", "area_ha"),
-                      (t, LOP[t]["ten"], round(float(dem[t]) * cell * cell, 2), round(float(dem[t]) * cell * cell / 1e4, 4))))
-             for t in range(4)]
+    areas = [
+        dict(
+            zip(
+                ("class", "class_name", "area_m2", "area_ha"),
+                (t, LOP[t]["ten"], round(float(dem[t]) * cell * cell, 2), round(float(dem[t]) * cell * cell / 1e4, 4)),
+            )
+        )
+        for t in range(4)
+    ]
     tong = float(dem.sum()) * cell * cell
 
     with open(p("dien_tich.csv"), "w", newline="", encoding="utf-8-sig") as f:
@@ -197,15 +253,27 @@ def xuat_tat_ca(kq, thu_muc, min_area_m2):
 
     t = luoi["transform"]
     bounds = transform_bounds(luoi["crs"], "EPSG:4326", t.c, t.f - luoi["h"] * cell, t.c + luoi["w"] * cell, t.f)
-    bc = dict(algorithm_version=PHIEN_BAN, width=int(luoi["w"]), height=int(luoi["h"]), pixel_m=float(cell),
-              bounds=[float(x) for x in bounds], areas=areas, total_area_m2=round(tong, 2), polygon_count=len(vung))
+    bc = dict(
+        algorithm_version=PHIEN_BAN,
+        width=int(luoi["w"]),
+        height=int(luoi["h"]),
+        pixel_m=float(cell),
+        bounds=[float(x) for x in bounds],
+        areas=areas,
+        total_area_m2=round(tong, 2),
+        polygon_count=len(vung),
+    )
     with open(p("bao_cao.json"), "w", encoding="utf-8") as f:
         json.dump(bc, f, ensure_ascii=False, indent=1)
 
     q2, l = ghi_anh_xem(thu_muc, kq["rgb1"], kq["rgb2"], lop)
     code = luoi["crs"].to_epsg()
-    meta = dict(ten_anh_truoc=os.path.basename(kq["anh_truoc"]), ten_anh_sau=os.path.basename(kq["anh_sau"]),
-                min_area_m2=min_area_m2, he_toa_do=f"EPSG:{code}" if code else luoi["crs"].to_string())
+    meta = dict(
+        ten_anh_truoc=os.path.basename(kq["anh_truoc"]),
+        ten_anh_sau=os.path.basename(kq["anh_sau"]),
+        min_area_m2=min_area_m2,
+        he_toa_do=f"EPSG:{code}" if code else luoi["crs"].to_string(),
+    )
     ve_ban_do(p("ban_do_bien_dong.png"), q2, l, luoi, areas, tong, meta)
 
     with zipfile.ZipFile(p("ket_qua.zip"), "w", zipfile.ZIP_DEFLATED) as z:

@@ -3,14 +3,15 @@
 Ảnh được cắt thành các ô chồng lấp để giữ nguyên độ phân giải. Khung của các ô được gộp
 bằng NMS. Model huấn luyện bằng tools/kaggle/huan_luyen.py.
 """
+
 import os
 
 import cv2
 import numpy as np
 
-TILE = 1024      # cỡ ô khi model có đầu vào động
-OVERLAP = 0.25   # tỉ lệ chồng lấp giữa hai ô
-EDGE = 3         # khung chạm mép ô (trừ mép ảnh) bị bỏ, ô kề bên sẽ thấy trọn khung đó
+TILE = 1024  # cỡ ô khi model có đầu vào động
+OVERLAP = 0.25  # tỉ lệ chồng lấp giữa hai ô
+EDGE = 3  # khung chạm mép ô (trừ mép ảnh) bị bỏ, ô kề bên sẽ thấy trọn khung đó
 
 
 def starts(n, size, step):
@@ -43,6 +44,7 @@ def nms(boxes, scores, iou):
 class Detector:
     def __init__(self, path, threads=None, conf=0.25, iou=0.5, scales=(1.0,), flip=False):
         import onnxruntime as ort  # chỉ cần khi có model, cài bằng: uv sync --extra model
+
         opt = ort.SessionOptions()
         opt.intra_op_num_threads = threads or os.cpu_count() or 1
         self.sess = ort.InferenceSession(str(path), opt, providers=["CPUExecutionProvider"])
@@ -55,7 +57,7 @@ class Detector:
     def _run(self, tile):
         h, w = self.size
         pad = np.full((h, w, 3), 114, np.uint8)
-        pad[:tile.shape[0], :tile.shape[1]] = tile
+        pad[: tile.shape[0], : tile.shape[1]] = tile
         x = pad[..., ::-1].transpose(2, 0, 1)[None].astype(np.float32) / 255
         return decode(self.sess.run(None, {self.name: x})[0], self.conf)
 
@@ -70,7 +72,7 @@ class Detector:
             jobs += [(s, img, y, x) for y in ys for x in xs]
         boxes, scores = [], []
         for i, (s, img, y, x) in enumerate(jobs):
-            tile = img[y:y + th, x:x + tw]
+            tile = img[y : y + th, x : x + tw]
             variants = [False, True] if self.flip else [False]
             for flip in variants:
                 b, sc = self._run(tile[:, ::-1] if flip else tile)
@@ -78,9 +80,12 @@ class Detector:
                     b = np.stack([tile.shape[1] - b[:, 2], b[:, 1], tile.shape[1] - b[:, 0], b[:, 3]], 1)
                 ih, iw = tile.shape[:2]
                 # bỏ khung chạm mép ô, trừ khi mép đó cũng là mép ảnh
-                ok = ((b[:, 0] > EDGE) | (x == 0)) & ((b[:, 1] > EDGE) | (y == 0)) \
-                    & ((b[:, 2] < iw - EDGE) | (x + iw >= img.shape[1])) \
+                ok = (
+                    ((b[:, 0] > EDGE) | (x == 0))
+                    & ((b[:, 1] > EDGE) | (y == 0))
+                    & ((b[:, 2] < iw - EDGE) | (x + iw >= img.shape[1]))
                     & ((b[:, 3] < ih - EDGE) | (y + ih >= img.shape[0]))
+                )
                 b, sc = b[ok], sc[ok]
                 boxes.append((b + [x, y, x, y]) / s)
                 scores.append(sc)
@@ -105,7 +110,10 @@ def from_env():
     if not path:
         return None
     e = os.environ.get
-    return Detector(path, threads=int(e("CDS_FLYCAM_THREADS", 0)) or None,
-                    conf=float(e("CDS_FLYCAM_CONF", 0.25)),
-                    scales=[float(v) for v in e("CDS_FLYCAM_SCALES", "1").split(",")],
-                    flip=e("CDS_FLYCAM_FLIP") == "1")
+    return Detector(
+        path,
+        threads=int(e("CDS_FLYCAM_THREADS", 0)) or None,
+        conf=float(e("CDS_FLYCAM_CONF", 0.25)),
+        scales=[float(v) for v in e("CDS_FLYCAM_SCALES", "1").split(",")],
+        flip=e("CDS_FLYCAM_FLIP") == "1",
+    )

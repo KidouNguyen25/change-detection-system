@@ -33,6 +33,7 @@ Ví dụ
 Với lệnh download, đặt --out trước JOB_ID hoặc sau danh sách tệp.
 Windows PowerShell: $env:CDS_URL = "http://127.0.0.1:8765"; $env:CDS_API_KEY = "cds_..."
 """
+
 from __future__ import annotations
 
 import argparse
@@ -169,8 +170,10 @@ class Client:
     def download(self, job_id: str, name: str, dest: Path) -> None:
         part = dest.with_name(dest.name + ".part")
         try:
-            with self._open("GET", f"/api/jobs/{job_id}/files/{quote(name, safe='')}?download=1") as resp, \
-                    part.open("wb") as f:
+            with (
+                self._open("GET", f"/api/jobs/{job_id}/files/{quote(name, safe='')}?download=1") as resp,
+                part.open("wb") as f,
+            ):
                 progress = _Progress(f"Tải {name}", resp.length)
                 try:
                     while chunk := resp.read(CHUNK):
@@ -210,13 +213,21 @@ def wait_job(client: Client, job_id: str, interval: float, timeout: float) -> in
 
 # ---- Các lệnh ----
 
+
 def cmd_submit(client: Client, args) -> int:
     uploads = [("before", Path(args.before), "Tải ảnh trước"), ("after", Path(args.after), "Tải ảnh sau")]
     for _, path, _ in uploads:
         if not path.is_file():
             raise CdsError(f"Không thấy tệp ảnh: {path}")
-    metadata = {k: v for k, v in (("area_name", args.area_name), ("operator_name", args.operator),
-                                  ("organization", args.organization)) if v}
+    metadata = {
+        k: v
+        for k, v in (
+            ("area_name", args.area_name),
+            ("operator_name", args.operator),
+            ("organization", args.organization),
+        )
+        if v
+    }
     payload = {"job_type": "uav", "params": {}, "metadata": metadata}
     if args.name:
         payload["name"] = args.name
@@ -300,6 +311,7 @@ def cmd_delete(client: Client, args) -> int:
 
 # ---- Dòng lệnh ----
 
+
 def _positive(cast):
     def parse(text: str):
         try:
@@ -309,6 +321,7 @@ def _positive(cast):
         if not 0 < value < math.inf:
             raise argparse.ArgumentTypeError("phải là số dương")
         return value
+
     return parse
 
 
@@ -320,10 +333,20 @@ def _job_id(text: str) -> str:
 
 
 def _wait_options(p: argparse.ArgumentParser) -> None:
-    p.add_argument("--interval", type=_positive(float), default=3, metavar="GIÂY",
-                   help="số giây giữa hai lần hỏi (mặc định %(default)s)")
-    p.add_argument("--timeout", type=_positive(float), default=3600, metavar="GIÂY",
-                   help="chờ tối đa bao nhiêu giây (mặc định %(default)s)")
+    p.add_argument(
+        "--interval",
+        type=_positive(float),
+        default=3,
+        metavar="GIÂY",
+        help="số giây giữa hai lần hỏi (mặc định %(default)s)",
+    )
+    p.add_argument(
+        "--timeout",
+        type=_positive(float),
+        default=3600,
+        metavar="GIÂY",
+        help="chờ tối đa bao nhiêu giây (mặc định %(default)s)",
+    )
 
 
 def build_parser() -> argparse.ArgumentParser:

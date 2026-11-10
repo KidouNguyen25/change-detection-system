@@ -15,6 +15,7 @@ Bản mẫu phân 4 loại thay đổi; ở đây gộp về 4 lớp của hệ 
 
 Chỉ dùng numpy, scipy, OpenCV, scikit-image, rasterio.
 """
+
 import logging
 import math
 import os
@@ -48,24 +49,31 @@ LOP = {
     3: dict(ten="Thay đổi trên tán cũ", mau="#e6a817"),
 }
 NODATA = 255
-ST4 = np.array([[0, 1, 0], [1, 1, 1], [0, 1, 0]], bool)   # liên thông 4 (khớp đa giác)
+ST4 = np.array([[0, 1, 0], [1, 1, 1], [0, 1, 0]], bool)  # liên thông 4 (khớp đa giác)
 ST8 = np.ones((3, 3), bool)
 
 # Mã loại của bản mẫu (1 rất tốt, 2 tốt, 3 suy giảm, 4 mất) -> lớp hệ thống.
 GOP_LOP = np.array([0, 1, 3, 3, 2], np.uint8)
 
 THAM_SO_MAC_DINH = dict(
-    do_phan_giai_m=0.25,          # kích thước ô phân tích mong muốn
-    so_o_toi_da=int(os.environ.get("CDS_SO_O_TOI_DA", 16_000_000)),  # quá số ô này thì tự tăng kích thước ô (giới hạn RAM)
+    do_phan_giai_m=0.25,  # kích thước ô phân tích mong muốn
+    so_o_toi_da=int(
+        os.environ.get("CDS_SO_O_TOI_DA", 16_000_000)
+    ),  # quá số ô này thì tự tăng kích thước ô (giới hạn RAM)
     dien_tich_toi_thieu_m2=50.0,  # thay đổi nhỏ hơn -> bỏ qua
-    k_thap=1.2, k_cao=2.0,        # ngưỡng trễ trên độ lớn vector thay đổi (lần mức nhiễu)
+    k_thap=1.2,
+    k_cao=2.0,  # ngưỡng trễ trên độ lớn vector thay đổi (lần mức nhiễu)
     lam_tron_o=0.7,
-    san_xanh=0.8, san_a=1.0, san_b=1.0, san_L=2.0,
+    san_xanh=0.8,
+    san_a=1.0,
+    san_b=1.0,
+    san_L=2.0,
     san_nham_ti_le=0.115,
     xanh_toi_thieu=1.0,
     ti_le_thuc_vat=0.3,
     ban_kinh_dong_o=2,
-    nguong_cat_vien=0.6, ban_kinh_vien_o=2,
+    nguong_cat_vien=0.6,
+    ban_kinh_vien_o=2,
     lo_toi_da_m2=5.0,
     ban_kinh_dac_trung_o=3.5,
     nguong_nham_ti_le=0.385,
@@ -73,9 +81,10 @@ THAM_SO_MAC_DINH = dict(
     bien_xanh=1.0,
     uu_the_vung=1.0,
     ban_kinh_dong_nhat_o=1.5,
-    dang_ky=True, chuan_hoa=True,
-    doi_xanh_lop3=2.5,            # |đổi độ xanh| tối thiểu để thành lớp 3
-    sigma_sang_m=10.0,            # độ trơn của hệ số sửa sáng theo vùng
+    dang_ky=True,
+    chuan_hoa=True,
+    doi_xanh_lop3=2.5,  # |đổi độ xanh| tối thiểu để thành lớp 3
+    sigma_sang_m=10.0,  # độ trơn của hệ số sửa sáng theo vùng
 )
 
 
@@ -103,8 +112,9 @@ def _ve_luoi_chuan(src, ten):
             dt = Affine(res, 0.0, khung[0], 0.0, -res, khung[3])
             w, h = math.ceil((khung[2] - khung[0]) / res), math.ceil((khung[3] - khung[1]) / res)
         has_alpha = ColorInterp.alpha in src.colorinterp
-        return WarpedVRT(src, crs=dst, transform=dt, width=w, height=h, resampling=Resampling.bilinear,
-                         add_alpha=not has_alpha)
+        return WarpedVRT(
+            src, crs=dst, transform=dt, width=w, height=h, resampling=Resampling.bilinear, add_alpha=not has_alpha
+        )
     except Exception as e:
         raise DataError(f"Không nắn được ảnh '{ten}' về lưới mét hướng bắc: {e}")
 
@@ -132,7 +142,7 @@ class Anh:
         else:
             self.bands = [1, 2, 3]
         if ds.crs.is_geographic or abs(t.b) > 1e-12 or abs(t.d) > 1e-12:
-            self.goc, self.ds = ds, _ve_luoi_chuan(ds, ten)      # hệ độ hoặc lưới xoay: nắn về lưới mét hướng bắc
+            self.goc, self.ds = ds, _ve_luoi_chuan(ds, ten)  # hệ độ hoặc lưới xoay: nắn về lưới mét hướng bắc
             ds, t = self.ds, self.ds.transform
         self.crs = ds.crs
         self.x0, self.y0 = t.c, t.f
@@ -163,7 +173,7 @@ class Anh:
             self.goc.close()
 
     def khung(self):
-        return self.x0, self.y0 - self.H * self.res, self.x0 + self.W * self.res, self.y0   # xmin, ymin, xmax, ymax
+        return self.x0, self.y0 - self.H * self.res, self.x0 + self.W * self.res, self.y0  # xmin, ymin, xmax, ymax
 
 
 def _cung_he(a, b):
@@ -206,7 +216,7 @@ def _doc_cua_so(ds, band, x0, y0, w, h, W, H, mask=False):
     if ix1 > ix0 and iy1 > iy0:
         win = Window(ix0, iy0, ix1 - ix0, iy1 - iy0)
         data = ds.read_masks(band, window=win) if mask else ds.read(band, window=win)
-        out[iy0 - y0:iy1 - y0, ix0 - x0:ix1 - x0] = data
+        out[iy0 - y0 : iy1 - y0, ix0 - x0 : ix1 - x0] = data
     return out
 
 
@@ -253,8 +263,10 @@ def dac_trung_anh_sau(a2, a1, luoi):
     f2 = max(1, int(round(luoi["cell"] / a2.res)))
     cell2 = f2 * a2.res
     m = 2 * cell2
-    c0 = int(math.floor((k[0] - m - a2.x0) / a2.res)); r0 = int(math.floor((a2.y0 - (k[3] + m)) / a2.res))
-    c1 = int(math.ceil((k[2] + m - a2.x0) / a2.res)); r1 = int(math.ceil((a2.y0 - (k[1] - m)) / a2.res))
+    c0 = int(math.floor((k[0] - m - a2.x0) / a2.res))
+    r0 = int(math.floor((a2.y0 - (k[3] + m)) / a2.res))
+    c1 = int(math.ceil((k[2] + m - a2.x0) / a2.res))
+    r1 = int(math.ceil((a2.y0 - (k[1] - m)) / a2.res))
     w2, h2 = max(1, (c1 - c0) // f2), max(1, (r1 - r0) // f2)
     if w2 * h2 > 2.5 * luoi["w"] * luoi["h"] + 1e6:
         raise DataError("Ảnh sau có độ phân giải quá khác ảnh trước, không thể đặt lên cùng lưới.")
@@ -262,9 +274,17 @@ def dac_trung_anh_sau(a2, a1, luoi):
     keys = ["R", "G", "B", "Y", "Y2", "v"]
     src = np.stack([f[kk] for kk in keys])
     dst = np.zeros((len(keys), luoi["h"], luoi["w"]), np.float32)
-    reproject(src, dst, src_transform=Affine(cell2, 0.0, a2.x0 + c0 * a2.res, 0.0, -cell2, a2.y0 - r0 * a2.res),
-              src_crs=a2.crs, dst_transform=t, dst_crs=luoi["crs"], resampling=Resampling.bilinear,
-              dst_nodata=0, init_dest_nodata=True)
+    reproject(
+        src,
+        dst,
+        src_transform=Affine(cell2, 0.0, a2.x0 + c0 * a2.res, 0.0, -cell2, a2.y0 - r0 * a2.res),
+        src_crs=a2.crs,
+        dst_transform=t,
+        dst_crs=luoi["crs"],
+        resampling=Resampling.bilinear,
+        dst_nodata=0,
+        init_dest_nodata=True,
+    )
     return {kk: dst[i] for i, kk in enumerate(keys)}
 
 
@@ -279,14 +299,16 @@ def _tuong_quan_pha(A, B):
 
 def dang_ky_hinh_hoc(f1, f2, valid):
     """Ước lượng lệch tịnh tiến của ảnh sau so với ảnh trước (đơn vị ô)."""
-    a = f1["Y"].astype(np.float32).copy(); b = f2["Y"].astype(np.float32).copy()
+    a = f1["Y"].astype(np.float32).copy()
+    b = f2["Y"].astype(np.float32).copy()
     if valid.sum() < 1000:
         return dict(dx=0.0, dy=0.0, ap_dung=False)
-    a[~valid] = float(a[valid].mean()); b[~valid] = float(b[valid].mean())
+    a[~valid] = float(a[valid].mean())
+    b[~valid] = float(b[valid].mean())
     h, w = a.shape
     c = min(h, w, 2048)
     y0, x0 = (h - c) // 2, (w - c) // 2
-    sx, sy, resp = _tuong_quan_pha(a[y0:y0 + c, x0:x0 + c], b[y0:y0 + c, x0:x0 + c])
+    sx, sy, resp = _tuong_quan_pha(a[y0 : y0 + c, x0 : x0 + c], b[y0 : y0 + c, x0 : x0 + c])
     ap_dung = (resp >= 0.05) and (abs(sx) > 0.1 or abs(sy) > 0.1) and abs(sx) < c / 4 and abs(sy) < c / 4
     return dict(dx=sx, dy=sy, ap_dung=ap_dung)
 
@@ -298,32 +320,42 @@ def truong_lech_cuc_bo(f1, f2, valid, dx, dy, khoi=64, buoc=32):
     if min(h, w) < 2 * khoi or valid.sum() < 1000:
         return None
     a = f1["Y"].astype(np.float32).copy()
-    b = cv2.warpAffine(f2["Y"].astype(np.float32), np.float32([[1, 0, -dx], [0, 1, -dy]]), (w, h),
-                       flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
-    a[~valid] = float(a[valid].mean()); b[~valid] = float(b[valid].mean())
+    b = cv2.warpAffine(
+        f2["Y"].astype(np.float32),
+        np.float32([[1, 0, -dx], [0, 1, -dy]]),
+        (w, h),
+        flags=cv2.INTER_LINEAR,
+        borderMode=cv2.BORDER_REFLECT,
+    )
+    a[~valid] = float(a[valid].mean())
+    b[~valid] = float(b[valid].mean())
     y0s = sorted(set(list(range(0, h - khoi + 1, buoc)) + [h - khoi]))
     x0s = sorted(set(list(range(0, w - khoi + 1, buoc)) + [w - khoi]))
     win = cv2.createHanningWindow((khoi, khoi), cv2.CV_32F)
-    sx = np.full((len(y0s), len(x0s)), np.nan, np.float32); sy = sx.copy()
+    sx = np.full((len(y0s), len(x0s)), np.nan, np.float32)
+    sy = sx.copy()
     for i, y0 in enumerate(y0s):
         for j, x0 in enumerate(x0s):
-            if valid[y0:y0 + khoi, x0:x0 + khoi].mean() < 0.9:
+            if valid[y0 : y0 + khoi, x0 : x0 + khoi].mean() < 0.9:
                 continue
             # phaseCorrelate nhân cửa sổ vào chính mảng đầu vào: phải đưa bản sao, khối chồng nhau
-            (u, v), resp = cv2.phaseCorrelate(a[y0:y0 + khoi, x0:x0 + khoi].copy(), b[y0:y0 + khoi, x0:x0 + khoi].copy(), win)
+            (u, v), resp = cv2.phaseCorrelate(
+                a[y0 : y0 + khoi, x0 : x0 + khoi].copy(), b[y0 : y0 + khoi, x0 : x0 + khoi].copy(), win
+            )
             if resp >= 0.05 and abs(u) < 3 and abs(v) < 3:
                 sx[i, j], sy[i, j] = u, v
     if np.isfinite(sx).mean() < 0.3:
         return None
     for g in (sx, sy):
         pad = np.pad(g, 1, constant_values=np.nan)
-        win3 = np.stack([pad[i:i + g.shape[0], j:j + g.shape[1]] for i in range(3) for j in range(3)])
+        win3 = np.stack([pad[i : i + g.shape[0], j : j + g.shape[1]] for i in range(3) for j in range(3)])
         with warnings.catch_warnings():
-            warnings.simplefilter("ignore", RuntimeWarning)          # khối không có hàng xóm hợp lệ
+            warnings.simplefilter("ignore", RuntimeWarning)  # khối không có hàng xóm hợp lệ
             med = np.nanmedian(win3, axis=0)
-        g[:] = np.where(np.isfinite(g) & (np.abs(g - med) > 0.5), np.nan, g)         # khối lệch hẳn xung quanh: bỏ
+        g[:] = np.where(np.isfinite(g) & (np.abs(g - med) > 0.5), np.nan, g)  # khối lệch hẳn xung quanh: bỏ
     out = []
-    cy = np.array(y0s, np.float32) + khoi / 2.0; cx = np.array(x0s, np.float32) + khoi / 2.0
+    cy = np.array(y0s, np.float32) + khoi / 2.0
+    cx = np.array(x0s, np.float32) + khoi / 2.0
     ys = np.clip(np.interp(np.arange(h), cy, np.arange(len(cy))), 0, len(cy) - 1).astype(np.float32)
     xs = np.clip(np.interp(np.arange(w), cx, np.arange(len(cx))), 0, len(cx) - 1).astype(np.float32)
     for g in (sx, sy):
@@ -331,8 +363,11 @@ def truong_lech_cuc_bo(f1, f2, valid, dx, dy, khoi=64, buoc=32):
         num = ndi.gaussian_filter(np.where(ok > 0, g, 0), 1.0, mode="nearest")
         den = ndi.gaussian_filter(ok, 1.0, mode="nearest")
         g = np.where(den > 1e-3, num / np.maximum(den, 1e-3), 0).astype(np.float32)
-        out.append(cv2.remap(g, np.tile(xs, (h, 1)), np.tile(ys[:, None], (1, w)), cv2.INTER_LINEAR,
-                             borderMode=cv2.BORDER_REPLICATE))
+        out.append(
+            cv2.remap(
+                g, np.tile(xs, (h, 1)), np.tile(ys[:, None], (1, w)), cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE
+            )
+        )
     return out[0], out[1]
 
 
@@ -342,14 +377,22 @@ def dich_chuyen(f, dx, dy):
     if np.isscalar(dx):
         M = np.float32([[1, 0, -dx], [0, 1, -dy]])
         for k, x in f.items():
-            out[k] = cv2.warpAffine(x.astype(np.float32), M, (x.shape[1], x.shape[0]), flags=cv2.INTER_LINEAR,
-                                    borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+            out[k] = cv2.warpAffine(
+                x.astype(np.float32),
+                M,
+                (x.shape[1], x.shape[0]),
+                flags=cv2.INTER_LINEAR,
+                borderMode=cv2.BORDER_CONSTANT,
+                borderValue=0,
+            )
         return out
     h, w = dx.shape
     mx = (np.arange(w, dtype=np.float32)[None, :] + dx).astype(np.float32)
     my = (np.arange(h, dtype=np.float32)[:, None] + dy).astype(np.float32)
     for k, x in f.items():
-        out[k] = cv2.remap(x.astype(np.float32), mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+        out[k] = cv2.remap(
+            x.astype(np.float32), mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0
+        )
     return out
 
 
@@ -389,7 +432,7 @@ def chuan_hoa_cuc_bo(f1, f2, valid, sigma_o, loai_tru=None):
     làm trơn Gauss rồi chia ra. Vùng đổi thật (đổi màu) tự bị loại nên không bị hấp thụ vào hệ số sửa."""
     eps = 2.0
     lr, lg, lb, ly = [np.log((f2[k] + eps) / (f1[k] + eps)) for k in ("R", "G", "B", "Y")]
-    w = np.exp(-(np.maximum(np.abs(lr - lg), np.abs(lb - lg)) / 0.06) ** 2).astype(np.float32) * valid
+    w = np.exp(-((np.maximum(np.abs(lr - lg), np.abs(lb - lg)) / 0.06) ** 2)).astype(np.float32) * valid
     if loai_tru is not None:
         w = w * ~loai_tru
     num = cv2.GaussianBlur(ly * w, (0, 0), sigma_o)
@@ -409,9 +452,15 @@ def dan_xuat(f):
     rgb = np.clip(np.dstack([R, G, B]) / 255.0, 0, 1).astype(np.float32)
     lab = cv2.cvtColor(rgb, cv2.COLOR_RGB2Lab)
     s = R + G + B + 1e-3
-    mY = cv2.blur(f["Y"], (3, 3)); mY2 = cv2.blur(f["Y2"], (3, 3))
-    return dict(L=lab[..., 0], a=lab[..., 1], b=lab[..., 2], g=(2 * G - R - B) / s * 100.0,
-                sd=np.sqrt(np.maximum(mY2 - mY * mY, 0)).astype(np.float32))
+    mY = cv2.blur(f["Y"], (3, 3))
+    mY2 = cv2.blur(f["Y2"], (3, 3))
+    return dict(
+        L=lab[..., 0],
+        a=lab[..., 1],
+        b=lab[..., 2],
+        g=(2 * G - R - B) / s * 100.0,
+        sd=np.sqrt(np.maximum(mY2 - mY * mY, 0)).astype(np.float32),
+    )
 
 
 # ----------------------------------------------------------------------------
@@ -426,8 +475,10 @@ def otsu(x, bins=256):
         return float(lo)
     h, e = np.histogram(np.clip(x, lo, hi), bins=bins, range=(lo, hi))
     c = (e[:-1] + e[1:]) / 2
-    w = np.cumsum(h).astype(np.float64); w2 = w[-1] - w
-    m = np.cumsum(h * c); mt = m[-1]
+    w = np.cumsum(h).astype(np.float64)
+    w2 = w[-1] - w
+    m = np.cumsum(h * c)
+    mt = m[-1]
     with np.errstate(divide="ignore", invalid="ignore"):
         bc = (mt * w / w[-1] - m) ** 2 / (w * w2)
     bc[~np.isfinite(bc)] = 0
@@ -436,7 +487,7 @@ def otsu(x, bins=256):
 
 def _dia(r):
     r = int(round(r))
-    y, x = np.ogrid[-r:r + 1, -r:r + 1]
+    y, x = np.ogrid[-r : r + 1, -r : r + 1]
     return (x * x + y * y <= r * r).astype(np.uint8)
 
 
@@ -461,7 +512,8 @@ def loc_da_so_mem(cls, c, sig):
     for t in (1, 2, 3, 4):
         s = cv2.GaussianBlur((cls == t).astype(np.float32), (0, 0), sig)
         upd = s > best
-        out[upd] = t; best[upd] = s[upd]
+        out[upd] = t
+        best[upd] = s[upd]
     out[~c] = 0
     out[c & (best <= 0)] = 0
     return out
@@ -470,14 +522,17 @@ def loc_da_so_mem(cls, c, sig):
 def loc_dien_tich(cls, nguong_o):
     """Bỏ vùng thay đổi < ngưỡng; mảnh một loại < ngưỡng nằm trong vùng lớn thì gộp vào loại lân cận.
     Dùng liên thông 4 để khớp với đa giác xuất ra (mỗi đa giác >= ngưỡng)."""
+
     def bo_vung_nho(c):
         chg = c > 0
         lab, n = ndi.label(chg, ST4)
         if n:
             s = ndi.sum(chg, lab, np.arange(1, n + 1))
-            keep = np.zeros(n + 1, bool); keep[1:] = s >= nguong_o
+            keep = np.zeros(n + 1, bool)
+            keep[1:] = s >= nguong_o
             c = np.where(keep[lab], c, 0).astype(np.uint8)
         return c
+
     cls = bo_vung_nho(cls)
     k3 = np.ones((3, 3), np.uint8)
     for _ in range(8):
@@ -522,9 +577,11 @@ def phat_hien(d1, d2, valid, P, cell_m2):
     san = {"g": P["san_xanh"], "a": P["san_a"], "b": P["san_b"], "L": P["san_L"], "sd": P["san_nham_ti_le"] * sd_tan}
     sig = {k: max(san[k], _sd_ben(D[k], valid)) for k in keys}
     sigr = {k: max(san[k], _sd_ben(Dr[k], valid)) for k in keys}
-    M = np.sqrt(sum((D[k] / sig[k]) ** 2 for k in keys) / 5.0); M[~valid] = 0
-    Mr = np.sqrt(sum((Dr[k] / sigr[k]) ** 2 for k in keys) / 5.0); Mr[~valid] = 0
-    del Dr                                                    # giải phóng sớm: ảnh 10000 x 10000 đã gần 1 GB
+    M = np.sqrt(sum((D[k] / sig[k]) ** 2 for k in keys) / 5.0)
+    M[~valid] = 0
+    Mr = np.sqrt(sum((Dr[k] / sigr[k]) ** 2 for k in keys) / 5.0)
+    Mr[~valid] = 0
+    del Dr  # giải phóng sớm: ảnh 10000 x 10000 đã gần 1 GB
     c = apply_hysteresis_threshold(M, P["k_thap"], P["k_cao"]) & valid
     del M
     if P["ban_kinh_dong_o"] > 0:
@@ -540,19 +597,25 @@ def phat_hien(d1, d2, valid, P, cell_m2):
         veg = ((d1["g"] >= tg) | (d2["g"] >= tg) | (d1["sd"] >= ts) | (d2["sd"] >= ts)).astype(np.float32)
         vf = ndi.mean(veg, lab, idx)
         mg = ndi.mean(np.abs(D["g"]), lab, idx)
-        ok = np.zeros(n + 1, bool); ok[1:] = (vf >= P["ti_le_thuc_vat"]) & (mg >= P["xanh_toi_thieu"])
+        ok = np.zeros(n + 1, bool)
+        ok[1:] = (vf >= P["ti_le_thuc_vat"]) & (mg >= P["xanh_toi_thieu"])
         c &= ok[lab]
     holes = ndi.binary_fill_holes(c) & ~c
     lh, nh = ndi.label(holes, ST8)
     if nh:
         sh = ndi.sum(holes, lh, np.arange(1, nh + 1))
-        sm = np.zeros(nh + 1, bool); sm[1:] = sh * cell_m2 < P["lo_toi_da_m2"]
+        sm = np.zeros(nh + 1, bool)
+        sm[1:] = sh * cell_m2 < P["lo_toi_da_m2"]
         c |= sm[lh] & valid
     s = P["ban_kinh_dac_trung_o"]
-    Sg = _tb_trong(D["g"], c, s); Ss = _tb_trong(D["sd"], c, s); Sz = _tb_trong(D["L"] + D["b"], c, s)
-    g1s = _tb_trong(d1["g"], c, s); g2s = _tb_trong(d2["g"], c, s)
+    Sg = _tb_trong(D["g"], c, s)
+    Ss = _tb_trong(D["sd"], c, s)
+    Sz = _tb_trong(D["L"] + D["b"], c, s)
+    g1s = _tb_trong(d1["g"], c, s)
+    g2s = _tb_trong(d2["g"], c, s)
     tau_s = P["nguong_nham_ti_le"] * sd_tan
-    giam = c & (Sg < 0); tang = c & ~giam
+    giam = c & (Sg < 0)
+    tang = c & ~giam
     # Mất / đổi trên tán cũ cần có tán ở ảnh trước; tăng cây cần có tán ở ảnh sau. Đổi tông nền trống
     # (bùn ướt, nước triều) không có tán ở bên nào nên không thành loại nào.
     co_tan_truoc = g1s >= tg - P["bien_xanh"]
@@ -560,8 +623,11 @@ def phat_hien(d1, d2, valid, P, cell_m2):
     mat = giam & co_tan_truoc & (g2s < tg + P["bien_xanh"]) & ((Ss < -tau_s) | (Sz < P["nguong_z"]))
     rat_tot = tang & co_tan_sau & (g1s < tg + P["bien_xanh"]) & ((Ss > tau_s) | (Sz > -P["nguong_z"]))
     cls = np.zeros(c.shape, np.uint8)
-    doi_xanh = np.abs(Sg) >= P["doi_xanh_lop3"]      # lớp 3 là đổi độ xanh; chỉ tối đi (bóng) thì không tính
-    cls[tang & co_tan_truoc & doi_xanh] = 2; cls[rat_tot] = 1; cls[giam & co_tan_truoc & doi_xanh] = 3; cls[mat] = 4
+    doi_xanh = np.abs(Sg) >= P["doi_xanh_lop3"]  # lớp 3 là đổi độ xanh; chỉ tối đi (bóng) thì không tính
+    cls[tang & co_tan_truoc & doi_xanh] = 2
+    cls[rat_tot] = 1
+    cls[giam & co_tan_truoc & doi_xanh] = 3
+    cls[mat] = 4
     if P["uu_the_vung"] < 1.0:
         lab, n = ndi.label(c, ST8)
         if n:
@@ -569,7 +635,8 @@ def phat_hien(d1, d2, valid, P, cell_m2):
             tot = cnt.sum(1)
             best = cnt.argmax(1) + 1
             share = np.where(tot > 0, cnt.max(1) / np.maximum(tot, 1), 0)
-            lut = np.where(share >= P["uu_the_vung"], best, 0).astype(np.uint8); lut[0] = 0
+            lut = np.where(share >= P["uu_the_vung"], best, 0).astype(np.uint8)
+            lut[0] = 0
             r = lut[lab]
             upd = (r > 0) & c
             cls[upd] = r[upd]
@@ -584,6 +651,7 @@ def lop_3_bat():
 
 def tinh_bien_dong(anh_truoc, anh_sau, min_area_m2=50.0, progress=None):
     """Tính biến động. Trả về dict: lop (uint8 0..3, 255 = ngoài vùng), luoi, rgb1, rgb2."""
+
     def bao(x):
         if progress:
             progress(int(x))
@@ -600,7 +668,8 @@ def tinh_bien_dong(anh_truoc, anh_sau, min_area_m2=50.0, progress=None):
         bao(25)
         f2_goc = dac_trung_anh_sau(a2, a1, luoi)
     finally:
-        a1.dong(); a2.dong()
+        a1.dong()
+        a2.dong()
     bao(45)
     valid = (f1["v"] > 0.99) & (f2_goc["v"] > 0.99)
     if valid.sum() < 1000:
@@ -635,7 +704,11 @@ def tinh_bien_dong(anh_truoc, anh_sau, min_area_m2=50.0, progress=None):
     if not lop_3_bat():
         lop[lop == 3] = 0
     lop[~valid] = NODATA
-    return dict(lop=lop, luoi=luoi,
-                rgb1=np.dstack([f1["R"], f1["G"], f1["B"]]),
-                rgb2=np.dstack([f2_goc["R"], f2_goc["G"], f2_goc["B"]]),   # màu gốc ảnh sau (chưa chuẩn hoá) để xem
-                anh_truoc=anh_truoc, anh_sau=anh_sau)
+    return dict(
+        lop=lop,
+        luoi=luoi,
+        rgb1=np.dstack([f1["R"], f1["G"], f1["B"]]),
+        rgb2=np.dstack([f2_goc["R"], f2_goc["G"], f2_goc["B"]]),  # màu gốc ảnh sau (chưa chuẩn hoá) để xem
+        anh_truoc=anh_truoc,
+        anh_sau=anh_sau,
+    )

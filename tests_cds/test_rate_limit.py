@@ -14,6 +14,7 @@ PASSWORD = "mat-khau-dai-du-12"
 @pytest.fixture(scope="module")
 def client(tmp_path_factory):
     import os
+
     os.environ["CDS_ROLE"] = "api"
     os.environ["CDS_DATA_DIR"] = str(tmp_path_factory.mktemp("data"))
     try:
@@ -27,8 +28,10 @@ def client(tmp_path_factory):
 def make_user():
     name = "t" + uuid.uuid4().hex[:10]
     with connect() as conn:
-        conn.execute("INSERT INTO users (username, password_hash, display_name, role) VALUES (%s, %s, %s, %s)",
-                     (name, PasswordHasher().hash(PASSWORD), name, "user"))
+        conn.execute(
+            "INSERT INTO users (username, password_hash, display_name, role) VALUES (%s, %s, %s, %s)",
+            (name, PasswordHasher().hash(PASSWORD), name, "user"),
+        )
     return name
 
 
@@ -98,10 +101,7 @@ class TestPasswordChange:
         assert login_resp.status_code == 200
 
         # Change password
-        r = client.post("/api/auth/password/change", json={
-            "current_password": PASSWORD,
-            "new_password": new_password
-        })
+        r = client.post("/api/auth/password/change", json={"current_password": PASSWORD, "new_password": new_password})
         assert r.status_code == 200
         assert r.json()["message"] == "Đổi mật khẩu thành công. Vui lòng đăng nhập lại."
 
@@ -117,10 +117,10 @@ class TestPasswordChange:
         name = make_user()
 
         login(client, name)
-        r = client.post("/api/auth/password/change", json={
-            "current_password": "sai-mat-khau-day-du-12",
-            "new_password": "mat-khau-moi-day-du-12345"
-        })
+        r = client.post(
+            "/api/auth/password/change",
+            json={"current_password": "sai-mat-khau-day-du-12", "new_password": "mat-khau-moi-day-du-12345"},
+        )
         assert r.status_code == 401
         assert "Mật khẩu hiện tại không đúng" in r.json()["error"]
 
@@ -128,20 +128,14 @@ class TestPasswordChange:
         name = make_user()
 
         login(client, name)
-        r = client.post("/api/auth/password/change", json={
-            "current_password": PASSWORD,
-            "new_password": "ngan"
-        })
+        r = client.post("/api/auth/password/change", json={"current_password": PASSWORD, "new_password": "ngan"})
         assert r.status_code == 400
 
     def test_change_password_same_as_current(self, client):
         name = make_user()
 
         login(client, name)
-        r = client.post("/api/auth/password/change", json={
-            "current_password": PASSWORD,
-            "new_password": PASSWORD
-        })
+        r = client.post("/api/auth/password/change", json={"current_password": PASSWORD, "new_password": PASSWORD})
         assert r.status_code == 400
         assert "phải khác mật khẩu hiện tại" in r.json()["error"]
 
@@ -156,10 +150,7 @@ class TestPasswordChange:
         assert cookie
 
         # Change password
-        r = client.post("/api/auth/password/change", json={
-            "current_password": PASSWORD,
-            "new_password": new_password
-        })
+        r = client.post("/api/auth/password/change", json={"current_password": PASSWORD, "new_password": new_password})
         assert r.status_code == 200
 
         # Old cookie should be invalid
@@ -176,9 +167,11 @@ class TestPasswordChange:
         secret = key_resp.json()["secret"]
 
         # Try to use API key for password change
-        r = client.post("/api/auth/password/change",
-                        headers={"Authorization": f"Bearer {secret}"},
-                        json={"current_password": PASSWORD, "new_password": "moi-day-du-12345"})
+        r = client.post(
+            "/api/auth/password/change",
+            headers={"Authorization": f"Bearer {secret}"},
+            json={"current_password": PASSWORD, "new_password": "moi-day-du-12345"},
+        )
         assert r.status_code == 403
         assert "Khóa API không được dùng" in r.json()["error"]
 
@@ -189,17 +182,11 @@ class TestPasswordChange:
         login(client, name)
 
         # Exactly 12 chars should work
-        r = client.post("/api/auth/password/change", json={
-            "current_password": PASSWORD,
-            "new_password": "a" * 12
-        })
+        r = client.post("/api/auth/password/change", json={"current_password": PASSWORD, "new_password": "a" * 12})
         assert r.status_code == 200
 
         # 11 chars should fail
         name2 = make_user()
         login(client, name2)
-        r = client.post("/api/auth/password/change", json={
-            "current_password": PASSWORD,
-            "new_password": "a" * 11
-        })
+        r = client.post("/api/auth/password/change", json={"current_password": PASSWORD, "new_password": "a" * 11})
         assert r.status_code == 400

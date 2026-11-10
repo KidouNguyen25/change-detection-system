@@ -67,7 +67,8 @@ def _claim():
                       progress = 0, step = 'Đang bắt đầu', message = ''
                WHERE id = (SELECT id FROM jobs WHERE status = 'queued'
                            ORDER BY queued_at FOR UPDATE SKIP LOCKED LIMIT 1)
-               RETURNING id, job_type, params""").fetchone()
+               RETURNING id, job_type, params"""
+        ).fetchone()
 
 
 def _update(job_id, sql, *args):
@@ -85,12 +86,16 @@ def _run(job):
     ctx = multiprocessing.get_context("spawn")
     q = ctx.Queue()
     if job["job_type"] == "flycam":
-        images = [(v["name"], str(d / "in" / k)) for k, v in sorted(params.get("images", {}).items(),
-                                                                    key=lambda kv: int(kv[0]))]
+        images = [
+            (v["name"], str(d / "in" / k))
+            for k, v in sorted(params.get("images", {}).items(), key=lambda kv: int(kv[0]))
+        ]
         proc = ctx.Process(target=_child_flycam, args=(images, str(out_dir), params.get("min_pixels", 100), q))
     else:
-        proc = ctx.Process(target=_child, args=(
-            str(d / "in" / "before"), str(d / "in" / "after"), str(out_dir), params.get("min_area_m2", 50), q))
+        proc = ctx.Process(
+            target=_child,
+            args=(str(d / "in" / "before"), str(d / "in" / "after"), str(out_dir), params.get("min_area_m2", 50), q),
+        )
     proc.start()
     deadline = time.monotonic() + JOB_TIMEOUT_SECONDS
     outcome = None
@@ -107,8 +112,7 @@ def _run(job):
             continue
 
         if msg[0] == "progress":
-            _update(job_id, "UPDATE jobs SET progress = %s, step = %s WHERE id = %s",
-                    min(max(msg[1], 0), 1), msg[2])
+            _update(job_id, "UPDATE jobs SET progress = %s, step = %s WHERE id = %s", min(max(msg[1], 0), 1), msg[2])
         else:
             if msg[0] == "error" and len(msg) > 2:
                 log.error("Lỗi ngoài dự kiến khi xử lý việc %s:\n%s", job_id, msg[2])
@@ -119,15 +123,17 @@ def _run(job):
         proc.kill()
 
     if outcome[0] == "done":
-        _update(job_id,
-                """UPDATE jobs SET status = 'done', progress = 1, step = 'Hoàn thành',
+        _update(
+            job_id,
+            """UPDATE jobs SET status = 'done', progress = 1, step = 'Hoàn thành',
                           result = %s, finished_at = now() WHERE id = %s""",
-                Jsonb(outcome[1], dumps=lambda o: json.dumps(o, default=_json_default)))
+            Jsonb(outcome[1], dumps=lambda o: json.dumps(o, default=_json_default)),
+        )
         shutil.rmtree(d / "in", ignore_errors=True)  # REQ-DATA-3: xóa ảnh gốc sau khi tính xong
     else:
-        _update(job_id,
-                "UPDATE jobs SET status = 'failed', message = %s, finished_at = now() WHERE id = %s",
-                outcome[1])
+        _update(
+            job_id, "UPDATE jobs SET status = 'failed', message = %s, finished_at = now() WHERE id = %s", outcome[1]
+        )
 
 
 def _loop(stop: threading.Event):
@@ -141,9 +147,11 @@ def _loop(stop: threading.Event):
                 _run(job)
             except Exception:
                 log.exception("Lỗi khi xử lý việc %s", job["id"])
-                _update(job["id"],
-                        "UPDATE jobs SET status = 'failed', message = %s, finished_at = now() WHERE id = %s",
-                        GENERIC_ERROR)
+                _update(
+                    job["id"],
+                    "UPDATE jobs SET status = 'failed', message = %s, finished_at = now() WHERE id = %s",
+                    GENERIC_ERROR,
+                )
         except Exception:
             log.exception("Worker gặp lỗi khi lấy việc")
             stop.wait(5)

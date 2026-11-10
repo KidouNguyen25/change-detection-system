@@ -19,8 +19,13 @@ def create_user(args):
         with connect() as conn:
             conn.execute(
                 "INSERT INTO users (username, password_hash, display_name, role) VALUES (%s, %s, %s, %s)",
-                (args.username, PasswordHasher().hash(password), args.name or args.username,
-                 "admin" if args.admin else "user"))
+                (
+                    args.username,
+                    PasswordHasher().hash(password),
+                    args.name or args.username,
+                    "admin" if args.admin else "user",
+                ),
+            )
     except psycopg.errors.UniqueViolation:
         sys.exit("Tên đăng nhập đã tồn tại.")
     print("Đã tạo tài khoản", args.username)
@@ -38,6 +43,7 @@ def key_create(args):
     from pydantic import ValidationError
 
     from .app import KeyCreate, create_key
+
     try:
         body = KeyCreate(name=args.name, expires_in_days=args.days)
     except ValidationError:
@@ -54,18 +60,19 @@ def key_create(args):
 
 def key_list(args):
     from .app import iso, list_keys
+
     init_db()
     with connect() as conn:
         for k in list_keys(conn, key_owner(conn, args.username)):
-            print(k["id"], k["prefix"], iso(k["expires_at"]) or "-", iso(k["last_used_at"]) or "-", k["name"],
-                  sep="\t")
+            print(k["id"], k["prefix"], iso(k["expires_at"]) or "-", iso(k["last_used_at"]) or "-", k["name"], sep="\t")
 
 
 def key_revoke(args):
     init_db()
     with connect() as conn:
-        done = conn.execute("UPDATE api_keys SET revoked_at = now() WHERE id = %s AND revoked_at IS NULL "
-                            "RETURNING id", (args.key_id,)).fetchone()
+        done = conn.execute(
+            "UPDATE api_keys SET revoked_at = now() WHERE id = %s AND revoked_at IS NULL RETURNING id", (args.key_id,)
+        ).fetchone()
     if not done:
         sys.exit("Không tìm thấy khóa.")
     print("Đã thu hồi khóa", args.key_id)
@@ -73,6 +80,7 @@ def key_revoke(args):
 
 def serve(args):
     import uvicorn
+
     os.environ["CDS_ROLE"] = args.role
     uvicorn.run("cds.app:create_app", factory=True, host=args.host, port=args.port)
 

@@ -11,21 +11,43 @@ from rasterio.transform import from_origin
 from cds.algorithm import DataError, compute
 
 SIZE = 400  # pixel, 0,25 m -> 100 m x 100 m
-FILES = ["lop_bien_dong.tif", "bien_dong.shp", "bien_dong.shx", "bien_dong.dbf", "bien_dong.prj", "bien_dong.cpg",
-         "dien_tich.csv", "danh_sach_vung.csv", "bao_cao.json", "ban_do_bien_dong.png", "xem_anh_truoc.jpg",
-         "xem_anh_sau.jpg", "xem_lop_phu.png", "ket_qua.zip"]
+FILES = [
+    "lop_bien_dong.tif",
+    "bien_dong.shp",
+    "bien_dong.shx",
+    "bien_dong.dbf",
+    "bien_dong.prj",
+    "bien_dong.cpg",
+    "dien_tich.csv",
+    "danh_sach_vung.csv",
+    "bao_cao.json",
+    "ban_do_bien_dong.png",
+    "xem_anh_truoc.jpg",
+    "xem_anh_sau.jpg",
+    "xem_lop_phu.png",
+    "ket_qua.zip",
+]
 
 
 def _write(path, rgb, x0=500000.0, crs="EPSG:32648"):
-    with rasterio.open(path, "w", driver="GTiff", width=SIZE, height=SIZE, count=3, dtype="uint8", crs=crs,
-                       transform=from_origin(x0, 1200000.0, 0.25, 0.25)) as ds:
+    with rasterio.open(
+        path,
+        "w",
+        driver="GTiff",
+        width=SIZE,
+        height=SIZE,
+        count=3,
+        dtype="uint8",
+        crs=crs,
+        transform=from_origin(x0, 1200000.0, 0.25, 0.25),
+    ) as ds:
         ds.write(rgb)
 
 
 def _pair(tmp_path):
     rng = np.random.default_rng(1)
     base = np.empty((3, SIZE, SIZE), np.float32)
-    base[0], base[1], base[2] = 90, 140, 80   # tán xanh
+    base[0], base[1], base[2] = 90, 140, 80  # tán xanh
     base += rng.normal(0, 8, base.shape)
     before, after = base.copy(), base.copy()
     # mất cây: 20 m x 20 m trở thành đất trống
@@ -56,8 +78,8 @@ def test_compute_synthetic(tmp_path, monkeypatch):
     assert kq["pixel_m"] == pytest.approx(0.25)
     assert [a["class"] for a in kq["areas"]] == [0, 1, 2, 3]
     assert sum(a["area_m2"] for a in kq["areas"]) == pytest.approx(kq["total_area_m2"], rel=1e-3)
-    assert kq["areas"][2]["area_m2"] > 100   # mất cây phát hiện được
-    assert kq["areas"][1]["area_m2"] > 100   # tăng cây phát hiện được
+    assert kq["areas"][2]["area_m2"] > 100  # mất cây phát hiện được
+    assert kq["areas"][1]["area_m2"] > 100  # tăng cây phát hiện được
     west, south, east, north = kq["bounds"]
     assert west < east and south < north
     with open(os.path.join(out, "bao_cao.json"), encoding="utf-8") as f:

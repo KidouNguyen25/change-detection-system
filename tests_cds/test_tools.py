@@ -5,7 +5,8 @@ import cv2
 import numpy as np
 
 spec = importlib.util.spec_from_file_location(
-    "huan_luyen", Path(__file__).resolve().parent.parent / "tools" / "kaggle" / "huan_luyen.py")
+    "huan_luyen", Path(__file__).resolve().parent.parent / "tools" / "kaggle" / "huan_luyen.py"
+)
 hl = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(hl)
 
@@ -17,7 +18,8 @@ def _dataset(root, n_images):
         cv2.imwrite(str(root / "images" / f"a{i}.png"), np.full((1500, 2000, 3), 120, np.uint8))
         # một cây 100 x 100 ở (1900, 700) và một cây 60 x 60 ở (300, 300), toạ độ điểm ảnh
         (root / "labels" / f"a{i}.txt").write_text(
-            f"0 {1900 / 2000} {700 / 1500} {100 / 2000} {100 / 1500}\n0 {300 / 2000} {300 / 1500} {60 / 2000} {60 / 1500}\n")
+            f"0 {1900 / 2000} {700 / 1500} {100 / 2000} {100 / 1500}\n0 {300 / 2000} {300 / 1500} {60 / 2000} {60 / 1500}\n"
+        )
 
 
 def test_tile_boxes_clip_and_normalise():

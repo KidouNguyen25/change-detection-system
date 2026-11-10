@@ -35,12 +35,19 @@ ROLES = ("before", "after")
 MAX_FLYCAM_IMAGES = 100
 FLYCAM_FILE = re.compile(r"[A-Za-z0-9_-]+\.(png|json)")  # tệp kết quả flycam, đặt theo tên ảnh
 SHP_PARTS = ("shp", "shx", "dbf", "prj", "cpg")
-FILES = (
-    {f"bien_dong.{e}" for e in SHP_PARTS}
-    | {"lop_bien_dong.tif", "ban_do_bien_dong.png", "ban_do_bien_dong.pdf", "bao_cao.html",
-       "bao_cao.json", "dien_tich.csv", "danh_sach_vung.csv", "ket_qua.zip",
-       "xem_anh_truoc.jpg", "xem_anh_sau.jpg", "xem_lop_phu.png"}
-)
+FILES = {f"bien_dong.{e}" for e in SHP_PARTS} | {
+    "lop_bien_dong.tif",
+    "ban_do_bien_dong.png",
+    "ban_do_bien_dong.pdf",
+    "bao_cao.html",
+    "bao_cao.json",
+    "dien_tich.csv",
+    "danh_sach_vung.csv",
+    "ket_qua.zip",
+    "xem_anh_truoc.jpg",
+    "xem_anh_sau.jpg",
+    "xem_lop_phu.png",
+}
 LABELS = {
     "waiting_images": "Chờ tải ảnh",
     "submitted": "Đã ghi nhận, chờ xử lý",
@@ -49,8 +56,16 @@ LABELS = {
     "done": "Hoàn thành",
     "failed": "Lỗi",
 }
-META_KEYS = ("area_name", "province_id", "district_id", "captured_before", "captured_after",
-             "operator_name", "organization", "note")
+META_KEYS = (
+    "area_name",
+    "province_id",
+    "district_id",
+    "captured_before",
+    "captured_after",
+    "operator_name",
+    "organization",
+    "note",
+)
 
 KEY_PREFIX = "cds_"
 MAX_KEYS = 10
@@ -79,9 +94,15 @@ def token_hash(token: str) -> str:
 
 # ---- Xác thực ----
 
+
 def user_json(u):
-    return {"id": str(u["id"]), "username": u["username"], "display_name": u["display_name"],
-            "role": u["role"], "tbu_link": None}
+    return {
+        "id": str(u["id"]),
+        "username": u["username"],
+        "display_name": u["display_name"],
+        "role": u["role"],
+        "tbu_link": None,
+    }
 
 
 def key_user(auth: str):
@@ -94,7 +115,8 @@ def key_user(auth: str):
                        (k.last_used_at IS NULL OR k.last_used_at < now() - interval '1 minute') AS stale
                 FROM api_keys k JOIN users u ON u.id = k.user_id
                 WHERE k.key_hash = %s AND {KEY_ACTIVE} AND u.is_active""",
-            (token_hash(secret),)).fetchone()
+            (token_hash(secret),),
+        ).fetchone()
         if u:
             key_id, stale = u.pop("key_id"), u.pop("stale")
             if stale:  # ghi nhiều nhất một lần mỗi phút cho mỗi khóa
@@ -113,7 +135,8 @@ def current_user(request: Request, cds_session: str | None = Cookie(None)):
             u = conn.execute(
                 """SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id
                    WHERE s.token_hash = %s AND s.expires_at > now() AND u.is_active""",
-                (token_hash(cds_session),)).fetchone()
+                (token_hash(cds_session),),
+            ).fetchone()
         if u:
             return u
     raise err(401, "Chưa đăng nhập hoặc phiên đã hết hạn.")
@@ -145,15 +168,23 @@ api = APIRouter(prefix="/api")
 def health():
     try:
         with connect() as conn:
-            counts = {r["status"]: r["n"] for r in conn.execute(
-                "SELECT status, count(*) AS n FROM jobs WHERE status IN ('queued', 'running') GROUP BY status")}
+            counts = {
+                r["status"]: r["n"]
+                for r in conn.execute(
+                    "SELECT status, count(*) AS n FROM jobs WHERE status IN ('queued', 'running') GROUP BY status"
+                )
+            }
         db, code = "ok", 200
     except psycopg.Error:
         counts, db, code = {}, "error", 503
-    body = {"status": "ok" if code == 200 else "degraded", "version": VERSION,
-            "time": iso(datetime.now(timezone.utc)), "database": db,
-            "queue": {"queued": counts.get("queued", 0), "running": counts.get("running", 0)},
-            "last_scan_at": None}
+    body = {
+        "status": "ok" if code == 200 else "degraded",
+        "version": VERSION,
+        "time": iso(datetime.now(timezone.utc)),
+        "database": db,
+        "queue": {"queued": counts.get("queued", 0), "running": counts.get("running", 0)},
+        "last_scan_at": None,
+    }
     return JSONResponse(body, status_code=code)
 
 
@@ -168,13 +199,12 @@ def login(body: Login, request: Request, response: Response):
                WHERE lower(username) = lower(%s) AND ip = %s
                  AND success = false
                  AND created_at > now() - make_interval(mins => %s::int)""",
-            (username, client_ip, LOGIN_WINDOW_MINUTES)
+            (username, client_ip, LOGIN_WINDOW_MINUTES),
         ).fetchone()["n"]
         if recent_fails >= LOGIN_MAX_ATTEMPTS:
             raise err(429, f"Quá nhiều lần đăng nhập sai. Vui lòng thử lại sau {LOGIN_WINDOW_MINUTES} phút.")
 
-        u = conn.execute("SELECT * FROM users WHERE lower(username) = lower(%s)",
-                         (body.username,)).fetchone()
+        u = conn.execute("SELECT * FROM users WHERE lower(username) = lower(%s)", (body.username,)).fetchone()
         try:
             hasher.verify(u["password_hash"] if u else DUMMY_HASH, body.password)
             ok = u is not None and u["is_active"]
@@ -183,8 +213,7 @@ def login(body: Login, request: Request, response: Response):
 
         # Record login attempt
         conn.execute(
-            "INSERT INTO login_attempts (username, ip, success) VALUES (%s, %s, %s)",
-            (username, client_ip, ok)
+            "INSERT INTO login_attempts (username, ip, success) VALUES (%s, %s, %s)", (username, client_ip, ok)
         )
 
         if not ok:
@@ -194,11 +223,13 @@ def login(body: Login, request: Request, response: Response):
         token = secrets.token_urlsafe(32)
         conn.execute(
             "INSERT INTO sessions (user_id, token_hash, expires_at) VALUES (%s, %s, now() + make_interval(hours => %s))",
-            (u["id"], token_hash(token), SESSION_HOURS))
+            (u["id"], token_hash(token), SESSION_HOURS),
+        )
         conn.execute("UPDATE users SET last_login_at = now() WHERE id = %s", (u["id"],))
         conn.execute("DELETE FROM sessions WHERE expires_at < now()")
-    response.set_cookie(COOKIE, token, max_age=SESSION_HOURS * 3600, httponly=True,
-                        samesite="lax", secure=request.url.scheme == "https")
+    response.set_cookie(
+        COOKIE, token, max_age=SESSION_HOURS * 3600, httponly=True, samesite="lax", secure=request.url.scheme == "https"
+    )
     return user_json(u)
 
 
@@ -219,6 +250,7 @@ def me(user=Depends(current_user)):
 
 # ---- Khóa API ----
 
+
 class KeyCreate(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
     name: str = Field(min_length=1, max_length=60)
@@ -226,28 +258,37 @@ class KeyCreate(BaseModel):
 
 
 def key_json(k):
-    return {"id": str(k["id"]), "name": k["name"], "prefix": k["prefix"],
-            "created_at": iso(k["created_at"]), "expires_at": iso(k["expires_at"]),
-            "last_used_at": iso(k["last_used_at"])}
+    return {
+        "id": str(k["id"]),
+        "name": k["name"],
+        "prefix": k["prefix"],
+        "created_at": iso(k["created_at"]),
+        "expires_at": iso(k["expires_at"]),
+        "last_used_at": iso(k["last_used_at"]),
+    }
 
 
 def list_keys(conn, user_id):
-    return conn.execute(f"SELECT {KEY_FIELDS} FROM api_keys WHERE user_id = %s AND revoked_at IS NULL "
-                        "ORDER BY created_at DESC", (user_id,)).fetchall()
+    return conn.execute(
+        f"SELECT {KEY_FIELDS} FROM api_keys WHERE user_id = %s AND revoked_at IS NULL ORDER BY created_at DESC",
+        (user_id,),
+    ).fetchall()
 
 
 def create_key(conn, user_id, name, days):
     """Trả về (hàng khóa, mã bí mật). Mã bí mật chỉ còn ở giá trị trả về, DB chỉ giữ băm."""
     conn.execute("SELECT 1 FROM users WHERE id = %s FOR UPDATE", (user_id,))  # tạo khóa lần lượt, giữ đúng giới hạn
-    n = conn.execute(f"SELECT count(*) AS n FROM api_keys WHERE user_id = %s AND {KEY_ACTIVE}",
-                     (user_id,)).fetchone()["n"]
+    n = conn.execute(f"SELECT count(*) AS n FROM api_keys WHERE user_id = %s AND {KEY_ACTIVE}", (user_id,)).fetchone()[
+        "n"
+    ]
     if n >= MAX_KEYS:
         raise err(409, f"Mỗi tài khoản chỉ có tối đa {MAX_KEYS} khóa API đang dùng.")
     secret = KEY_PREFIX + secrets.token_urlsafe(30)
     row = conn.execute(
         f"""INSERT INTO api_keys (user_id, name, prefix, key_hash, expires_at)
             VALUES (%s, %s, %s, %s, now() + make_interval(days => %s)) RETURNING {KEY_FIELDS}""",
-        (user_id, name, secret[:12], token_hash(secret), days)).fetchone()
+        (user_id, name, secret[:12], token_hash(secret), days),
+    ).fetchone()
     return row, secret
 
 
@@ -267,8 +308,7 @@ def add_key(body: KeyCreate, user=Depends(session_user)):
 @api.delete("/keys/{key_id}", status_code=204)
 def revoke_key(key_id: UUID, user=Depends(session_user)):
     with connect() as conn:
-        k = conn.execute("SELECT user_id FROM api_keys WHERE id = %s AND revoked_at IS NULL",
-                         (key_id,)).fetchone()
+        k = conn.execute("SELECT user_id FROM api_keys WHERE id = %s AND revoked_at IS NULL", (key_id,)).fetchone()
         if not k:
             raise err(404, "Không tìm thấy khóa.")
         if user["role"] != "admin" and k["user_id"] != user["id"]:
@@ -278,6 +318,7 @@ def revoke_key(key_id: UUID, user=Depends(session_user)):
 
 
 # ---- Đổi mật khẩu ----
+
 
 class PasswordChange(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
@@ -308,6 +349,7 @@ def change_password(body: PasswordChange, user=Depends(session_user)):
 
 # ---- Việc ----
 
+
 class JobCreate(BaseModel):
     job_type: str
     name: str = Field("", max_length=120)
@@ -331,15 +373,26 @@ def job_json(j, detail=False):
     done = j["status"] == "done"
     result = j["result"] or {}
     out = {
-        "job_id": str(j["id"]), "job_type": j["job_type"], "name": j["name"], "source": j["source"],
-        "status": j["status"], "status_label": LABELS[j["status"]], "progress": j["progress"],
-        "step": j["step"], "message": j["message"],
+        "job_id": str(j["id"]),
+        "job_type": j["job_type"],
+        "name": j["name"],
+        "source": j["source"],
+        "status": j["status"],
+        "status_label": LABELS[j["status"]],
+        "progress": j["progress"],
+        "step": j["step"],
+        "message": j["message"],
         "error": j["message"] if j["status"] == "failed" else None,
-        "params": j["params"], "before_image": j["before_image"], "after_image": j["after_image"],
+        "params": j["params"],
+        "before_image": j["before_image"],
+        "after_image": j["after_image"],
         "created_by": {"id": str(j["created_by"]), "username": j["username"]} if j["created_by"] else None,
-        "created_at": iso(j["created_at"]), "queued_at": iso(j["queued_at"]),
-        "started_at": iso(j["started_at"]), "finished_at": iso(j["finished_at"]),
-        "warnings": j["warnings"], "metadata": j["metadata"],
+        "created_at": iso(j["created_at"]),
+        "queued_at": iso(j["queued_at"]),
+        "started_at": iso(j["started_at"]),
+        "finished_at": iso(j["finished_at"]),
+        "warnings": j["warnings"],
+        "metadata": j["metadata"],
         "areas": result.get("areas") if done else None,
     }
     if detail and done:
@@ -376,12 +429,15 @@ def create_job(body: JobCreate, user=Depends(current_user)):
     with connect() as conn:
         row = conn.execute(
             "INSERT INTO jobs (name, job_type, params, metadata, created_by) VALUES (%s, %s, %s, %s, %s) RETURNING id",
-            (body.name, body.job_type, Jsonb(params), Jsonb(meta), user["id"])).fetchone()
+            (body.name, body.job_type, Jsonb(params), Jsonb(meta), user["id"]),
+        ).fetchone()
         job = get_job(conn, row["id"])
     base = f"/api/jobs/{row['id']}"
-    return {"job": job_json(job),
-            "upload_urls": {} if flycam else {r: f"{base}/images/{r}" for r in ROLES},
-            "submit_url": f"{base}/submit"}
+    return {
+        "job": job_json(job),
+        "upload_urls": {} if flycam else {r: f"{base}/images/{r}" for r in ROLES},
+        "submit_url": f"{base}/submit",
+    }
 
 
 def inspect_raster(path):
@@ -430,8 +486,12 @@ async def upload_image(job_id: UUID, role: str, request: Request, user=Depends(c
             raise err(400, "Tệp tải lên không đủ dung lượng.")
         info = await run_in_threadpool(inspect_raster, part)
         if info is None:
-            raise err(400, "Không đọc được ảnh. Hãy dùng JPEG, PNG hoặc TIFF." if flycam
-                      else "Không đọc được ảnh. Hãy dùng tệp GeoTIFF.")
+            raise err(
+                400,
+                "Không đọc được ảnh. Hãy dùng JPEG, PNG hoặc TIFF."
+                if flycam
+                else "Không đọc được ảnh. Hãy dùng tệp GeoTIFF.",
+            )
         if info[2] < 3:
             raise err(400, "Ảnh phải có ít nhất 3 băng.")
         os.replace(part, d / role)
@@ -440,14 +500,23 @@ async def upload_image(job_id: UUID, role: str, request: Request, user=Depends(c
     with connect() as conn:
         if flycam:
             label = unquote(request.headers.get("x-image-name", "")).strip()[:120] or Path(file_name).stem
-            conn.execute("""UPDATE jobs SET params = jsonb_set(params, ARRAY['images', %s::text], %s)
+            conn.execute(
+                """UPDATE jobs SET params = jsonb_set(params, ARRAY['images', %s::text], %s)
                             WHERE id = %s AND status = 'waiting_images'""",
-                         (role, Jsonb({"file_name": file_name, "name": label}), job_id))
+                (role, Jsonb({"file_name": file_name, "name": label}), job_id),
+            )
         else:
-            conn.execute(f"UPDATE jobs SET {role}_image = %s WHERE id = %s AND status = 'waiting_images'",
-                         (file_name, job_id))
-    return {"job_id": str(job_id), "role": role, "file_name": file_name,
-            "width": info[0], "height": info[1], "band_count": info[2]}
+            conn.execute(
+                f"UPDATE jobs SET {role}_image = %s WHERE id = %s AND status = 'waiting_images'", (file_name, job_id)
+            )
+    return {
+        "job_id": str(job_id),
+        "role": role,
+        "file_name": file_name,
+        "width": info[0],
+        "height": info[1],
+        "band_count": info[2],
+    }
 
 
 @api.post("/jobs/{job_id}/submit")
@@ -464,28 +533,38 @@ def submit_job(job_id: UUID, user=Depends(current_user)):
             raise err(400, "Chưa có ảnh trước.")
         elif not j["after_image"]:
             raise err(400, "Chưa có ảnh sau.")
-        conn.execute("UPDATE jobs SET status = 'queued', queued_at = now(), step = 'Trong hàng đợi' WHERE id = %s",
-                     (job_id,))
+        conn.execute(
+            "UPDATE jobs SET status = 'queued', queued_at = now(), step = 'Trong hàng đợi' WHERE id = %s", (job_id,)
+        )
         j = get_job(conn, job_id)
     return {"job": job_json(j)}
 
 
 @api.get("/jobs")
-def list_jobs(limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0),
-              status: str | None = None, job_type: str | None = None,
-              created_by: str | None = None, user=Depends(current_user)):
+def list_jobs(
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    status: str | None = None,
+    job_type: str | None = None,
+    created_by: str | None = None,
+    user=Depends(current_user),
+):
     where, args = [], []
     if status:
-        where.append("j.status = %s"); args.append(status)
+        where.append("j.status = %s")
+        args.append(status)
     if job_type:
-        where.append("j.job_type = %s"); args.append(job_type)
+        where.append("j.job_type = %s")
+        args.append(job_type)
     if created_by == "me":
-        where.append("j.created_by = %s"); args.append(user["id"])
+        where.append("j.created_by = %s")
+        args.append(user["id"])
     clause = " WHERE " + " AND ".join(where) if where else ""
     with connect() as conn:
         total = conn.execute(f"SELECT count(*) AS n FROM jobs j{clause}", args).fetchone()["n"]
-        rows = conn.execute(f"{JOB_SELECT}{clause} ORDER BY j.created_at DESC LIMIT %s OFFSET %s",
-                            [*args, limit, offset]).fetchall()
+        rows = conn.execute(
+            f"{JOB_SELECT}{clause} ORDER BY j.created_at DESC LIMIT %s OFFSET %s", [*args, limit, offset]
+        ).fetchall()
     return {"items": [job_json(r) for r in rows], "total": total, "limit": limit, "offset": offset}
 
 
@@ -516,11 +595,15 @@ def job_file(job_id: UUID, name: str, download: int = 0, user=Depends(current_us
     path = job_dir(job_id) / "out" / name
     if not path.is_file():
         raise err(404, "Không có tệp này.")
-    return FileResponse(path, media_type=mimetypes.guess_type(name)[0] or "application/octet-stream",
-                        filename=name if download else None)
+    return FileResponse(
+        path,
+        media_type=mimetypes.guess_type(name)[0] or "application/octet-stream",
+        filename=name if download else None,
+    )
 
 
 # ---- Ứng dụng ----
+
 
 def create_app() -> FastAPI:
     stop = threading.Event()
@@ -533,8 +616,7 @@ def create_app() -> FastAPI:
         yield
         stop.set()
 
-    app = FastAPI(title="Hệ thống biến động", version=VERSION, lifespan=lifespan,
-                  dependencies=[Depends(check_origin)])
+    app = FastAPI(title="Hệ thống biến động", version=VERSION, lifespan=lifespan, dependencies=[Depends(check_origin)])
 
     @app.exception_handler(StarletteHTTPException)
     async def http_error(request, exc):
