@@ -35,6 +35,7 @@ Nội dung `run.cmd` (mật khẩu thật do script sinh ngẫu nhiên):
 set CDS_DATABASE_URL=postgresql://cds:<mật khẩu>@localhost:5432/cds
 set CDS_DATA_DIR=C:\cds\data
 set CDS_CLASS3_ENABLED=1
+set CDS_SO_O_TOI_DA=4000000
 set UV_PROJECT_ENVIRONMENT=C:\cds\venv
 set UV_PYTHON_INSTALL_DIR=C:\cds\python
 cd /d C:\cds\app
