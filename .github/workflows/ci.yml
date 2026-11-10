@@ -1,0 +1,132 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Lint (Ubuntu)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v3
+        with:
+          version: '0.5'
+      - run: uv sync --frozen
+      - run: uvx ruff check cds client tests_cds
+      - run: uvx ruff format --check cds client tests_cds
+
+  unit:
+    name: Unit
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python-version: ['3.12']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v3
+        with:
+          version: '0.5'
+          python-version: '3.12'
+      - run: uv sync --frozen
+      - run: uv run pytest tests_cds client -q
+
+  integration:
+    name: Integration
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: cds
+          POSTGRES_PASSWORD: cds
+          POSTGRES_DB: cds
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U cds -d cds"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v3
+        with:
+          version: '0.5'
+          python-version: '3.12'
+      - run: uv sync --frozen
+      - run: uv run cds init-db
+      - name: Integration tests
+        env:
+          CDS_DATABASE_URL: postgresql://cds:cds@localhost:5432/cds
+        run: uv run pytest tests_cds client -q
+
+  security:
+    name: Security
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v3
+        with:
+          version: '0.5'
+          python-version: '3.12'
+      - run: uv sync --frozen
+      - name: Gitleaks
+        uses: gitleaks/gitleaks-action@v3
+        env:
+          GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
+      - name: pip-audit
+        run: uvx pip-audit --strict
+
+  api-contract:
+    name: API contract
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v3
+        with:
+          version: '0.5'
+          python-version: '3.12'
+      - run: uv sync --frozen
+      - name: Generate and validate OpenAPI app schema
+        run: |
+          uv run python - <<'PY'
+          import json
+          from cds.app import app
+          schema = app.openapi()
+          paths = sorted(schema['paths'].keys())
+          expected = sorted([
+              '/api/health', '/api/auth/login', '/api/auth/logout', '/api/auth/me',
+              '/api/keys', '/api/keys/{key_id}',
+              '/api/jobs', '/api/jobs/{job_id}', '/api/jobs/{job_id}/images/{role}',
+              '/api/jobs/{job_id}/submit', '/api/jobs/{job_id}/files/{name}',
+          ])
+          missing = [p for p in expected if p not in paths]
+          if missing:
+              print('MISSING:', missing)
+              raise SystemExit(1)
+          json.dump(schema, open('/tmp/openapi.json', 'w'), indent=2)
+          print('api-contract OK', len(paths), 'paths')
+          PY
+
+  build:
+    name: Build
+    needs: [lint, unit, integration, api-contract]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v3
+        with:
+          version: '0.5'
+          python-version: '3.12'
+      - run: uv sync --frozen
+      - run: uv build
