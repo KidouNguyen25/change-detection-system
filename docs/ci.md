@@ -1,8 +1,6 @@
 # CI Specification - Hệ thống biến động
 
-Phiên bản 0.1, bản nháp, ngày 2026-11-09.
-
-> Đây là đặc tả. Tệp workflow chưa được tạo.
+Phiên bản 0.2, ngày 2026-11-11. Đặc tả khớp tệp `.github/workflows/ci.yml` hiện có. Workflow chưa chạy trên GitHub vì mã chưa được đẩy lên `main`; đã kiểm tra cú pháp YAML và các lệnh chính ở máy cục bộ.
 
 ## 1. Nền tảng
 
@@ -11,8 +9,8 @@ GitHub Actions, trên repo `KidouNguyen25/change-detection-system`. Workflow đ�
 | Workflow | Kích hoạt |
 |---|---|
 | `ci.yml` | Pull request vào `main`, push lên `main` |
-| `accuracy.yml` | Chạy tay, và khi thay đổi `bien_dong/tinh_toan/` |
-| `release.yml` | Push tag `v*.*.*` |
+
+Chưa có `accuracy.yml` (đo sai số hồi quy tự động) và `release.yml` (phát hành khi push tag). Cả hai ngoài phạm vi bản này; xem mục 4 và 5.
 
 ## 2. Pipeline `ci.yml`
 
@@ -25,21 +23,21 @@ flowchart LR
     contract["api-contract"]
     build["build"]
 
-    lint --> unit
-    security --> unit
-    unit --> integration
-    integration --> contract
+    lint --> build
+    unit --> build
+    integration --> build
+    security --> build
     contract --> build
 ```
 
 | Job | Môi trường | Nội dung | Đạt khi |
 |---|---|---|---|
-| `lint` | Ubuntu | `ruff check`, `ruff format --check`, kiểm tra liên kết trong `docs/` | Không có lỗi |
+| `lint` | Ubuntu | `ruff check`, `ruff format --check` trên `cds client tests_cds` (cấu hình trong `pyproject.toml`). Chưa kiểm tra liên kết trong `docs/` | Không có lỗi |
 | `security` | Ubuntu | Quét bí mật bằng `gitleaks`, quét phụ thuộc bằng `pip-audit`, chặn tệp cấu hình cá nhân và `.env` | Không có phát hiện mức cao |
-| `unit` | Ubuntu, Windows; Python 3.12 | `pytest -m "not integration"` | Mọi test đạt |
-| `integration` | Ubuntu, service `postgis/postgis:16-3.4` | `cds db upgrade`, rồi `pytest -m integration` | Mọi test đạt |
-| `api-contract` | Ubuntu | Sinh OpenAPI, so đường dẫn và tên trường với [API Specification](api-specification.md) | Không lệch |
-| `build` | Ubuntu | `uv build` | Tạo được gói |
+| `unit` | Ubuntu, Windows; Python 3.12 | `pytest tests_cds client -q` (không có test đánh dấu `integration`; test cần cơ sở dữ liệu tự bỏ qua khi không có `CDS_DATABASE_URL`) | Mọi test đạt |
+| `integration` | Ubuntu, service `postgis/postgis:16-3.4` | `cds init-db`, rồi `pytest tests_cds client -q` với `CDS_DATABASE_URL` | Mọi test đạt, không bị bỏ qua |
+| `api-contract` | Ubuntu | Sinh OpenAPI từ `create_app()`, kiểm đủ 12 đường dẫn có trong [API Specification](api-specification.md). Chưa so tên trường | Không thiếu đường dẫn |
+| `build` | Ubuntu, chạy sau `lint`, `unit`, `integration`, `security`, `api-contract` | `uv build` | Tạo được gói |
 
 Cài đặt phụ thuộc bằng `uv sync --frozen`, dùng cache của `uv`. Lần chạy mới trên cùng nhánh hủy lần chạy cũ.
 
@@ -47,21 +45,21 @@ Cài đặt phụ thuộc bằng `uv sync --frozen`, dùng cache của `uv`. L�
 
 | Bí mật | Dùng ở | Ghi chú |
 |---|---|---|
-| `GITHUB_TOKEN` | `release.yml` | Có sẵn |
-| Khóa Earth Engine | Không dùng trong CI | Earth Engine được giả lập |
-| Tài khoản TBU | Không dùng trong CI | TBU được giả lập |
+| `GITLEAKS_LICENSE` | Job `security` | Tùy chọn, chỉ cần với kho thuộc tổ chức |
 
 Không có bí mật nào được truyền vào workflow chạy từ pull request.
 
 Mật khẩu PostgreSQL trong CI là giá trị tạm, chỉ tồn tại trong service container.
 
-## 4. Pipeline `accuracy.yml`
+## 4. Pipeline `accuracy.yml` (chưa có, ngoài phạm vi bản này)
 
-Chạy đo sai số hồi quy trên dữ liệu giả lập. Kết quả đăng thành artifact, gồm bảng tỉ lệ nhầm, bỏ sót và sai số diện tích theo lớp.
+Dự kiến chạy đo sai số hồi quy trên dữ liệu giả lập. Kết quả đăng thành artifact, gồm bảng tỉ lệ nhầm, bỏ sót và sai số diện tích theo lớp.
 
 Dữ liệu lớn không đặt trong repo. Cách cung cấp dữ liệu mẫu cho CI còn phải chốt khi code.
 
-## 5. Pipeline `release.yml`
+## 5. Pipeline `release.yml` (chưa có, ngoài phạm vi bản này)
+
+Dự kiến:
 
 1. Chạy lại toàn bộ `ci.yml` trên tag.
 2. Kiểm tra phiên bản trong `pyproject.toml` khớp tag.
@@ -71,7 +69,7 @@ Dữ liệu lớn không đặt trong repo. Cách cung cấp dữ liệu mẫu c
 ## 6. Quy tắc nhánh
 
 - `main` được bảo vệ, cần `ci.yml` đạt trước khi merge.
-- Commit theo Conventional Commits, như lịch sử hiện có.
+- Commit theo Conventional Commits: một dòng, tiếng Anh, dạng `type(scope): description`.
 - Tag dạng `vMAJOR.MINOR.PATCH`. Hệ thống bắt đầu từ `v1.0.0`; các tag `v0.1.x` thuộc plugin QGIS.
 
 ## 7. Thời gian mục tiêu
@@ -79,4 +77,4 @@ Dữ liệu lớn không đặt trong repo. Cách cung cấp dữ liệu mẫu c
 | Pipeline | Mục tiêu |
 |---|---|
 | `ci.yml` | Dưới 15 phút |
-| `accuracy.yml` | Chưa xác định, phụ thuộc kích thước dữ liệu |
+| `accuracy.yml` | Chưa có |
