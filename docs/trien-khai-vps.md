@@ -1,0 +1,136 @@
+# Triển khai và vận hành trên VPS Windows
+
+Ngày cập nhật 2026-11-10. Tài liệu này ghi lại cách hệ thống đang chạy trên VPS Windows của nhóm, cách thao tác hằng ngày và những bài học khi dựng. Hướng dẫn cài chung cho mọi máy nằm ở [Runbook](runbook.md).
+
+Tài liệu không ghi địa chỉ IP, tên đăng nhập quản trị hay mật khẩu. Các giá trị đó nằm ngoài repo.
+
+## 1. Hiện trạng
+
+| Mục | Giá trị |
+|---|---|
+| Hệ điều hành | Windows, RAM 6 GB (thường trống dưới 1 GB), 3 lõi |
+| Ứng dụng | `cds serve`, FastAPI trên cổng **8765**, HTTP trần, chưa có HTTPS |
+| Cơ sở dữ liệu | PostgreSQL 18 có sẵn trên máy, **dùng chung** với GeoServer của thầy. CSDL `cds` thuộc vai trò `cds` |
+| Phiên bản đang chạy | Bản đầu (có UAV 4 lớp). **Chưa có** khóa API, flycam và thuật toán UAV 1.1. Bản mới đã nằm trên `main`, chưa triển khai |
+| Cách chạy | Scheduled Task `CDSWeb`, chạy lúc khởi động máy, dưới tài khoản hạn chế `cdsapp` |
+
+## 2. Bố cục thư mục
+
+```text
+C:\cds\
+  app\        mã nguồn (giải nén từ tệp zip)
+  data\       dữ liệu: jobs\<id>\in, jobs\<id>\out, server.log
+  bin\uv.exe  trình quản lý môi trường
+  python\     Python 3.12 do uv cài
+  venv\       môi trường ảo
+  run.cmd     lệnh khởi động, chứa chuỗi kết nối CSDL (mật khẩu)
+```
+
+Quyền: chỉ `Administrators`, `SYSTEM` và `cdsapp` truy cập `C:\cds`. `cdsapp` chỉ đọc mã nguồn, được ghi vào `data\`. `run.cmd` chỉ `cdsapp` đọc được vì chứa mật khẩu CSDL.
+
+Nội dung `run.cmd` (mật khẩu thật do script sinh ngẫu nhiên):
+
+```bat
+@echo off
+set CDS_DATABASE_URL=postgresql://cds:<mật khẩu>@localhost:5432/cds
+set CDS_DATA_DIR=C:\cds\data
+set CDS_CLASS3_ENABLED=1
+set UV_PROJECT_ENVIRONMENT=C:\cds\venv
+set UV_PYTHON_INSTALL_DIR=C:\cds\python
+cd /d C:\cds\app
+"C:\cds\bin\uv.exe" run --no-sync cds serve --host 0.0.0.0 --port 8765 >> C:\cds\data\server.log 2>&1
+```
+
+Tác vụ `CDSWeb` gọi `cmd /c C:\cds\run.cmd`, tự chạy lại tối đa 5 lần, mỗi lần cách 1 phút, không giới hạn thời gian chạy. Không phải dịch vụ Windows nên không có trong `services.msc`.
+
+## 3. Thao tác hằng ngày
+
+Chạy trong PowerShell quyền Administrator (qua RDP hoặc SSH).
+
+Dừng, chạy, khởi động lại:
+
+```powershell
+Stop-ScheduledTask -TaskName CDSWeb
+Start-ScheduledTask -TaskName CDSWeb
+```
+
+Nếu sau khi dừng cổng 8765 vẫn có tiến trình nghe, diệt tiến trình giữ cổng:
+
+```powershell
+Get-NetTCPConnection -LocalPort 8765 -State Listen | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }
+```
+
+Kiểm tra:
+
+```powershell
+(Get-ScheduledTask -TaskName CDSWeb).State
+Get-NetTCPConnection -LocalPort 8765 -State Listen
+Invoke-RestMethod http://localhost:8765/api/health
+Get-Content C:\cds\data\server.log -Tail 50 -Wait
+```
+
+Không bấm đúp `run.cmd` để chạy tay. Lệnh khi đó chạy dưới tài khoản của người bấm, và tranh cổng 8765 với bản đang chạy.
+
+Trạng thái từng việc xem trên web, mục **Việc** (tiến độ, thông báo lỗi). Quản trị xóa được việc của người khác. Việc đang chạy không xóa được.
+
+## 4. Triển khai bản mới
+
+Quy trình dự kiến, chưa chạy thử với bản 0.2.0 (khóa API, flycam, UAV 1.1). Chạy từng bước và kiểm tra, không chạy một mạch.
+
+1. Đóng gói mã nguồn thành tệp zip, bỏ `.git`, `.venv`, `data`, `tmp`, `.env`. Chép lên `C:\cds_deploy.zip` bằng `scp`.
+2. Sao lưu CSDL bằng `pg_dump` và thư mục `C:\cds\data`.
+3. `Stop-ScheduledTask -TaskName CDSWeb`.
+4. Giải nén đè vào `C:\cds\app`.
+5. Cài thư viện: đặt `UV_PROJECT_ENVIRONMENT=C:\cds\venv` và `UV_PYTHON_INSTALL_DIR=C:\cds\python`, chạy `C:\cds\bin\uv.exe sync --no-dev --python 3.12` trong `C:\cds\app`. Thêm `--extra model` khi dùng model ONNX cho flycam. `run.cmd` dùng `--no-sync`, nên bước này không được bỏ.
+6. `uv run --no-sync cds init-db` để tạo bảng mới (`api_keys`). Lệnh chạy lại được.
+7. `Start-ScheduledTask -TaskName CDSWeb`, kiểm tra `/api/health` và đăng nhập thử.
+8. Đặt `cdsapp` có quyền ghi `C:\cds\data` (các tệp mới kế thừa quyền, cần kiểm tra sau khi giải nén).
+
+Script triển khai lần đầu (`vps_deploy.ps1`) tạo tài khoản `cdsapp`, cài `uv` và Python, tạo CSDL, sinh `run.cmd`, tạo tài khoản web quản trị và đăng ký tác vụ. Script nằm ở thư mục `tmp/` trên máy phát triển, không thuộc repo. Cần mật khẩu superuser `postgres` của PostgreSQL, người chạy tự gõ khi được hỏi.
+
+## 5. Bảo mật máy chủ
+
+Máy bị dò mật khẩu RDP liên tục: hơn 10.000 lần đăng nhập sai trong 24 giờ, nhắm vào tài khoản `Administrator`. Các biện pháp đã áp dụng:
+
+| Biện pháp | Chi tiết |
+|---|---|
+| Tường lửa | Mặc định chặn mọi kết nối vào. Cho phép `CDS-SSH-In` (22), `CDS-Web-In` (8765), `CDS-RDP-In` (3389) |
+| SSH | Chỉ dùng khóa, tắt mật khẩu |
+| RDP | Bật NLA. Đã mở lại theo quyết định chấp nhận rủi ro, vì thầy và người khác cần dùng |
+| Khóa tài khoản | Sai 10 lần thì khóa 15 phút (cửa sổ 15 phút) |
+| Dịch vụ | Tắt SMB, WinRM, NetBIOS, LLMNR, Print Spooler và các dịch vụ không dùng. Chặn SMB, RPC, WinRM từ Internet |
+| Cập nhật | Windows Update tự động, Defender bật |
+| Tài khoản chạy web | `cdsapp`, quyền thấp, không thuộc nhóm Remote Desktop Users |
+
+Rủi ro còn lại:
+
+- RDP mở ra Internet. Giảm rủi ro bằng cách giới hạn IP nguồn trong quy tắc `CDS-RDP-In`, hoặc đóng cổng 3389 rồi vào qua đường hầm SSH (`ssh -L 33890:localhost:3389 ...`, sau đó nối RDP tới `localhost:33890`). Đường hầm cho dùng Remote Desktop như thường, mà không mở 3389.
+- Tài khoản `Administrator` đã bị dò rất nhiều. Việc còn lại: tạo tài khoản quản trị mới, thử đăng nhập bằng SSH, rồi `net user Administrator /active:no`.
+- Web chạy HTTP trần. Mật khẩu và cookie đi trên đường truyền không mã hóa. Cần reverse proxy (Caddy hoặc nginx) có chứng chỉ trước khi dùng rộng.
+- GeoServer và PostgreSQL dùng chung với thầy. Script khóa máy từng dừng cả hai dịch vụ. Hỏi thầy trước khi đổi hoặc tắt dịch vụ của GeoServer.
+
+## 6. Bài học khi dựng
+
+- **Shell của OpenSSH là `cmd`.** Lệnh một dòng có `|`, dấu ngoặc hoặc dấu nháy hỏng. Cách đúng: ghi script `.ps1`, `scp` lên, chạy `ssh ... powershell -NoProfile -ExecutionPolicy Bypass -File <tệp>`.
+- **Tác vụ `CDSWeb` không khởi động** khi `cdsapp` thiếu quyền *Log on as a batch job*. Cách xử lý: thêm `cdsapp` vào nhóm `Performance Log Users`, rồi `Start-ScheduledTask -TaskName CDSWeb`.
+- **Sửa tường lửa từ xa có thể tự khóa mình.** Script khóa tường lửa (`vps_lockdown.ps1`) xuất cấu hình cũ và hẹn tác vụ `FwRollback` khôi phục sau 10 phút. Chỉ hủy tác vụ sau khi một cửa sổ SSH mới vào được.
+- **`cds create-user` treo khi pipe mật khẩu trên Windows**, vì dùng `getpass`. Chạy tương tác ở dấu nhắc.
+- **PostgreSQL dừng và bị vô hiệu hóa** sau lần khóa máy đầu. Kiểm tra `Get-Service *postgres*` khi web báo `/api/health` lỗi `database`.
+- Tài khoản dịch vụ chỉ nên có quyền đọc mã nguồn và ghi `data\`.
+
+## 7. Xử lý sự cố nhanh
+
+| Triệu chứng | Kiểm tra | Hướng xử lý |
+|---|---|---|
+| Web không mở | `(Get-ScheduledTask -TaskName CDSWeb).State`, `Get-NetTCPConnection -LocalPort 8765 -State Listen` | `Start-ScheduledTask`, đọc `server.log` |
+| `/api/health` báo lỗi `database` | `Get-Service *postgres*` | Khởi động dịch vụ PostgreSQL |
+| Việc `failed`, thông báo "Không xử lý được ảnh. Vui lòng kiểm tra lại dữ liệu." | RAM trống, `server.log` | Xem mục 8 |
+| Không đăng nhập được RDP | Có bị khóa tài khoản sau 10 lần sai không | Đợi 15 phút, hoặc mở khóa bằng `net user <tên> /active:yes` |
+| Đĩa đầy | Kích thước `C:\cds\data\jobs` | Xóa việc cũ trên web (xem mục 8) |
+
+## 8. Vấn đề đã biết
+
+1. **Thông báo lỗi chung che nguyên nhân.** Khi tiến trình tính sập hoặc ném lỗi ngoài dự kiến, người dùng chỉ thấy "Không xử lý được ảnh. Vui lòng kiểm tra lại dữ liệu." Worker chưa ghi lỗi chi tiết ra `server.log`. Nguyên nhân hay gặp nhất là hết RAM với ảnh lớn: VPS thường trống dưới 1 GB, trong khi giới hạn mặc định là 16 triệu ô. Đề xuất: ghi traceback khi gặp lỗi lạ, hạ `so_o_toi_da` xuống 4 đến 6 triệu ô cho VPS này.
+2. **Không có hạn mức dữ liệu, và ảnh tải lên không bị xóa sau khi tính.** Mã giữ `data\jobs\<id>\in` cho đến khi xóa việc, trái với release note. Người dùng tải nhiều ảnh lên thì đầy đĩa. Đã có nút **Xóa việc** cho từng việc (xóa cả tệp trên đĩa). Xóa ảnh gốc ngay sau khi tính xong là sửa nhỏ nhất, chưa làm. Chưa có xóa hàng loạt, hạn mức theo người dùng hay tự xóa kết quả cũ. Yêu cầu từ thầy, chưa làm, cần chốt kiểu xóa (xem [Trạng thái dự án](trang-thai-du-an.md)).
+3. **Chưa có HTTPS, chưa giới hạn tốc độ đăng nhập.**
+4. **Bản trên VPS cũ hơn `main`.** Xem mục 4.
