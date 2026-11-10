@@ -412,7 +412,10 @@ function changePasswordPage() {
         <div class="k-name"><label for="new-pwd">Mật khẩu mới</label><input id="new-pwd" type="password" autocomplete="new-password" required aria-required="true" aria-describedby="pwd-e" minlength="12" placeholder="Tối thiểu 12 ký tự"></div>
         <div class="k-name"><label for="cfm-pwd">Xác nhận mật khẩu mới</label><input id="cfm-pwd" type="password" autocomplete="new-password" required aria-required="true" aria-describedby="pwd-e" placeholder="Nhập lại mật khẩu mới"></div>
         <div class="err" id="pwd-e" role="alert"></div>
-        <button class="btn primary" type="submit" id="pwd-go">Đổi mật khẩu</button>
+        <div class="form-actions">
+          <a class="btn" href="#/profile">Quay lại</a>
+          <button class="btn primary" type="submit" id="pwd-go">Đổi mật khẩu</button>
+        </div>
       </form>
       <p id="pwd-status" role="status"></p>
     </main></div></div>`;

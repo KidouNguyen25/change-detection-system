@@ -20,7 +20,8 @@ async function request(method, url, body) {
   let data = null;
   try { data = await res.json(); } catch { /* không có JSON */ }
   if (!res.ok) {
-    if (res.status === 401 && !url.endsWith('/auth/login')) onUnauthorized();
+    const isPwMismatch = url.endsWith('/auth/password/change') && data?.error === 'Mật khẩu hiện tại không đúng.';
+    if (res.status === 401 && !url.endsWith('/auth/login') && !isPwMismatch) onUnauthorized();
     throw new ApiError((data && data.error) || 'Lỗi không xác định.', res.status);
   }
   return data;
