@@ -151,3 +151,17 @@ def test_run_fails_job_after_timeout(tmp_path, monkeypatch):
 
     assert stopped
     assert updates[-1][-1] == worker.TIMEOUT_ERROR
+
+
+def test_so_o_toi_da_doc_tu_bien_moi_truong():
+    import os
+    import subprocess
+    import sys
+
+    code = "from cds.algorithm.thuat_toan import THAM_SO_MAC_DINH as P; print(P['so_o_toi_da'])"
+    env = {**os.environ, "CDS_SO_O_TOI_DA": "4000000"}
+    out = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, check=True)
+    assert out.stdout.strip() == "4000000"
+    env.pop("CDS_SO_O_TOI_DA")
+    out = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, check=True)
+    assert out.stdout.strip() == "16000000"

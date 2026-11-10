@@ -56,7 +56,7 @@ GOP_LOP = np.array([0, 1, 3, 3, 2], np.uint8)
 
 THAM_SO_MAC_DINH = dict(
     do_phan_giai_m=0.25,          # kích thước ô phân tích mong muốn
-    so_o_toi_da=16_000_000,       # quá số ô này thì tự tăng kích thước ô (giới hạn RAM)
+    so_o_toi_da=int(os.environ.get("CDS_SO_O_TOI_DA", 16_000_000)),  # quá số ô này thì tự tăng kích thước ô (giới hạn RAM)
     dien_tich_toi_thieu_m2=50.0,  # thay đổi nhỏ hơn -> bỏ qua
     k_thap=1.2, k_cao=2.0,        # ngưỡng trễ trên độ lớn vector thay đổi (lần mức nhiễu)
     lam_tron_o=0.7,
