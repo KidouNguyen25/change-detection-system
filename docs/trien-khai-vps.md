@@ -130,7 +130,7 @@ Rủi ro còn lại:
 
 ## 8. Vấn đề đã biết
 
-1. **Thông báo lỗi chung che nguyên nhân.** Khi tiến trình tính sập hoặc ném lỗi ngoài dự kiến, người dùng chỉ thấy "Không xử lý được ảnh. Vui lòng kiểm tra lại dữ liệu." Worker chưa ghi lỗi chi tiết ra `server.log`. Nguyên nhân hay gặp nhất là hết RAM với ảnh lớn: VPS thường trống dưới 1 GB, trong khi giới hạn mặc định là 16 triệu ô. Đề xuất: ghi traceback khi gặp lỗi lạ, hạ `so_o_toi_da` xuống 4 đến 6 triệu ô cho VPS này.
-2. **Không có hạn mức dữ liệu, và ảnh tải lên không bị xóa sau khi tính.** Mã giữ `data\jobs\<id>\in` cho đến khi xóa việc, trái với release note. Người dùng tải nhiều ảnh lên thì đầy đĩa. Đã có nút **Xóa việc** cho từng việc (xóa cả tệp trên đĩa). Xóa ảnh gốc ngay sau khi tính xong là sửa nhỏ nhất, chưa làm. Chưa có xóa hàng loạt, hạn mức theo người dùng hay tự xóa kết quả cũ. Yêu cầu từ thầy, chưa làm, cần chốt kiểu xóa (xem [Trạng thái dự án](trang-thai-du-an.md)).
-3. **Chưa có HTTPS, chưa giới hạn tốc độ đăng nhập.**
+1. **Thông báo lỗi chung che nguyên nhân.** Khi tiến trình tính sập hoặc ném lỗi ngoài dự kiến, người dùng vẫn chỉ thấy "Không xử lý được ảnh. Vui lòng kiểm tra lại dữ liệu." Traceback đầy đủ nay được ghi vào `server.log` (đầu ra của `cds serve`). Nguyên nhân hay gặp nhất là hết RAM với ảnh lớn: VPS thường trống dưới 1 GB, trong khi giới hạn mặc định là 16 triệu ô. Trên VPS này đặt biến môi trường `CDS_SO_O_TOI_DA=4000000` (4 triệu ô) trước khi chạy `cds serve`. Biến này không đặt thì mã dùng 16 triệu ô, nên máy phát triển không đổi kết quả.
+2. **Không có hạn mức dữ liệu.** Ảnh gốc `data\jobs\<id>\in` được xóa ngay khi việc tính xong (`done`). Việc `failed` giữ lại ảnh gốc để tìm nguyên nhân, nên vẫn cần xóa việc bằng nút **Xóa việc** (xóa cả tệp trên đĩa). Việc chạy quá 120 phút bị dừng và báo lỗi. Chưa có xóa hàng loạt, hạn mức theo người dùng hay tự xóa kết quả cũ (xem [Trạng thái dự án](trang-thai-du-an.md)).
+3. **Chưa có HTTPS.** Đăng nhập đã giới hạn tốc độ: 5 lần sai trong 15 phút theo từng cặp tên đăng nhập và địa chỉ, quá thì trả mã 429.
 4. **Bản trên VPS cũ hơn `main`.** Xem mục 4.
