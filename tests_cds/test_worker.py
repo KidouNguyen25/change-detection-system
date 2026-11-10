@@ -54,3 +54,58 @@ def test_run_logs_unexpected_child_traceback(tmp_path, monkeypatch, caplog):
     worker._run({"id": uuid.uuid4(), "job_type": "uav", "params": {}})
 
     assert traceback_text in caplog.text
+
+
+def _fake_context(message, alive=False):
+    class FakeQueue:
+        def get(self, timeout):
+            return message
+
+    class FakeProcess:
+        def start(self):
+            pass
+
+        def is_alive(self):
+            return alive
+
+        def join(self, timeout):
+            pass
+
+        def kill(self):
+            pass
+
+    class FakeContext:
+        def Queue(self):
+            return FakeQueue()
+
+        def Process(self, target, args):
+            return FakeProcess()
+
+    return FakeContext()
+
+
+def test_run_removes_input_dir_after_done(tmp_path, monkeypatch):
+    job_path = tmp_path / "job"
+    (job_path / "in").mkdir(parents=True)
+    (job_path / "in" / "before").write_bytes(b"x")
+    monkeypatch.setattr(worker.multiprocessing, "get_context", lambda _: _fake_context(("done", {})))
+    monkeypatch.setattr(worker, "_update", lambda *args: None)
+    monkeypatch.setattr(worker, "job_dir", lambda _: job_path)
+
+    worker._run({"id": uuid.uuid4(), "job_type": "uav", "params": {}})
+
+    assert not (job_path / "in").exists()
+    assert (job_path / "out").exists()
+
+
+def test_run_keeps_input_dir_when_failed(tmp_path, monkeypatch):
+    job_path = tmp_path / "job"
+    (job_path / "in").mkdir(parents=True)
+    monkeypatch.setattr(worker.multiprocessing, "get_context",
+                        lambda _: _fake_context(("error", worker.GENERIC_ERROR)))
+    monkeypatch.setattr(worker, "_update", lambda *args: None)
+    monkeypatch.setattr(worker, "job_dir", lambda _: job_path)
+
+    worker._run({"id": uuid.uuid4(), "job_type": "uav", "params": {}})
+
+    assert (job_path / "in").exists()
