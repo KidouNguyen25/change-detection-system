@@ -187,3 +187,17 @@ Quy trình chung:
 | Mật khẩu tài khoản TBU dùng để khảo sát đã được gửi qua chat | Cao | **Cần chủ tài khoản đổi mật khẩu** |
 | Bản mẫu chấp nhận `.vrt` và không bảo vệ GET | Cao | Sửa khi chuyển sang bản 1.0.0 (SEC-01, SEC-16) |
 | Repo đang ở chế độ private; TBU cần được cấp quyền đọc để pull code | Thấp | Thực hiện khi bàn giao |
+
+## 12. Máy chủ VPS và các lỗ hổng đã biết (2026-11-10)
+
+Cách dựng và biện pháp đã áp dụng trên VPS Windows nằm ở [Triển khai VPS](trien-khai-vps.md). Rủi ro còn lại:
+
+| Mục | Mức | Trạng thái |
+|---|---|---|
+| Cổng RDP mở ra Internet, bị dò mật khẩu liên tục | Cao | Chấp nhận có điều kiện vì nhiều người dùng. Giảm bằng giới hạn IP nguồn hoặc đường hầm SSH |
+| Tài khoản `Administrator` đã bị dò hàng nghìn lần | Cao | Cần tạo quản trị mới, thử SSH, rồi vô hiệu hóa tài khoản này |
+| Web chạy HTTP trần, cookie và mật khẩu không mã hóa | Cao | Cần reverse proxy có chứng chỉ trước khi dùng rộng |
+| Chưa giới hạn tốc độ đăng nhập trên web | Trung bình | Chưa làm |
+| Ảnh tải lên không bị xóa sau khi tính, chưa có hạn mức dữ liệu | Trung bình | Người dùng có thể làm đầy đĩa. Đã có nút xóa từng việc |
+| `run.cmd` trên VPS chứa mật khẩu CSDL | Thấp | Chỉ Administrators, SYSTEM, `cdsapp` đọc được |
+| Khóa API Stitch đã lộ trong chat và terminal | Trung bình | Cần đổi khóa |
