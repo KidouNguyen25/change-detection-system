@@ -4,6 +4,7 @@ import multiprocessing
 import queue
 import shutil
 import threading
+import time
 import traceback
 
 from psycopg.types.json import Jsonb
@@ -11,6 +12,8 @@ from psycopg.types.json import Jsonb
 from .db import connect, job_dir
 
 GENERIC_ERROR = "Không xử lý được ảnh. Vui lòng kiểm tra lại dữ liệu."
+TIMEOUT_ERROR = "Việc chạy quá thời gian cho phép (120 phút)."
+JOB_TIMEOUT_SECONDS = 120 * 60
 
 log = logging.getLogger("cds.worker")
 
@@ -89,6 +92,7 @@ def _run(job):
         proc = ctx.Process(target=_child, args=(
             str(d / "in" / "before"), str(d / "in" / "after"), str(out_dir), params.get("min_area_m2", 50), q))
     proc.start()
+    deadline = time.monotonic() + JOB_TIMEOUT_SECONDS
     outcome = None
     while outcome is None:
         try:
@@ -96,6 +100,10 @@ def _run(job):
         except queue.Empty:
             if not proc.is_alive():
                 outcome = ("error", GENERIC_ERROR)
+            elif time.monotonic() > deadline:
+                log.error("Việc %s chạy quá %d giây, dừng tiến trình tính", job_id, JOB_TIMEOUT_SECONDS)
+                proc.terminate()
+                outcome = ("error", TIMEOUT_ERROR)
             continue
 
         if msg[0] == "progress":

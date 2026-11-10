@@ -109,3 +109,45 @@ def test_run_keeps_input_dir_when_failed(tmp_path, monkeypatch):
     worker._run({"id": uuid.uuid4(), "job_type": "uav", "params": {}})
 
     assert (job_path / "in").exists()
+
+
+def test_run_fails_job_after_timeout(tmp_path, monkeypatch):
+    stopped = []
+
+    class FakeQueue:
+        def get(self, timeout):
+            raise queue.Empty
+
+    class FakeProcess:
+        def start(self):
+            pass
+
+        def is_alive(self):
+            return not stopped
+
+        def terminate(self):
+            stopped.append(True)
+
+        def join(self, timeout):
+            pass
+
+        def kill(self):
+            pass
+
+    class FakeContext:
+        def Queue(self):
+            return FakeQueue()
+
+        def Process(self, target, args):
+            return FakeProcess()
+
+    updates = []
+    monkeypatch.setattr(worker.multiprocessing, "get_context", lambda _: FakeContext())
+    monkeypatch.setattr(worker, "_update", lambda *args: updates.append(args))
+    monkeypatch.setattr(worker, "job_dir", lambda _: tmp_path / "job")
+    monkeypatch.setattr(worker, "JOB_TIMEOUT_SECONDS", -1)
+
+    worker._run({"id": uuid.uuid4(), "job_type": "uav", "params": {}})
+
+    assert stopped
+    assert updates[-1][-1] == worker.TIMEOUT_ERROR
