@@ -187,5 +187,13 @@ Máy hiện chạy **HTTP trần**; khóa JSON gõ vào web sẽ đi không mã 
    - Kiểm sau khi bật: `curl -I https://ten-mien.cua.ban/api/health` → 200; đăng nhập và thử `PUT` khóa qua HTTPS.
    - Phương án thay thế: nginx + certbot trên Windows, cấu hình phức tạp hơn — chỉ chọn nếu thầy không muốn Caddy.
 3. Chưa có tên miền/HTTPS: chỉ dùng tính năng nội bộ qua `localhost`, không mở cho người dùng thật.
+4. Reverse proxy phải bảo toàn scheme và địa chỉ khách công khai: `X-Forwarded-Proto` và `X-Forwarded-For` (Caddy mặc định gửi cả hai; nginx cần `proxy_set_header` cho cả hai). API đọc client từ các header này, nên proxy làm mất/sai header thì request HTTPS có thể bị coi là HTTP và bị chặn.
+
+Bắt buộc đi kèm reverse proxy (theo duyệt của @Evita 2026-11-11):
+
+1. **Proxy chuyển hướng HTTP sang HTTPS.** Nếu proxy không tự redirect, request HTTP từ ngoài sẽ đi qua proxy tới CDS; vì CDS chạy cùng máy với proxy (peer luôn là `127.0.0.1`) nên mọi kiểm tra "loopback được phép dùng HTTP" đều cho qua — phải chặn ngay từ tầng proxy, không dựa vào API. Caddy tự redirect khi site có HTTPS; nginx phải cấu hình `return 301 https://...` cho server cổng 80.
+2. **CDS chỉ nghe `127.0.0.1:8765`.** Đổi `run.cmd` từ `--host 0.0.0.0` thành `--host 127.0.0.1` khi bật proxy. Cổng 8765 tuyệt đối không mở ra ngoài: thu hẹp luật tường lửa `CDS-Web-In` (gỡ hẳn, hoặc giới hạn chỉ localhost/IP nội bộ) sau khi proxy chạy.
+3. **Header forwarding cho uvicorn.** `cds serve` gọi `uvicorn.run(...)` không truyền cờ, nên dùng mặc định: `proxy_headers=True` và `forwarded_allow_ips` mặc định là `$FORWARDED_ALLOW_IPS` hoặc `127.0.0.1,::1` (uvicorn 0.54.0). Proxy chạy **cùng máy** (Caddy/nginx + CDS trên VPS này) là đúng mặc định, không cần sửa mã. Nếu proxy ở **máy khác**, phải đặt biến `FORWARDED_ALLOW_IPS=<IP proxy tin cậy>` (danh sách IP, **không** dùng `*` trừ khi dải tin cậy) trước khi chạy `cds serve`, hoặc chạy uvicorn trực tiếp với `--proxy-headers --forwarded-allow-ips=<IP proxy>`. Không chia sẻ header forwarding cho nguồn không tin cậy.
+4. **Thứ tự khi deploy HTTPS:** sinh khóa chủ → sửa `run.cmd` (`CDS_SECRETS_KEY` + `--host 127.0.0.1`) → cấu hình proxy (redirect HTTP→HTTPS, header forwarding) → thu hẹp tường lửa 8765 → mở 443 (hỏi thầy trước, mục 5) → khởi động lại `CDSWeb` → kiểm bằng `curl -I https://<tên-miền>/api/health` và thử `PUT` khóa qua HTTPS (phải đi qua proxy, không gọi thẳng 8765).
 
 Khi deploy bản mới có Sentinel-2/EE: dùng `uv sync --no-dev --extra earth-engine --python 3.12` (kèm `--extra model` nếu cần). **Lưu ý:** `uv sync` mặc định (không có `--extra`) sẽ **gỡ** các gói chỉ thuộc extra — đừng để deploy script làm mất `earthengine-api` đang cài (xem mục 4 và 9).
