@@ -56,6 +56,22 @@ def _child_flycam(images, out_dir, min_pixels, q):
         q.put(("error", GENERIC_ERROR, traceback.format_exc()))
 
 
+def _child_sentinel2(params, out_dir, q):
+    try:
+        from cds.sentinel2.pipeline import run_sentinel2
+    except Exception:
+        q.put(("error", GENERIC_ERROR, traceback.format_exc()))
+        return
+
+    def progress(percent, step=""):
+        q.put(("progress", float(percent) / 100, str(step)))
+
+    try:
+        q.put(("done", run_sentinel2(params, out_dir, progress)))
+    except Exception:
+        q.put(("error", GENERIC_ERROR, traceback.format_exc()))
+
+
 def _json_default(o):
     return o.item() if hasattr(o, "item") else str(o)
 
@@ -91,11 +107,20 @@ def _run(job):
             for k, v in sorted(params.get("images", {}).items(), key=lambda kv: int(kv[0]))
         ]
         proc = ctx.Process(target=_child_flycam, args=(images, str(out_dir), params.get("min_pixels", 100), q))
-    else:
+    elif job["job_type"] == "sentinel2":
+        proc = ctx.Process(target=_child_sentinel2, args=(params, str(out_dir), q))
+    elif job["job_type"] == "uav":
         proc = ctx.Process(
             target=_child,
             args=(str(d / "in" / "before"), str(d / "in" / "after"), str(out_dir), params.get("min_area_m2", 50), q),
         )
+    else:
+        _update(
+            job_id,
+            "UPDATE jobs SET status = 'failed', message = %s, finished_at = now() WHERE id = %s",
+            "Loại việc không được hỗ trợ.",
+        )
+        return
     proc.start()
     deadline = time.monotonic() + JOB_TIMEOUT_SECONDS
     outcome = None

@@ -1,4 +1,5 @@
 import hashlib
+import math
 import mimetypes
 import os
 import re
@@ -6,7 +7,7 @@ import secrets
 import shutil
 import threading
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 from uuid import UUID
@@ -21,7 +22,9 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from psycopg.types.json import Jsonb
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from shapely.errors import GEOSException
+from shapely.geometry import shape
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import worker
@@ -34,6 +37,13 @@ MAX_UPLOAD = 4 * 1024**3
 ROLES = ("before", "after")
 MAX_FLYCAM_IMAGES = 100
 FLYCAM_FILE = re.compile(r"[A-Za-z0-9_-]+\.(png|json)")  # tệp kết quả flycam, đặt theo tên ảnh
+SENTINEL2_FILES = {
+    "s2_truoc.png",
+    "s2_sau.png",
+    "s2_bien_dong.png",
+    "s2_thong_ke.json",
+    "s2_thong_ke.csv",
+}
 SHP_PARTS = ("shp", "shx", "dbf", "prj", "cpg")
 FILES = {f"bien_dong.{e}" for e in SHP_PARTS} | {
     "lop_bien_dong.tif",
@@ -360,6 +370,8 @@ def change_password(body: PasswordChange, user=Depends(session_user)):
 
 
 class JobCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     job_type: str
     name: str = Field("", max_length=120)
     params: dict = {}
@@ -368,13 +380,74 @@ class JobCreate(BaseModel):
     metadata: dict = {}
 
 
+class Sentinel2Params(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    before_date: date
+    after_date: date
+    before_scene_id: str = Field(min_length=1, max_length=200, pattern=r"^[A-Za-z0-9_-]+$")
+    after_scene_id: str = Field(min_length=1, max_length=200, pattern=r"^[A-Za-z0-9_-]+$")
+    aoi: dict
+
+    @model_validator(mode="after")
+    def dates_are_ordered(self):
+        if self.after_date <= self.before_date:
+            raise ValueError("Ngày sau phải lớn hơn ngày trước.")
+        return self
+
+
+def validate_sentinel2_aoi(value):
+    if not isinstance(value, dict) or set(value) != {"type", "coordinates"}:
+        raise err(400, "AOI phải là GeoJSON Polygon hoặc MultiPolygon.")
+    if value.get("type") not in ("Polygon", "MultiPolygon"):
+        raise err(400, "AOI phải là GeoJSON Polygon hoặc MultiPolygon.")
+
+    point_count = 0
+
+    def check_coordinates(coords, depth=0):
+        nonlocal point_count
+        if not isinstance(coords, (list, tuple)) or depth > 8:
+            raise err(400, "Tọa độ AOI không hợp lệ.")
+        if len(coords) == 2 and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in coords):
+            lon, lat = coords
+            if not (math.isfinite(lon) and math.isfinite(lat) and -180 <= lon <= 180 and -90 <= lat <= 90):
+                raise err(400, "Tọa độ AOI phải theo thứ tự kinh độ, vĩ độ.")
+            point_count += 1
+            if point_count > 2000:
+                raise err(400, "AOI vượt giới hạn số đỉnh.")
+            return
+        for item in coords:
+            check_coordinates(item, depth + 1)
+
+    try:
+        check_coordinates(value["coordinates"])
+        geometry = shape(value)
+    except (GEOSException, TypeError, ValueError, KeyError):
+        raise err(400, "Hình học AOI không hợp lệ.") from None
+
+    if point_count < 4 or point_count > 2000 or geometry.is_empty or not geometry.is_valid:
+        raise err(400, "AOI rỗng, tự giao hoặc vượt giới hạn số đỉnh.")
+    min_lon, min_lat, max_lon, max_lat = geometry.bounds
+    if min_lon < 106 or max_lon > 107 or min_lat < 20 or max_lat > 21 or geometry.area > 0.05:
+        raise err(400, "AOI phải nằm trong phạm vi nghiên cứu Thái Thụy.")
+    return value
+
+
+def sentinel2_scenes(day, aoi, limit=100):
+    from cds.sentinel2.pipeline import list_scenes
+
+    return list_scenes(day.isoformat(), aoi, limit)
+
+
 JOB_SELECT = "SELECT j.*, u.username FROM jobs j LEFT JOIN users u ON u.id = j.created_by"
 
 
-def out_files(job_id, flycam=False):
+def out_files(job_id, flycam=False, sentinel2=False):
     d = job_dir(job_id) / "out"
     if flycam:
         return sorted(p.name for p in d.glob("*") if p.is_file() and FLYCAM_FILE.fullmatch(p.name))
+    if sentinel2:
+        return sorted(n for n in SENTINEL2_FILES if (d / n).is_file())
     return sorted(n for n in FILES if (d / n).is_file() and not n.endswith(SHP_PARTS[1:]))
 
 
@@ -406,7 +479,7 @@ def job_json(j, detail=False):
     }
     if detail and done:
         out["result"] = result
-        out["files"] = out_files(j["id"], j["job_type"] == "flycam")
+        out["files"] = out_files(j["id"], j["job_type"] == "flycam", j["job_type"] == "sentinel2")
     return out
 
 
@@ -424,16 +497,30 @@ def own_or_admin(j, user):
 
 @api.post("/jobs", status_code=201)
 def create_job(body: JobCreate, user=Depends(current_user)):
-    if body.job_type not in ("uav", "flycam"):
-        raise err(400, "Bản demo chỉ hỗ trợ loại việc UAV và flycam.")
+    if body.job_type not in ("uav", "flycam", "sentinel2"):
+        raise err(400, "Loại việc không được hỗ trợ.")
     if body.before_image or body.after_image:
         raise err(400, "Bản demo chưa hỗ trợ chọn ảnh từ thư viện. Hãy tải ảnh lên.")
-    flycam = body.job_type == "flycam"
-    key, default = ("min_pixels", 100) if flycam else ("min_area_m2", 50)
-    value = body.params.get(key, default)
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
-        raise err(400, "Ngưỡng tối thiểu phải là số dương.")
-    params = {key: value, "images": {}} if flycam else {key: value}
+    if body.job_type == "sentinel2":
+        try:
+            s2 = Sentinel2Params.model_validate(body.params)
+        except ValidationError:
+            raise err(400, "Tham số Sentinel-2 không hợp lệ.") from None
+        aoi = validate_sentinel2_aoi(s2.aoi)
+        before_scenes = sentinel2_scenes(s2.before_date, aoi)
+        after_scenes = sentinel2_scenes(s2.after_date, aoi)
+        before_ids = {item.get("scene_id") for item in before_scenes}
+        after_ids = {item.get("scene_id") for item in after_scenes}
+        if s2.before_scene_id not in before_ids or s2.after_scene_id not in after_ids:
+            raise err(400, "Cảnh Sentinel-2 đã chọn không khớp ngày hoặc AOI.")
+        params = s2.model_dump(mode="json")
+    else:
+        flycam = body.job_type == "flycam"
+        key, default = ("min_pixels", 100) if flycam else ("min_area_m2", 50)
+        value = body.params.get(key, default)
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
+            raise err(400, "Ngưỡng tối thiểu phải là số dương.")
+        params = {key: value, "images": {}} if flycam else {key: value}
     meta = {k: body.metadata.get(k) for k in META_KEYS}
     with connect() as conn:
         row = conn.execute(
@@ -444,7 +531,7 @@ def create_job(body: JobCreate, user=Depends(current_user)):
     base = f"/api/jobs/{row['id']}"
     return {
         "job": job_json(job),
-        "upload_urls": {} if flycam else {r: f"{base}/images/{r}" for r in ROLES},
+        "upload_urls": {} if body.job_type in ("flycam", "sentinel2") else {r: f"{base}/images/{r}" for r in ROLES},
         "submit_url": f"{base}/submit",
     }
 
@@ -461,6 +548,9 @@ def inspect_raster(path):
 async def upload_image(job_id: UUID, role: str, request: Request, user=Depends(current_user)):
     with connect() as conn:
         j = get_job(conn, job_id)
+    if j["job_type"] == "sentinel2":
+        own_or_admin(j, user)
+        raise err(404, "Loại việc Sentinel-2 không nhận tệp tải lên.")
     flycam = j["job_type"] == "flycam"
     # flycam: role là số thứ tự ảnh 1..MAX_FLYCAM_IMAGES; UAV: before hoặc after
     if flycam and not (role.isascii() and role.isdigit() and 1 <= int(role) <= MAX_FLYCAM_IMAGES):
@@ -535,7 +625,13 @@ def submit_job(job_id: UUID, user=Depends(current_user)):
         own_or_admin(j, user)
         if j["status"] != "waiting_images":
             raise err(409, "Việc đã được gửi.")
-        if j["job_type"] == "flycam":
+        if j["job_type"] == "sentinel2":
+            try:
+                s2 = Sentinel2Params.model_validate(j["params"])
+            except ValidationError:
+                raise err(400, "Tham số Sentinel-2 không hợp lệ.") from None
+            validate_sentinel2_aoi(s2.aoi)
+        elif j["job_type"] == "flycam":
             if not j["params"].get("images"):
                 raise err(400, "Chưa có ảnh nào.")
         elif not j["before_image"]:
@@ -547,6 +643,23 @@ def submit_job(job_id: UUID, user=Depends(current_user)):
         )
         j = get_job(conn, job_id)
     return {"job": job_json(j)}
+
+
+@api.get("/sentinel2/scenes")
+def read_sentinel2_scenes(
+    date: date,
+    aoi: str = Query(..., max_length=200_000),
+    limit: int = Query(20, ge=1, le=100),
+    user=Depends(current_user),
+):
+    import json
+
+    try:
+        geometry = json.loads(aoi)
+    except json.JSONDecodeError:
+        raise err(400, "AOI phải là GeoJSON hợp lệ.") from None
+    geometry = validate_sentinel2_aoi(geometry)
+    return {"items": sentinel2_scenes(date, geometry, limit)}
 
 
 @api.get("/jobs")
@@ -599,7 +712,8 @@ def delete_job(job_id: UUID, user=Depends(current_user)):
 def job_file(job_id: UUID, name: str, download: int = 0, user=Depends(current_user)):
     with connect() as conn:
         j = get_job(conn, job_id)
-    if name not in FILES and not (j["job_type"] == "flycam" and FLYCAM_FILE.fullmatch(name)):
+    allowed = FILES | (SENTINEL2_FILES if j["job_type"] == "sentinel2" else set())
+    if name not in allowed and not (j["job_type"] == "flycam" and FLYCAM_FILE.fullmatch(name)):
         raise err(400, "Tên tệp không hợp lệ.")
     path = job_dir(job_id) / "out" / name
     if not path.is_file():
