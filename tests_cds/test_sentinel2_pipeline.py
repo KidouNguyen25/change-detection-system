@@ -361,3 +361,110 @@ def test_run_sentinel2_writes_previews_and_statistics(monkeypatch, tmp_path):
     assert (tmp_path / "s2_bien_dong.png").is_file()
     assert (tmp_path / "s2_thong_ke.json").is_file()
     assert (tmp_path / "s2_thong_ke.csv").is_file()
+
+
+class _PixelRaster:
+    def __init__(self, values, valid=None, name=None):
+        self.values = list(values)
+        self.valid = list(valid) if valid is not None else [True] * len(self.values)
+        self.name = name
+
+    def mask(self):
+        return _PixelRaster(self.valid)
+
+    def reduce(self, _reducer):
+        return self
+
+    def _combine(self, other, operation):
+        return _PixelRaster(
+            [operation(left, right) for left, right in zip(self.values, other.values)],
+            [left and right for left, right in zip(self.valid, other.valid)],
+        )
+
+    def And(self, other):
+        return self._combine(other, lambda left, right: bool(left and right))
+
+    def Or(self, other):
+        return self._combine(other, lambda left, right: bool(left or right))
+
+    def eq(self, value):
+        return _PixelRaster([item == value for item in self.values], self.valid)
+
+    def neq(self, value):
+        return _PixelRaster([item != value for item in self.values], self.valid)
+
+    def where(self, condition, value):
+        values = [
+            value if matches and is_valid else item
+            for item, matches, is_valid in zip(self.values, condition.values, condition.valid)
+        ]
+        return _PixelRaster(values, self.valid)
+
+    def updateMask(self, mask):
+        return _PixelRaster(
+            self.values,
+            [left and right and bool(masked) for left, right, masked in zip(self.valid, mask.valid, mask.values)],
+            self.name,
+        )
+
+    def rename(self, name):
+        return _PixelRaster(self.values, self.valid, name)
+
+    def addBands(self, other):
+        return _PixelBands([self, other])
+
+
+class _PixelBands:
+    def __init__(self, images):
+        self.images = images
+
+    def addBands(self, other):
+        return _PixelBands([*self.images, other])
+
+    def reduceRegion(self, **_kwargs):
+        return _Dictionary(
+            {
+                image.name: sum(value for value, valid in zip(image.values, image.valid) if valid)
+                for image in self.images
+            }
+        )
+
+
+def test_run_sentinel2_counts_change_matrix_and_excludes_masked_pixels(monkeypatch, tmp_path):
+    ee = _FakeEE()
+    _use_fake(monkeypatch, ee)
+    before = _PixelRaster([1, 0, 1, 0, 0], [True, True, True, True, False])
+    after = _PixelRaster([0, 1, 0, 0, 1], [True, True, False, True, True])
+    previews = []
+
+    def classify(_ee, image, _cloud, _geometry, _classifier):
+        return before if image.scene_id == "before-scene" else after
+
+    def write_preview(image, _palette, _minimum, _maximum, _geometry, output):
+        previews.append(image)
+        output.write_bytes(b"fake-preview")
+
+    monkeypatch.setattr(pipeline, "_classify", classify)
+    monkeypatch.setattr(pipeline, "_download_preview", write_preview)
+    ee.Image.constant = lambda _value: _PixelRaster([0] * 5)
+    ee.Image.pixelArea = lambda: _PixelRaster([100] * 5)
+
+    result = pipeline.run_sentinel2(
+        {
+            "before_date": "2026-01-01",
+            "after_date": "2026-02-01",
+            "before_scene_id": "before-scene",
+            "after_scene_id": "after-scene",
+            "aoi": AOI,
+        },
+        str(tmp_path),
+        lambda *_args: None,
+    )
+
+    assert result["gain_m2"] == 100
+    assert result["loss_m2"] == 100
+    assert result["stable_m2"] == 100
+    assert result["valid_m2"] == 300
+    assert result["invalid_m2"] == 200
+    assert previews[2].values == [1, 2, 0, 3, 0]
+    assert previews[2].valid == [True, True, False, True, False]
