@@ -51,25 +51,31 @@ AREA_TOLERANCE_M2 = 100
 SCENE_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,200}$")
 
 _initialized_project: str | None = None
-_initialization_lock = threading.Lock()
+_initialization_lock = threading.RLock()
 
 
-def _earth_engine():
+def _earth_engine(
+    credentials_info: dict[str, Any] | None = None,
+    project: str | None = None,
+):
     global _initialized_project
 
-    project = os.environ.get("CDS_EE_PROJECT", "").strip()
-    credentials = os.environ.get("GOOGLE_APPLICATION_CREDENTIALS", "").strip()
-    if not project:
-        raise EarthEngineNotConfigured()
-    if not credentials:
-        raise EarthEngineNotConfigured()
+    using_user_credentials = credentials_info is not None or project is not None
+    credential_file = None
+    if using_user_credentials:
+        if not isinstance(credentials_info, dict) or not isinstance(project, str) or not project.strip():
+            raise EarthEngineNotConfigured()
+        selected_project = project.strip()
+    else:
+        selected_project = os.environ.get("CDS_EE_PROJECT", "").strip()
+        credential_path = os.environ.get("GOOGLE_APPLICATION_CREDENTIALS", "").strip()
+        if not selected_project or not credential_path:
+            raise EarthEngineNotConfigured()
 
-    credential_file = Path(credentials).expanduser().resolve()
-    repository = Path(__file__).resolve().parents[2]
-    if credential_file.is_relative_to(repository):
-        raise EarthEngineNotConfigured()
-    if not credential_file.is_file():
-        raise EarthEngineNotConfigured()
+        credential_file = Path(credential_path).expanduser().resolve()
+        repository = Path(__file__).resolve().parents[2]
+        if credential_file.is_relative_to(repository) or not credential_file.is_file():
+            raise EarthEngineNotConfigured()
 
     try:
         import ee
@@ -78,13 +84,19 @@ def _earth_engine():
         raise EarthEngineNotConfigured() from None
 
     with _initialization_lock:
-        if _initialized_project != project:
-            credentials = service_account.Credentials.from_service_account_file(
-                str(credential_file),
-                scopes=["https://www.googleapis.com/auth/earthengine"],
-            )
-            ee.Initialize(credentials, project=project)
-            _initialized_project = project
+        if using_user_credentials or _initialized_project != selected_project:
+            if using_user_credentials:
+                ee_credentials = service_account.Credentials.from_service_account_info(
+                    credentials_info,
+                    scopes=["https://www.googleapis.com/auth/earthengine"],
+                )
+            else:
+                ee_credentials = service_account.Credentials.from_service_account_file(
+                    str(credential_file),
+                    scopes=["https://www.googleapis.com/auth/earthengine"],
+                )
+            ee.Initialize(ee_credentials, project=selected_project)
+            _initialized_project = None if using_user_credentials else selected_project
         ee.data.setDeadline(EE_DEADLINE_MS)
         ee.data.setMaxRetries(1)
     return ee
@@ -116,59 +128,78 @@ def _collections(ee, day: str, geometry):
     return scenes, cloud_scores
 
 
-def list_scenes(day: str, aoi: dict[str, Any], limit: int = 100) -> list[dict[str, Any]]:
+def list_scenes(
+    day: str,
+    aoi: dict[str, Any],
+    limit: int = 100,
+    credentials_info: dict[str, Any] | None = None,
+    project: str | None = None,
+) -> list[dict[str, Any]]:
     """List exact Sentinel-2 acquisitions with scene cloud and AOI clear-pixel percentages."""
     if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= MAX_SCENES:
         raise ValueError(f"Scene limit must be between 1 and {MAX_SCENES}.")
 
-    ee = _earth_engine()
-    geometry = _geometry(ee, aoi)
-    scenes, cloud_scores = _collections(ee, day, geometry)
+    with _initialization_lock:
+        ee = _earth_engine(credentials_info, project)
+        geometry = _geometry(ee, aoi)
+        scenes, cloud_scores = _collections(ee, day, geometry)
 
-    def encode_scene(value):
-        image = ee.Image(value).linkCollection(cloud_scores, ["cs"])
-        clear_fraction = (
-            image.select("cs")
-            .gte(CLOUD_SCORE_THRESHOLD)
-            .reduceRegion(
-                reducer=ee.Reducer.mean(),
-                geometry=geometry,
-                scale=SCALE_METERS,
-                crs=CRS,
-                maxPixels=MAX_PIXELS,
-                tileScale=4,
+        def encode_scene(value):
+            image = ee.Image(value).linkCollection(cloud_scores, ["cs"])
+            clear_fraction = (
+                image.select("cs")
+                .gte(CLOUD_SCORE_THRESHOLD)
+                .reduceRegion(
+                    reducer=ee.Reducer.mean(),
+                    geometry=geometry,
+                    scale=SCALE_METERS,
+                    crs=CRS,
+                    maxPixels=MAX_PIXELS,
+                    tileScale=4,
+                )
+            )
+            clear = ee.Number(
+                ee.Algorithms.If(
+                    clear_fraction.contains("cs"),
+                    clear_fraction.get("cs"),
+                    0,
+                )
+            )
+            return ee.Feature(
+                None,
+                {
+                    "scene_id": image.get("system:index"),
+                    "date": ee.Date(image.get("system:time_start")).format("YYYY-MM-dd"),
+                    "tile": image.get("MGRS_TILE"),
+                    "cloud_pct": image.get("CLOUDY_PIXEL_PERCENTAGE"),
+                    "clear_aoi_pct": clear.multiply(100),
+                },
+            )
+
+        encoded = scenes.sort("CLOUDY_PIXEL_PERCENTAGE").limit(limit).toList(limit).map(encode_scene).getInfo() or []
+        result = []
+        for feature in encoded:
+            properties = feature.get("properties") or {}
+            scene_id = properties.get("scene_id")
+            if not scene_id:
+                continue
+            result.append(
+                {
+                    "scene_id": str(scene_id),
+                    "date": str(properties.get("date") or day),
+                    "tile": str(properties.get("tile") or ""),
+                    "cloud_pct": round(float(properties.get("cloud_pct") or 0), 1),
+                    "clear_aoi_pct": round(float(properties.get("clear_aoi_pct") or 0), 1),
+                }
+            )
+        result.sort(
+            key=lambda item: (
+                -item["clear_aoi_pct"],
+                item["cloud_pct"],
+                item["scene_id"],
             )
         )
-        clear = ee.Number(ee.Algorithms.If(clear_fraction.contains("cs"), clear_fraction.get("cs"), 0))
-        return ee.Feature(
-            None,
-            {
-                "scene_id": image.get("system:index"),
-                "date": ee.Date(image.get("system:time_start")).format("YYYY-MM-dd"),
-                "tile": image.get("MGRS_TILE"),
-                "cloud_pct": image.get("CLOUDY_PIXEL_PERCENTAGE"),
-                "clear_aoi_pct": clear.multiply(100),
-            },
-        )
-
-    encoded = scenes.sort("CLOUDY_PIXEL_PERCENTAGE").limit(limit).toList(limit).map(encode_scene).getInfo() or []
-    result = []
-    for feature in encoded:
-        properties = feature.get("properties") or {}
-        scene_id = properties.get("scene_id")
-        if not scene_id:
-            continue
-        result.append(
-            {
-                "scene_id": str(scene_id),
-                "date": str(properties.get("date") or day),
-                "tile": str(properties.get("tile") or ""),
-                "cloud_pct": round(float(properties.get("cloud_pct") or 0), 1),
-                "clear_aoi_pct": round(float(properties.get("clear_aoi_pct") or 0), 1),
-            }
-        )
-    result.sort(key=lambda item: (-item["clear_aoi_pct"], item["cloud_pct"], item["scene_id"]))
-    return result
+        return result
 
 
 def _select_scene(ee, collection, scene_id: str, expected_date: str, geometry):
@@ -285,9 +316,15 @@ def _write_statistics(out_dir: Path, stats: dict[str, Any]) -> None:
         writer.writerows(rows)
 
 
-def run_sentinel2(params: dict[str, Any], out_dir: str, progress) -> dict[str, Any]:
+def run_sentinel2(
+    params: dict[str, Any],
+    out_dir: str,
+    progress,
+    credentials_info: dict[str, Any] | None = None,
+    project: str | None = None,
+) -> dict[str, Any]:
     """Classify two selected dates, write preview PNGs and area statistics."""
-    ee = _earth_engine()
+    ee = _earth_engine(credentials_info, project)
     before_date, _ = _date_window(params["before_date"])
     after_date, _ = _date_window(params["after_date"])
     if after_date <= before_date:
