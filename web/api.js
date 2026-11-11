@@ -22,7 +22,7 @@ async function request(method, url, body) {
   if (!res.ok) {
     const isPwMismatch = url.endsWith('/auth/password/change') && data?.error === 'Mật khẩu hiện tại không đúng.';
     if (res.status === 401 && !url.endsWith('/auth/login') && !isPwMismatch) onUnauthorized();
-    throw new ApiError((data && data.error) || 'Lỗi không xác định.', res.status);
+    throw new ApiError((data && (data.error || data.detail)) || 'Lỗi không xác định.', res.status);
   }
   return data;
 }
