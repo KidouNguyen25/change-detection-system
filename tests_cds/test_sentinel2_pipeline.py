@@ -126,9 +126,7 @@ class _Image:
     def get(self, key):
         values = {
             "system:index": self.scene_id,
-            "system:time_start": int(
-                datetime.fromisoformat(self.day).replace(tzinfo=timezone.utc).timestamp() * 1000
-            ),
+            "system:time_start": int(datetime.fromisoformat(self.day).replace(tzinfo=timezone.utc).timestamp() * 1000),
             "MGRS_TILE": "48NWJ",
             "CLOUDY_PIXEL_PERCENTAGE": 12.34,
         }
@@ -236,7 +234,9 @@ class _FakeEE:
                 "sum": staticmethod(lambda: "sum"),
             },
         )
-        self.Algorithms = type("Algorithms", (), {"If": staticmethod(lambda condition, yes, no: yes if condition else no)})
+        self.Algorithms = type(
+            "Algorithms", (), {"If": staticmethod(lambda condition, yes, no: yes if condition else no)}
+        )
         self.Classifier = type("Classifier", (), {"load": staticmethod(lambda _asset: "classifier-v2")})
 
 

@@ -19,10 +19,7 @@ from cds.sentinel2.errors import EarthEngineNotConfigured
 
 S2_COLLECTION = "COPERNICUS/S2_SR_HARMONIZED"
 CLOUD_SCORE_COLLECTION = "GOOGLE/CLOUD_SCORE_PLUS/V1/S2_HARMONIZED"
-CLASSIFIER_ASSET = (
-    "projects/mimetic-gravity-459606-a5/assets/"
-    "RNM_TB_UAV2026/rf_rnm_S2_20260114_trieuthap_v2"
-)
+CLASSIFIER_ASSET = "projects/mimetic-gravity-459606-a5/assets/RNM_TB_UAV2026/rf_rnm_S2_20260114_trieuthap_v2"
 BOUNDARY_ASSET = "projects/mimetic-gravity-459606-a5/assets/RNM_TB_UAV2026/RanhNM_32648"
 
 REFLECTANCE_BANDS = (
@@ -125,13 +122,17 @@ def list_scenes(day: str, aoi: dict[str, Any], limit: int = 100) -> list[dict[st
 
     def encode_scene(value):
         image = ee.Image(value).linkCollection(cloud_scores, ["cs"])
-        clear_fraction = image.select("cs").gte(CLOUD_SCORE_THRESHOLD).reduceRegion(
-            reducer=ee.Reducer.mean(),
-            geometry=geometry,
-            scale=SCALE_METERS,
-            crs=CRS,
-            maxPixels=MAX_PIXELS,
-            tileScale=4,
+        clear_fraction = (
+            image.select("cs")
+            .gte(CLOUD_SCORE_THRESHOLD)
+            .reduceRegion(
+                reducer=ee.Reducer.mean(),
+                geometry=geometry,
+                scale=SCALE_METERS,
+                crs=CRS,
+                maxPixels=MAX_PIXELS,
+                tileScale=4,
+            )
         )
         clear = ee.Number(ee.Algorithms.If(clear_fraction.contains("cs"), clear_fraction.get("cs"), 0))
         return ee.Feature(
@@ -177,10 +178,14 @@ def _select_scene(ee, collection, scene_id: str, expected_date: str, geometry):
     properties = image.toDictionary(
         ["system:index", "system:time_start", "MGRS_TILE", "CLOUDY_PIXEL_PERCENTAGE"]
     ).getInfo()
-    actual_date = datetime.fromtimestamp(
-        int(properties["system:time_start"]) / 1000,
-        tz=timezone.utc,
-    ).date().isoformat()
+    actual_date = (
+        datetime.fromtimestamp(
+            int(properties["system:time_start"]) / 1000,
+            tz=timezone.utc,
+        )
+        .date()
+        .isoformat()
+    )
     if properties.get("system:index") != scene_id or actual_date != expected_date:
         raise ValueError("Selected Sentinel-2 scene does not match date and AOI.")
 
@@ -286,9 +291,7 @@ def run_sentinel2(params: dict[str, Any], out_dir: str, progress) -> dict[str, A
     geometry = _geometry(ee, params["aoi"])
     before_collection, before_cloud = _collections(ee, before_date, geometry)
     after_collection, after_cloud = _collections(ee, after_date, geometry)
-    before_image, before_info = _select_scene(
-        ee, before_collection, params["before_scene_id"], before_date, geometry
-    )
+    before_image, before_info = _select_scene(ee, before_collection, params["before_scene_id"], before_date, geometry)
     after_image, after_info = _select_scene(ee, after_collection, params["after_scene_id"], after_date, geometry)
 
     if before_info["scene_id"] == after_info["scene_id"]:
@@ -320,7 +323,8 @@ def run_sentinel2(params: dict[str, Any], out_dir: str, progress) -> dict[str, A
 
     pixel_area = ee.Image.pixelArea()
     area_bands = (
-        pixel_area.updateMask(gain).rename("gain_m2")
+        pixel_area.updateMask(gain)
+        .rename("gain_m2")
         .addBands(pixel_area.updateMask(loss).rename("loss_m2"))
         .addBands(pixel_area.updateMask(stable).rename("stable_m2"))
         .addBands(pixel_area.updateMask(valid).rename("valid_m2"))
