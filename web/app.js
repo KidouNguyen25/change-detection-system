@@ -556,18 +556,51 @@ function profilePage() {
     <dt>Quyền</dt><dd>${isAdmin ? 'Xem và xóa mọi việc' : 'Xem mọi việc, xóa việc của mình'}</dd></dl>
     <a class="btn primary" href="#/profile/password">Đổi mật khẩu</a></div>`;
   app.innerHTML = `<div class="page">${BG}<div class="layout">${sidebar('profile', body)}
-    <main class="panel keys" aria-labelledby="keys-t"><h2 id="keys-t">Khóa API</h2>
-      <form class="keys-form" id="keys-f">
-        <div class="k-name"><label for="key-name">Tên khóa</label><input id="key-name" type="text" autocomplete="off" required aria-required="true" aria-describedby="keys-e"></div>
-        <div class="k-days"><label for="key-days">Hết hạn sau</label><select id="key-days">${opts(KEY_EXPIRY)}</select></div>
-        <button class="btn primary" type="submit" id="key-go">Tạo khóa</button>
-      </form>
-      <div class="err" id="keys-e" role="alert"></div>
-      <div class="key-new" id="key-new" role="status" aria-live="polite"></div>
-      <p id="keys-status" role="status"></p>
-      <div id="keys-list"><p>Đang tải.</p></div>
+    <main class="panel keys">
+      <section aria-labelledby="ee-t">
+        <h2 id="ee-t">Google Earth Engine</h2>
+        <div id="ee-status" role="status" aria-live="polite"><p>Đang kiểm tra trạng thái...</p></div>
+        <form class="keys-form" id="ee-form" novalidate style="display:flex;flex-direction:column;gap:12px;align-items:stretch">
+          <div class="k-name">
+            <label for="ee-project">Google Cloud Project ID</label>
+            <input id="ee-project" type="text" autocomplete="off" spellcheck="false" placeholder="vd: ee-my-project" required aria-required="true">
+          </div>
+          <div class="k-json">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+              <label for="ee-json" style="margin-bottom:0">Service Account JSON (Khóa dịch vụ)</label>
+              <div>
+                <input type="file" id="ee-file" accept=".json,application/json" style="display:none">
+                <button type="button" class="btn small" id="btn-ee-file">Chọn tệp .json</button>
+              </div>
+            </div>
+            <textarea id="ee-json" rows="4" placeholder="Dán nội dung JSON của Service Account vào đây hoặc bấm 'Chọn tệp .json'..." spellcheck="false" style="font-family:monospace;font-size:12px"></textarea>
+          </div>
+          <div style="font-size:12px;color:var(--muted);line-height:1.4">
+            Khóa được mã hóa an toàn trên máy chủ và chỉ dùng khi phân tích Sentinel-2. Khóa không bao giờ hiển thị lại sau khi lưu. Khuyến nghị chỉ gửi qua kết nối bảo mật HTTPS.
+          </div>
+          <div class="err" id="ee-err" role="alert"></div>
+          <p id="ee-msg" role="status" style="color:var(--ok);margin:0;font-size:12px"></p>
+          <div style="display:flex;gap:12px;align-items:center">
+            <button class="btn primary" type="submit" id="btn-ee-save">Lưu khóa Earth Engine</button>
+          </div>
+        </form>
+      </section>
+
+      <section aria-labelledby="keys-t" style="margin-top:32px;padding-top:24px;border-top:1px solid var(--border)">
+        <h2 id="keys-t">Khóa API</h2>
+        <form class="keys-form" id="keys-f">
+          <div class="k-name"><label for="key-name">Tên khóa</label><input id="key-name" type="text" autocomplete="off" required aria-required="true" aria-describedby="keys-e"></div>
+          <div class="k-days"><label for="key-days">Hết hạn sau</label><select id="key-days">${opts(KEY_EXPIRY)}</select></div>
+          <button class="btn primary" type="submit" id="key-go">Tạo khóa</button>
+        </form>
+        <div class="err" id="keys-e" role="alert"></div>
+        <div class="key-new" id="key-new" role="status" aria-live="polite"></div>
+        <p id="keys-status" role="status"></p>
+        <div id="keys-list"><p>Đang tải.</p></div>
+      </section>
     </main></div></div>`;
   bindLogout();
+  bindEarthEngine();
   bindKeys();
 }
 
@@ -692,6 +725,149 @@ function bindKeys() {
   };
 
   load();
+}
+
+function bindEarthEngine() {
+  const statusEl = $('#ee-status');
+  const formEl = $('#ee-form');
+  const projectEl = $('#ee-project');
+  const jsonEl = $('#ee-json');
+  const fileEl = $('#ee-file');
+  const btnFile = $('#btn-ee-file');
+  const errEl = $('#ee-err');
+  const msgEl = $('#ee-msg');
+  const saveBtn = $('#btn-ee-save');
+
+  let currentSecret = null;
+
+  const renderStatus = () => {
+    if (!currentSecret || (!currentSecret.configured && !currentSecret.has_secret)) {
+      statusEl.innerHTML = `<div style="display:flex;align-items:center;gap:10px;padding:12px;background:var(--card);border-radius:2px">
+        <span class="chip">Chưa cấu hình</span>
+        <span style="font-size:12px;color:var(--muted)">Chưa có khóa riêng. Các tác vụ Sentinel-2 sẽ dùng cấu hình mặc định của hệ thống (nếu có).</span>
+      </div>`;
+    } else {
+      const proj = currentSecret.project || currentSecret.ee_project || '(Chưa rõ)';
+      const fp = currentSecret.key_fingerprint || '(Không có)';
+      statusEl.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;padding:12px;background:var(--card);border-radius:2px">
+        <div style="display:flex;flex-direction:column;gap:4px;font-size:12px">
+          <div style="display:flex;align-items:center;gap:8px">
+            <span class="chip done">Đã cấu hình</span>
+            <span>Dự án: <strong style="color:var(--text)" class="mono">${esc(proj)}</strong></span>
+          </div>
+          <div>Dấu vân tay: <code class="mono" style="background:var(--panel);padding:2px 6px;border-radius:2px;color:var(--ok)">${esc(fp)}</code></div>
+        </div>
+        <button type="button" class="btn sm-danger" id="btn-ee-delete">Xóa khóa</button>
+      </div>`;
+      const delBtn = statusEl.querySelector('#btn-ee-delete');
+      if (delBtn) {
+        delBtn.onclick = async () => {
+          if (!(await confirmDialog('Xóa khóa Earth Engine', 'Bạn có chắc chắn muốn xóa khóa Earth Engine riêng? Các tác vụ Sentinel-2 tiếp theo sẽ không dùng khóa này nữa.', 'Xóa khóa'))) return;
+          errEl.textContent = '';
+          msgEl.textContent = '';
+          try {
+            await api.deleteEarthEngineSecret();
+            currentSecret = null;
+            renderStatus();
+            msgEl.textContent = 'Đã xóa khóa Earth Engine thành công.';
+          } catch (ex) {
+            errEl.textContent = ex.message;
+          }
+        };
+      }
+    }
+  };
+
+  const loadStatus = async () => {
+    try {
+      currentSecret = await api.getEarthEngineSecret();
+      renderStatus();
+    } catch (ex) {
+      statusEl.innerHTML = `<p class="err">Không lấy được trạng thái khóa: ${esc(ex.message)}</p>`;
+    }
+  };
+
+  btnFile.onclick = () => fileEl.click();
+  fileEl.onchange = () => {
+    const file = fileEl.files && fileEl.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const content = String(reader.result || '');
+      jsonEl.value = content;
+      try {
+        const parsed = JSON.parse(content);
+        if (parsed.project_id && !projectEl.value) {
+          projectEl.value = parsed.project_id;
+        }
+      } catch { /* bỏ qua */ }
+    };
+    reader.readAsText(file);
+  };
+
+  jsonEl.oninput = () => {
+    errEl.textContent = '';
+    const val = jsonEl.value.trim();
+    if (val.startsWith('{') && val.endsWith('}')) {
+      try {
+        const parsed = JSON.parse(val);
+        if (parsed.project_id && !projectEl.value) {
+          projectEl.value = parsed.project_id;
+        }
+      } catch { /* bỏ qua */ }
+    }
+  };
+
+  formEl.onsubmit = async (e) => {
+    e.preventDefault();
+    errEl.textContent = '';
+    msgEl.textContent = '';
+    const project = projectEl.value.trim();
+    const jsonStr = jsonEl.value.trim();
+    if (!project) {
+      errEl.textContent = 'Vui lòng nhập Google Cloud Project ID.';
+      projectEl.focus();
+      return;
+    }
+    if (!jsonStr) {
+      errEl.textContent = 'Vui lòng dán hoặc chọn tệp Service Account JSON.';
+      jsonEl.focus();
+      return;
+    }
+    try {
+      const parsed = JSON.parse(jsonStr);
+      if (parsed.type !== 'service_account') {
+        errEl.textContent = 'Tệp JSON phải có type là "service_account".';
+        return;
+      }
+      if (!parsed.private_key || !parsed.private_key.includes('BEGIN PRIVATE KEY')) {
+        errEl.textContent = 'Tệp JSON thiếu trường private_key hợp lệ.';
+        return;
+      }
+      if (parsed.project_id && parsed.project_id !== project) {
+        errEl.textContent = `project_id trong JSON ("${parsed.project_id}") không khớp với Project ID nhập ở trên ("${project}").`;
+        return;
+      }
+    } catch {
+      errEl.textContent = 'Nội dung JSON không hợp lệ. Vui lòng kiểm tra lại.';
+      return;
+    }
+
+    saveBtn.disabled = true;
+    try {
+      await api.saveEarthEngineSecret(project, jsonStr);
+      msgEl.textContent = 'Đã lưu khóa Earth Engine thành công.';
+      jsonEl.value = '';
+      fileEl.value = '';
+      await loadStatus();
+    } catch (ex) {
+      errEl.textContent = ex.message;
+    } finally {
+      saveBtn.disabled = false;
+    }
+  };
+
+  loadStatus();
 }
 
 // ---------- kết quả ----------

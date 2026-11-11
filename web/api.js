@@ -51,6 +51,39 @@ export const revokeKey = (id) => request('DELETE', `/api/keys/${encodeURICompone
 export const changePassword = (current_password, new_password) =>
   request('POST', '/api/auth/password/change', { current_password, new_password });
 
+// Khóa Earth Engine người dùng (lưu mã hóa ở máy chủ, dùng cho Sentinel-2).
+export const getEarthEngineSecret = async () => {
+  try {
+    return await request('GET', '/api/profile/earth-engine');
+  } catch (err) {
+    if (err.status === 404) return await request('GET', '/api/auth/earth-engine');
+    throw err;
+  }
+};
+
+export const saveEarthEngineSecret = async (project, serviceAccountJson) => {
+  const payload = {
+    project,
+    ee_project: project,
+    service_account_json: typeof serviceAccountJson === 'string' ? serviceAccountJson : JSON.stringify(serviceAccountJson),
+  };
+  try {
+    return await request('PUT', '/api/profile/earth-engine', payload);
+  } catch (err) {
+    if (err.status === 404) return await request('PUT', '/api/auth/earth-engine', payload);
+    throw err;
+  }
+};
+
+export const deleteEarthEngineSecret = async () => {
+  try {
+    return await request('DELETE', '/api/profile/earth-engine');
+  } catch (err) {
+    if (err.status === 404) return await request('DELETE', '/api/auth/earth-engine');
+    throw err;
+  }
+};
+
 export async function getSentinel2Scenes(date, aoi, limit = 20) {
   const q = new URLSearchParams({
     date,
