@@ -80,6 +80,15 @@ LOGIN_MAX_ATTEMPTS = 5
 LOGIN_WINDOW_MINUTES = 15
 
 
+class WebFiles(StaticFiles):
+    """Tệp web luôn được trình duyệt hỏi lại (ETag), để cập nhật bản mới không bị kẹt bộ nhớ đệm."""
+
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 def err(status: int, message: str) -> HTTPException:
     return HTTPException(status, message)
 
@@ -637,5 +646,5 @@ def create_app() -> FastAPI:
     app.include_router(api)
     web = Path(__file__).resolve().parent.parent / "web"
     if web.is_dir():
-        app.mount("/", StaticFiles(directory=web, html=True), name="web")
+        app.mount("/", WebFiles(directory=web, html=True), name="web")
     return app

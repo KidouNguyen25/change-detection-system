@@ -127,3 +127,10 @@ def test_flycam_upload_and_run(client, tmp_path):
     assert f.status_code == 200 and f.json()["name"] == "Rừng đước"
     assert client.get(f"/api/jobs/{job_id}/files/..%2Fx.json").status_code in (400, 404)
     assert client.get(f"/api/jobs/{job_id}/files/bao_cao.json").status_code == 404
+
+
+def test_web_files_are_revalidated(client):
+    for path in ("/", "/app.js"):
+        r = client.get(path)
+        assert r.status_code == 200
+        assert r.headers["cache-control"] == "no-cache"
