@@ -1,6 +1,6 @@
 # Triển khai và vận hành trên VPS Windows
 
-Ngày cập nhật 2026-11-10. Tài liệu này ghi lại cách hệ thống đang chạy trên VPS Windows của nhóm, cách thao tác hằng ngày và những bài học khi dựng. Hướng dẫn cài chung cho mọi máy nằm ở [Runbook](runbook.md).
+Ngày cập nhật 2026-11-11. Tài liệu này ghi lại cách hệ thống đang chạy trên VPS Windows của nhóm, cách thao tác hằng ngày và những bài học khi dựng. Hướng dẫn cài chung cho mọi máy nằm ở [Runbook](runbook.md).
 
 Tài liệu không ghi địa chỉ IP, tên đăng nhập quản trị hay mật khẩu. Các giá trị đó nằm ngoài repo.
 
@@ -11,7 +11,8 @@ Tài liệu không ghi địa chỉ IP, tên đăng nhập quản trị hay mậ
 | Hệ điều hành | Windows, RAM 6 GB (thường trống dưới 1 GB), 3 lõi |
 | Ứng dụng | `cds serve`, FastAPI trên cổng **8765**, HTTP trần, chưa có HTTPS |
 | Cơ sở dữ liệu | PostgreSQL 18 có sẵn trên máy, **dùng chung** với GeoServer của thầy. CSDL `cds` thuộc vai trò `cds` |
-| Phiên bản đang chạy | Bản đầu (có UAV 4 lớp). **Chưa có** khóa API, flycam và thuật toán UAV 1.1. Bản mới đã nằm trên `main`, chưa triển khai |
+| Phiên bản đang chạy | **v0.2.0** (gồm khóa API, đổi mật khẩu, flycam, UAV 1.1, ghi traceback, xóa ảnh gốc, timeout 120 phút). Triển khai 2026-11-11, commit `a025299` |
+| Ổ đĩa | Ổ C còn khoảng **3,6 GB trống**; `C:\cds\data` đã **1,7 GB**. Chưa có cơ chế báo đĩa đầy |
 | Cách chạy | Scheduled Task `CDSWeb`, chạy lúc khởi động máy, dưới tài khoản hạn chế `cdsapp` |
 
 ## 2. Bố cục thư mục
@@ -35,7 +36,6 @@ Nội dung `run.cmd` (mật khẩu thật do script sinh ngẫu nhiên):
 set CDS_DATABASE_URL=postgresql://cds:<mật khẩu>@localhost:5432/cds
 set CDS_DATA_DIR=C:\cds\data
 set CDS_CLASS3_ENABLED=1
-set CDS_SO_O_TOI_DA=4000000
 set UV_PROJECT_ENVIRONMENT=C:\cds\venv
 set UV_PYTHON_INSTALL_DIR=C:\cds\python
 cd /d C:\cds\app
@@ -76,16 +76,17 @@ Trạng thái từng việc xem trên web, mục **Việc** (tiến độ, thôn
 
 ## 4. Triển khai bản mới
 
-Quy trình dự kiến, chưa chạy thử với bản 0.2.0 (khóa API, flycam, UAV 1.1). Chạy từng bước và kiểm tra, không chạy một mạch.
+Quy trình đã chạy thử thành công với **v0.2.0** ngày 2026-11-11 (lần đầu chạy bị lỗi nên tự rollback; sau khi sửa thì lên được). Chạy từng bước và kiểm tra, không chạy một mạch.
 
 1. Đóng gói mã nguồn thành tệp zip, bỏ `.git`, `.venv`, `data`, `tmp`, `.env`. Chép lên `C:\cds_deploy.zip` bằng `scp`.
-2. Sao lưu CSDL bằng `pg_dump` và thư mục `C:\cds\data`.
+2. Sao lưu CSDL bằng `pg_dump` vào `C:\cds_backup\cds_*.dump`. Chuyển mã cũ sang `C:\cds_backup\app_old_*`. **Không** sao lưu `C:\cds\data` (đã 1,7 GB).
 3. `Stop-ScheduledTask -TaskName CDSWeb`.
 4. Giải nén đè vào `C:\cds\app`.
 5. Cài thư viện: đặt `UV_PROJECT_ENVIRONMENT=C:\cds\venv` và `UV_PYTHON_INSTALL_DIR=C:\cds\python`, chạy `C:\cds\bin\uv.exe sync --no-dev --python 3.12` trong `C:\cds\app`. Thêm `--extra model` khi dùng model ONNX cho flycam. `run.cmd` dùng `--no-sync`, nên bước này không được bỏ.
-6. `uv run --no-sync cds init-db` để tạo bảng mới (`api_keys`). Lệnh chạy lại được.
-7. `Start-ScheduledTask -TaskName CDSWeb`, kiểm tra `/api/health` và đăng nhập thử.
-8. Đặt `cdsapp` có quyền ghi `C:\cds\data` (các tệp mới kế thừa quyền, cần kiểm tra sau khi giải nén).
+6. **Sau `uv sync` chạy bằng Administrator, `cdsapp` mất quyền đọc `C:\cds\venv`**; phải cấp lại quyền đọc, nếu không tác vụ báo `No module named 'cds'`. (Đây chính là nguyên nhân bản đầu sập lúc triển khai v0.2.0 và tự rollback; site ngừng khoảng 7 phút.)
+7. `uv run --no-sync cds init-db` để tạo bảng mới (`api_keys`). Lệnh chạy lại được.
+8. `Start-ScheduledTask -TaskName CDSWeb`, kiểm `/api/health` và `/openapi.json` (đủ 12 route), đăng nhập thử. Nếu lỗi, script tự rollback về mã cũ trong `C:\cds_backup\app_old_*`.
+9. Đặt `cdsapp` có quyền ghi `C:\cds\data` (các tệp mới kế thừa quyền, cần kiểm tra sau khi giải nén).
 
 Script triển khai lần đầu (`vps_deploy.ps1`) tạo tài khoản `cdsapp`, cài `uv` và Python, tạo CSDL, sinh `run.cmd`, tạo tài khoản web quản trị và đăng ký tác vụ. Script nằm ở thư mục `tmp/` trên máy phát triển, không thuộc repo. Cần mật khẩu superuser `postgres` của PostgreSQL, người chạy tự gõ khi được hỏi.
 
@@ -117,6 +118,7 @@ Rủi ro còn lại:
 - **Sửa tường lửa từ xa có thể tự khóa mình.** Script khóa tường lửa (`vps_lockdown.ps1`) xuất cấu hình cũ và hẹn tác vụ `FwRollback` khôi phục sau 10 phút. Chỉ hủy tác vụ sau khi một cửa sổ SSH mới vào được.
 - **`cds create-user` treo khi pipe mật khẩu trên Windows**, vì dùng `getpass`. Chạy tương tác ở dấu nhắc.
 - **PostgreSQL dừng và bị vô hiệu hóa** sau lần khóa máy đầu. Kiểm tra `Get-Service *postgres*` khi web báo `/api/health` lỗi `database`.
+- **Sau `uv sync` bằng Administrator, cấp lại quyền đọc `C:\cds\venv` cho `cdsapp`.** `uv sync` tạo tệp `.pth` mới kế thừa quyền Administrator mà không thừa kế cho `cdsapp`; nếu thiếu quyền, tác vụ báo `No module named 'cds'`. Lần triển khai v0.2.0 đầu tiên sập đúng lỗi này và tự rollback; site ngừng khoảng 7 phút.
 - Tài khoản dịch vụ chỉ nên có quyền đọc mã nguồn và ghi `data\`.
 
 ## 7. Xử lý sự cố nhanh
@@ -131,8 +133,8 @@ Rủi ro còn lại:
 
 ## 8. Vấn đề đã biết
 
-1. **Thông báo lỗi chung che nguyên nhân.** Khi tiến trình tính sập hoặc ném lỗi ngoài dự kiến, người dùng vẫn chỉ thấy "Không xử lý được ảnh. Vui lòng kiểm tra lại dữ liệu." Traceback đầy đủ nay được ghi vào `server.log` (đầu ra của `cds serve`). Nguyên nhân hay gặp nhất là hết RAM với ảnh lớn: VPS thường trống dưới 1 GB, trong khi giới hạn mặc định là 16 triệu ô. Trên VPS này đặt biến môi trường `CDS_SO_O_TOI_DA=4000000` (4 triệu ô) trước khi chạy `cds serve`. Biến này không đặt thì mã dùng 16 triệu ô, nên máy phát triển không đổi kết quả.
+1. **Thông báo lỗi chung che nguyên nhân.** Khi tiến trình tính sập hoặc ném lỗi ngoài dự kiến, người dùng vẫn chỉ thấy "Không xử lý được ảnh. Vui lòng kiểm tra lại dữ liệu." Traceback đầy đủ nay được ghi vào `server.log` (đầu ra của `cds serve`). Nguyên nhân hay gặp nhất là hết RAM với ảnh lớn: VPS thường trống dưới 1 GB, trong khi giới hạn mặc định là 16 triệu ô. Trên VPS này hiện **không** đặt biến môi trường `CDS_SO_O_TOI_DA`, nên dùng mặc định 16 triệu ô. Biến này không đặt thì mã dùng 16 triệu ô, nên máy phát triển không đổi kết quả.
    So sánh hồi quy cục bộ cùng ảnh nguồn: 16 triệu ô có RAM đỉnh 450 MB, sai số diện tích lớn nhất 23,13% và thời gian mỗi kịch bản 21,3–23,2 giây; 4 triệu ô giảm RAM còn 323 MB, thời gian 7,0–21,1 giây, nhưng sai số lớn nhất tăng lên 4.803,26% (+4.780,13 điểm phần trăm; kịch bản bóng, lớp 3). Nhiều mảng nhỏ không đặt được; số liệu giả lập, không đại diện cho VPS hay nghiệm thu thực địa.
 2. **Không có hạn mức dữ liệu.** Ảnh gốc `data\jobs\<id>\in` được xóa ngay khi việc tính xong (`done`). Việc `failed` giữ lại ảnh gốc để tìm nguyên nhân, nên vẫn cần xóa việc bằng nút **Xóa việc** (xóa cả tệp trên đĩa). Việc chạy quá 120 phút bị dừng và báo lỗi. Chưa có xóa hàng loạt, hạn mức theo người dùng hay tự xóa kết quả cũ (xem [Trạng thái dự án](trang-thai-du-an.md)).
 3. **Chưa có HTTPS.** Đăng nhập đã giới hạn tốc độ: 5 lần sai trong 15 phút theo từng cặp tên đăng nhập và địa chỉ, quá thì trả mã 429.
-4. **Bản trên VPS cũ hơn `main`.** Xem mục 4.
+4. **VPS đang chạy v0.2.0**, khớp `main` tại thời điểm triển khai 2026-11-11 (commit `a025299`). Việc còn lại ngoài tầm nhóm: tài khoản quản trị mới, HTTPS, đổi khóa Stitch.
