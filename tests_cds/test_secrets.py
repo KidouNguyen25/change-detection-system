@@ -214,10 +214,6 @@ def test_tampered_ciphertext_raises_secreterror():
         cds_secrets.decrypt_secret(tampered, uid)
 
 
-@pytest.mark.xfail(
-    strict=False,
-    reason="TypeError khi user chưa lưu khóa (get_user_ee_credentials trả None); Raz đang sửa sentinel2_scenes — bỏ marker khi fix vào",
-)
 def test_scenes_without_key_does_not_500(monkeypatch, loopback_client):
     import cds.sentinel2.pipeline as pipeline
 
