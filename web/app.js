@@ -95,7 +95,7 @@ function loginPage() {
 
 // ---------- danh sách việc ----------
 const STATUS_FILTER = [['', 'Mọi trạng thái'], ['running', 'Đang tính'], ['queued', 'Trong hàng đợi'], ['done', 'Hoàn thành'], ['failed', 'Lỗi']];
-const TYPE_FILTER = [['', 'Mọi loại'], ['uav', 'UAV'], ['flycam', 'Flycam']];
+const TYPE_FILTER = [['', 'Mọi loại'], ['uav', 'UAV'], ['flycam', 'Flycam'], ['sentinel2', 'Sentinel-2']];
 const opts = (list) => list.map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
 
 function jobsPage() {
@@ -165,7 +165,7 @@ function newPage() {
   app.innerHTML = `<div class="page">${BG}<div class="layout">
     ${sidebar('new', `<div class="side-body"><h2>Kiểm tra</h2><ul class="check" id="check" aria-live="polite"></ul></div>`)}
     <main class="panel new"><form id="f" novalidate>
-      <div class="new-head"><h1>Phân tích mới</h1><nav class="tabs" aria-label="Loại phân tích"><span aria-current="page">UAV, có tọa độ</span><a href="#/new/flycam">Flycam, không tọa độ</a></nav></div>
+      <div class="new-head"><h1>Phân tích mới</h1><nav class="tabs" aria-label="Loại phân tích"><span aria-current="page">UAV, có tọa độ</span><a href="#/new/flycam">Flycam, không tọa độ</a><a href="#/new/sentinel2">Sentinel-2 (Vệ tinh)</a></nav></div>
       <div class="drops" id="drops"></div>
       <div class="info"><h2>Thông tin việc</h2>
         <div class="full"><label for="ten">Tên việc</label><input id="ten" type="text"></div>
@@ -288,7 +288,7 @@ function newFlycamPage() {
   app.innerHTML = `<div class="page">${BG}<div class="layout">
     ${sidebar('new', '')}
     <main class="panel new"><form id="f" novalidate>
-      <div class="new-head"><h1>Phân tích mới</h1><nav class="tabs" aria-label="Loại phân tích"><a href="#/new">UAV, có tọa độ</a><span aria-current="page">Flycam, không tọa độ</span></nav></div>
+      <div class="new-head"><h1>Phân tích mới</h1><nav class="tabs" aria-label="Loại phân tích"><a href="#/new">UAV, có tọa độ</a><span aria-current="page">Flycam, không tọa độ</span><a href="#/new/sentinel2">Sentinel-2 (Vệ tinh)</a></nav></div>
       <div class="drops"><div class="drop empty-drop" id="drop">
         <span class="title">Ảnh flycam</span><span>Kéo thả nhiều ảnh vào đây, hoặc</span>
         <button type="button" class="btn primary small" id="pick">Chọn ảnh</button>
@@ -369,6 +369,181 @@ function newFlycamPage() {
     }
   };
   draw();
+}
+
+// ---------- phân tích mới (sentinel-2) ----------
+const DEFAULT_S2_AOI = JSON.stringify({
+  type: "Polygon",
+  coordinates: [
+    [
+      [106.52, 20.53],
+      [106.62, 20.53],
+      [106.62, 20.60],
+      [106.52, 20.60],
+      [106.52, 20.53]
+    ]
+  ]
+}, null, 2);
+
+function newSentinel2Page() {
+  let created = null;
+  let busy = false;
+  let scenesBefore = [];
+  let scenesAfter = [];
+
+  const field = (id, label, type = 'text', extra = '') => `<div><label for="${id}">${label}</label><input id="${id}" type="${type}" ${extra}></div>`;
+
+  app.innerHTML = `<div class="page">${BG}<div class="layout">
+    ${sidebar('new', `<div class="side-body"><h2>Lưu ý mô hình</h2><p style="font-size:12px;line-height:1.5;margin:0">Mô hình RF Sentinel-2 được huấn luyện dựa trên mẫu UAV 26/02/2026 tại Thái Thụy (phạm vi ~5 km² trong vùng 6.558 ha). Độ chính xác OA 97,9% trên tập mẫu không đại diện cho toàn bộ bản đồ. Cần chọn cảnh ít mây và cùng pha triều.</p></div>`)}
+    <main class="panel new"><form id="f" novalidate>
+      <div class="new-head"><h1>Phân tích mới</h1><nav class="tabs" aria-label="Loại phân tích"><a href="#/new">UAV, có tọa độ</a><a href="#/new/flycam">Flycam, không tọa độ</a><span aria-current="page">Sentinel-2 (Vệ tinh)</span></nav></div>
+      <div class="info"><h2>Thông tin & Vùng nghiên cứu</h2>
+        <div class="full"><label for="ten">Tên việc</label><input id="ten" type="text" value="Phân tích biến động Sentinel-2 Thái Thụy"></div>
+        <div class="full"><label for="khu">Khu vực</label><input id="khu" type="text" value="Thái Thụy, Thái Bình"></div>
+        <div class="full"><label for="aoi">Vùng nghiên cứu AOI (GeoJSON Polygon, tọa độ WGS84 Thái Thụy: Kinh độ 106–107, Vĩ độ 20–21)</label><textarea id="aoi" rows="6" spellcheck="false" class="mono">${esc(DEFAULT_S2_AOI)}</textarea></div>
+        <div>
+          <label for="ngay-truoc">Ngày chụp trước</label>
+          <div style="display:flex;gap:8px"><input id="ngay-truoc" type="date"><button type="button" class="btn small" id="btn-find-before">Tìm cảnh</button></div>
+          <div id="scenes-before-box" style="margin-top:8px"></div>
+        </div>
+        <div>
+          <label for="ngay-sau">Ngày chụp sau</label>
+          <div style="display:flex;gap:8px"><input id="ngay-sau" type="date"><button type="button" class="btn small" id="btn-find-after">Tìm cảnh</button></div>
+          <div id="scenes-after-box" style="margin-top:8px"></div>
+        </div>
+        ${field('nguoi', 'Người thực hiện', 'text', `value="${esc(user.display_name || '')}"`)}${field('donvi', 'Đơn vị')}
+        <div class="full"><label for="ghichu">Ghi chú</label><textarea id="ghichu" rows="2" placeholder="Không bắt buộc"></textarea></div>
+      </div>
+      <div class="new-foot"><span class="err" id="e" role="alert"></span><a class="link" href="#/jobs">Hủy</a><button class="btn primary" type="submit" id="go">Gửi tính toán</button></div>
+    </form></main></div></div>`;
+  bindLogout();
+
+  const parseAoi = () => {
+    try {
+      const parsed = JSON.parse($('#aoi').value);
+      if (!parsed || !parsed.type || !['Polygon', 'MultiPolygon'].includes(parsed.type)) {
+        throw new Error('AOI phải là GeoJSON Polygon hoặc MultiPolygon.');
+      }
+      return parsed;
+    } catch (err) {
+      throw new Error('Định dạng AOI không hợp lệ: ' + err.message);
+    }
+  };
+
+  const renderScenes = (containerId, role, list) => {
+    const box = $(containerId);
+    if (!list || !list.length) {
+      box.innerHTML = '<span style="font-size:12px;color:var(--muted)">Chưa có cảnh nào. Chọn ngày và nhấn Tìm cảnh.</span>';
+      return;
+    }
+    box.innerHTML = `<div style="max-height:160px;overflow-y:auto;border:1px solid var(--border);border-radius:2px;padding:6px;display:flex;flex-direction:column;gap:4px">
+      ${list.map((it, idx) => `
+        <label style="display:flex;align-items:flex-start;gap:6px;font-size:12px;color:var(--text);cursor:pointer;padding:3px 4px;border-radius:2px;background:${idx === 0 ? 'var(--card)' : 'transparent'}">
+          <input type="radio" name="scene-${role}" value="${esc(it.scene_id)}" ${idx === 0 ? 'checked' : ''} style="margin-top:2px;width:auto;height:auto">
+          <div>
+            <b>${esc(it.scene_id)}</b><br>
+            <span style="font-size:11px;color:var(--muted)">Ngày ${esc(it.date)}${it.cloud_pct != null ? ` · Mây ${it.cloud_pct}%` : ''}${it.clear_aoi_pct != null ? ` · Sạch AOI ${it.clear_aoi_pct}%` : ''}</span>
+          </div>
+        </label>
+      `).join('')}
+    </div>`;
+  };
+
+  renderScenes('#scenes-before-box', 'before', scenesBefore);
+  renderScenes('#scenes-after-box', 'after', scenesAfter);
+
+  const fetchScenes = async (role) => {
+    const isBefore = role === 'before';
+    const dateInput = isBefore ? $('#ngay-truoc') : $('#ngay-sau');
+    const box = isBefore ? $('#scenes-before-box') : $('#scenes-after-box');
+    const dateVal = dateInput.value;
+    if (!dateVal) {
+      box.innerHTML = `<span class="err">Vui lòng chọn ngày chụp ${isBefore ? 'trước' : 'sau'}.</span>`;
+      return;
+    }
+    let aoi;
+    try {
+      aoi = parseAoi();
+    } catch (err) {
+      box.innerHTML = `<span class="err">${esc(err.message)}</span>`;
+      return;
+    }
+    box.innerHTML = '<span style="font-size:12px;color:var(--muted)">Đang tìm cảnh Sentinel-2...</span>';
+    try {
+      const items = await api.getSentinel2Scenes(dateVal, aoi);
+      if (isBefore) scenesBefore = items; else scenesAfter = items;
+      renderScenes(isBefore ? '#scenes-before-box' : '#scenes-after-box', role, items);
+      if (!items.length) {
+        box.innerHTML = `<span style="font-size:12px;color:var(--danger)">Không tìm thấy cảnh nào gần ngày ${esc(dateVal)}.</span>`;
+      }
+    } catch (err) {
+      box.innerHTML = `<span class="err">${esc(err.message)}</span>`;
+    }
+  };
+
+  $('#btn-find-before').onclick = () => fetchScenes('before');
+  $('#btn-find-after').onclick = () => fetchScenes('after');
+  $('#ngay-truoc').onchange = () => { if ($('#ngay-truoc').value) fetchScenes('before'); };
+  $('#ngay-sau').onchange = () => { if ($('#ngay-sau').value) fetchScenes('after'); };
+
+  $('#f').onsubmit = async (e) => {
+    e.preventDefault();
+    if (busy) return;
+    const err = $('#e');
+    err.textContent = '';
+    const v = (id) => $(id).value.trim();
+
+    const name = v('#ten');
+    if (!name) { err.textContent = 'Vui lòng nhập tên việc.'; return; }
+
+    const beforeDate = $('#ngay-truoc').value;
+    const afterDate = $('#ngay-sau').value;
+    if (!beforeDate || !afterDate) { err.textContent = 'Vui lòng chọn cả ngày chụp trước và ngày chụp sau.'; return; }
+    if (afterDate <= beforeDate) { err.textContent = 'Ngày sau phải lớn hơn ngày trước.'; return; }
+
+    let aoi;
+    try {
+      aoi = parseAoi();
+    } catch (ex) {
+      err.textContent = ex.message;
+      return;
+    }
+
+    const selBefore = document.querySelector('input[name="scene-before"]:checked');
+    const selAfter = document.querySelector('input[name="scene-after"]:checked');
+    if (!selBefore || !selBefore.value) { err.textContent = 'Vui lòng tìm và chọn một cảnh Sentinel-2 trước.'; return; }
+    if (!selAfter || !selAfter.value) { err.textContent = 'Vui lòng tìm và chọn một cảnh Sentinel-2 sau.'; return; }
+
+    busy = true; $('#go').disabled = true;
+    try {
+      if (!created) {
+        created = await api.createJob({
+          job_type: 'sentinel2',
+          name,
+          params: {
+            before_date: beforeDate,
+            after_date: afterDate,
+            before_scene_id: selBefore.value,
+            after_scene_id: selAfter.value,
+            aoi,
+          },
+          metadata: {
+            area_name: v('#khu') || 'Thái Thụy, Thái Bình',
+            captured_before: beforeDate,
+            captured_after: afterDate,
+            operator_name: v('#nguoi'),
+            organization: v('#donvi'),
+            note: v('#ghichu'),
+          },
+        });
+      }
+      await api.submitJob(created.submit_url);
+      go('#/jobs/' + created.job.job_id);
+    } catch (ex) {
+      err.textContent = ex.message;
+      busy = false; $('#go').disabled = false;
+    }
+  };
 }
 
 // ---------- hồ sơ ----------
@@ -550,11 +725,12 @@ function renderJob(job) {
   const failBox = job.status === 'failed' && job.message ? `<span class="err">${esc(job.message)}</span>` : '';
 
   const fly = job.job_type === 'flycam';
+  const s2 = job.job_type === 'sentinel2';
   const info = `<section class="res-sec"><h2>Thông tin việc</h2><dl class="res-info">
-    <dt>Khu vực</dt><dd>${esc(m.area_name)}</dd>
-    ${fly ? '' : `<dt>Ảnh trước</dt><dd class="mono">${fmtDay(m.captured_before)}</dd>
-    <dt>Ảnh sau</dt><dd class="mono">${fmtDay(m.captured_after)}</dd>`}
-    <dt>Người làm</dt><dd>${esc(m.operator_name)}</dd><dt>Đơn vị</dt><dd>${esc(m.organization)}</dd>
+    <dt>Khu vực</dt><dd>${esc(m.area_name || (s2 ? 'Thái Thụy, Thái Bình' : ''))}</dd>
+    ${fly ? '' : `<dt>Ảnh trước</dt><dd class="mono">${fmtDay(m.captured_before || (job.params && job.params.before_date))}${s2 && job.params && job.params.before_scene_id ? ` <small>(${esc(job.params.before_scene_id)})</small>` : ''}</dd>
+    <dt>Ảnh sau</dt><dd class="mono">${fmtDay(m.captured_after || (job.params && job.params.after_date))}${s2 && job.params && job.params.after_scene_id ? ` <small>(${esc(job.params.after_scene_id)})</small>` : ''}</dd>`}
+    <dt>Người làm</dt><dd>${esc(m.operator_name || (job.created_by && job.created_by.username))}</dd><dt>Đơn vị</dt><dd>${esc(m.organization || '—')}</dd>
     <dt>Ghi chú</dt><dd${m.note ? '' : ' style="color:inherit"'}>${esc(m.note || 'Không có ghi chú.')}</dd></dl></section>`;
 
   const canDelete = job.status !== 'running';
@@ -573,6 +749,52 @@ function renderJob(job) {
         <small>${esc(r.note || '')} Ảnh bên trái: vùng xanh (xanh lá), khung bao tán (đỏ), vạch ngang là ranh giới vùng gần ống kính (chỉ có ý nghĩa khi chưa dùng model). Ảnh bên phải: mật độ phủ xanh tương đối.</small></section>
       ${info}
       <section class="res-sec"><h2>Tải về</h2><div class="dl-grid"><a class="btn dl small primary" href="${api.fileUrl(id, 'thong_ke.json', true)}">Thống kê JSON</a></div>${del}</section>`;
+  } else if (done && s2) {
+    const r = job.result || {};
+    const areas = r.areas || r;
+    const gain_m2 = r.gain_m2 ?? (r.gain_ha != null ? r.gain_ha * 10000 : (areas.gain ?? (r.tang_m2 ?? (r.tang_ha ? r.tang_ha * 10000 : null))));
+    const loss_m2 = r.loss_m2 ?? (r.loss_ha != null ? r.loss_ha * 10000 : (areas.loss ?? (r.mat_m2 ?? (r.mat_ha ? r.mat_ha * 10000 : null))));
+    const stable_m2 = r.stable_m2 ?? (r.stable_ha != null ? r.stable_ha * 10000 : (areas.stable ?? (r.on_dinh_m2 ?? (r.on_dinh_ha ? r.on_dinh_ha * 10000 : null))));
+
+    const s2Rows = [
+      { name: 'Rừng tăng (Gain)', m2: gain_m2, color: 'var(--ok)' },
+      { name: 'Rừng mất (Loss)', m2: loss_m2, color: 'var(--danger)' },
+      { name: 'Rừng ổn định (Stable)', m2: stable_m2, color: 'var(--accent)' },
+    ].filter(it => it.m2 != null).map(it => `
+      <div class="arow">
+        <span class="nm"><i style="background:${it.color}"></i>${it.name}</span>
+        <span>${fmt(it.m2, 1)}</span>
+        <span>${fmt(it.m2 / 10000, 3)}</span>
+      </div>
+    `).join('');
+
+    const dl = (name, label, primary) => `<a class="btn dl small${primary ? ' primary' : ''}" href="${api.fileUrl(id, name, true)}">${label}</a>`;
+
+    extra = `<section class="res-sec"><h2>Bản đồ xem trước</h2>
+        <div class="cls" style="display:flex;flex-direction:column;gap:6px">
+          <div style="display:flex;gap:6px">
+            <button type="button" class="btn small" data-s2-img="s2_bien_dong.png" aria-pressed="true">Biến động</button>
+            <button type="button" class="btn small" data-s2-img="s2_truoc.png" aria-pressed="false">Ảnh trước</button>
+            <button type="button" class="btn small" data-s2-img="s2_sau.png" aria-pressed="false">Ảnh sau</button>
+          </div>
+          <small>Chuyển đổi giữa bản đồ biến động và phân loại phổ của hai thời điểm.</small>
+        </div></section>
+      <section class="res-sec tight"><h2>Thống kê diện tích</h2>
+        <div class="arow h"><span>Biến động</span><span>m²</span><span>ha</span></div>
+        ${s2Rows || '<p style="font-size:12px;color:var(--muted)">Chưa có dữ liệu diện tích.</p>'}
+        ${r.invalid_pct != null ? `<div style="font-size:11px;color:var(--muted);padding-top:4px">Pixel không hợp lệ/mây: ${fmt(r.invalid_pct, 1)}%</div>` : ''}
+      </section>
+      <section class="res-sec"><h2>Giới hạn mô hình</h2>
+        <div class="cls"><div class="t"><small>Mô hình RF Sentinel-2 được huấn luyện dựa trên mẫu UAV 26/02/2026 tại Thái Thụy (phạm vi mẫu ~5 km² trong vùng nghiên cứu 6.558 ha). Độ chính xác OA 97,9% trên tập mẫu không đại diện cho toàn bộ bản đồ biến động; chênh lệch triều và mùa có thể tạo biến động giả.</small></div></div>
+      </section>
+      ${info}
+      <section class="res-sec"><h2>Tải về</h2><div class="dl-grid">
+        ${dl('s2_bien_dong.png', 'Biến động PNG', true)}
+        ${dl('s2_thong_ke.json', 'Thống kê JSON')}
+        ${dl('s2_thong_ke.csv', 'Thống kê CSV')}
+        ${dl('s2_truoc.png', 'Ảnh trước PNG')}
+        ${dl('s2_sau.png', 'Ảnh sau PNG')}
+      </div>${del}</section>`;
   } else if (done) {
     const areas = api.jobAreas(job) || {};
     let total = 0;
@@ -596,11 +818,15 @@ function renderJob(job) {
 
   const side = `<div class="side-body">${header}${progressBox}${failBox}${extra}</div>`;
   const tools = done && fly ? `<div class="tools"><div class="zoom"><button type="button" id="z-in" aria-label="Phóng to">+</button><button type="button" id="z-out" aria-label="Thu nhỏ">−</button></div></div>`
+    : done && s2 ? `<div class="tools"><div class="seg"><button type="button" id="b-biendong" aria-pressed="true">Biến động</button><button type="button" id="b-truoc" aria-pressed="false">Ảnh trước</button><button type="button" id="b-sau" aria-pressed="false">Ảnh sau</button></div>
+      <div class="zoom"><button type="button" id="z-in" aria-label="Phóng to">+</button><button type="button" id="z-out" aria-label="Thu nhỏ">−</button></div></div>`
     : done ? `<div class="tools"><div class="seg"><button type="button" id="b-truoc" aria-pressed="false">Ảnh trước</button><button type="button" id="b-sau" aria-pressed="true">Ảnh sau</button></div>
       <div class="zoom"><button type="button" id="z-in" aria-label="Phóng to">+</button><button type="button" id="z-out" aria-label="Thu nhỏ">−</button></div></div>` : '';
   const first = fly && done && ((job.result || {}).images || []).find((it) => !it.error);
   const stage = first ? `<div class="stage" id="stage"><div class="zoomer" id="zoomer">
       <img id="base" alt="Kết quả ${esc(first.name)}" src="${api.fileUrl(id, first.png)}" style="object-fit:contain"></div></div>`
+    : done && s2 ? `<div class="stage" id="stage"><div class="zoomer" id="zoomer">
+      <img id="base" alt="Bản đồ biến động Sentinel-2" src="${api.fileUrl(id, 's2_bien_dong.png')}" style="object-fit:contain"></div></div>`
     : done && !fly ? `<div class="stage" id="stage"><div class="zoomer" id="zoomer">
       <img id="base" alt="Ảnh sau" src="${api.fileUrl(id, 'xem_anh_sau.jpg')}">
       <img id="overlay" alt="Lớp biến động" src="${api.fileUrl(id, 'xem_lop_phu.png')}" style="opacity:.8"></div></div>` : '';
@@ -612,10 +838,10 @@ function renderJob(job) {
     if (!(await confirmDialog('Xóa việc', `Xóa việc "${job.name || 'Không tên'}" và các tệp kết quả? Không thể hoàn tác.`, 'Xóa việc'))) return;
     try { await api.deleteJob(id); go('#/jobs'); } catch (err) { alert(err.message); }
   };
-  if (done && (!fly || first)) bindViewer(id, fly);
+  if (done && (!fly || first || s2)) bindViewer(id, fly, s2);
 }
 
-function bindViewer(id, fly) {
+function bindViewer(id, fly, s2) {
   const stage = $('#stage'), zoomer = $('#zoomer');
   let k = 1, x = 0, y = 0;
   const apply = () => { zoomer.style.transform = `translate(${x}px,${y}px) scale(${k})`; };
@@ -634,6 +860,26 @@ function bindViewer(id, fly) {
   stage.onpointerup = stage.onpointercancel = () => { drag = null; stage.classList.remove('drag'); };
   $('#z-in').onclick = () => zoomAt(innerWidth / 2, innerHeight / 2, 1.5);
   $('#z-out').onclick = () => zoomAt(innerWidth / 2, innerHeight / 2, 1 / 1.5);
+
+  if (s2) {
+    const switchImg = (name) => {
+      $('#base').src = api.fileUrl(id, name);
+      const isBd = name === 's2_bien_dong.png';
+      const isTr = name === 's2_truoc.png';
+      const isSa = name === 's2_sau.png';
+      if ($('#b-biendong')) $('#b-biendong').setAttribute('aria-pressed', isBd);
+      if ($('#b-truoc')) $('#b-truoc').setAttribute('aria-pressed', isTr);
+      if ($('#b-sau')) $('#b-sau').setAttribute('aria-pressed', isSa);
+      app.querySelectorAll('button[data-s2-img]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.s2Img === name));
+    };
+    if ($('#b-biendong')) $('#b-biendong').onclick = () => switchImg('s2_bien_dong.png');
+    if ($('#b-truoc')) $('#b-truoc').onclick = () => switchImg('s2_truoc.png');
+    if ($('#b-sau')) $('#b-sau').onclick = () => switchImg('s2_sau.png');
+    app.querySelectorAll('button[data-s2-img]').forEach((b) => {
+      b.onclick = () => switchImg(b.dataset.s2Img);
+    });
+    return;
+  }
 
   if (fly) {
     app.querySelectorAll('button[data-img]').forEach((b) => {
@@ -667,6 +913,7 @@ async function route() {
   if (m) jobPage(m[1]);
   else if (hash === '#/new') newPage();
   else if (hash === '#/new/flycam') newFlycamPage();
+  else if (hash === '#/new/sentinel2') newSentinel2Page();
   else if (hash === '#/profile/password') changePasswordPage();
   else if (hash === '#/profile') profilePage();
   else jobsPage();

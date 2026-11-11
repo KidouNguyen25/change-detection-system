@@ -51,6 +51,15 @@ export const revokeKey = (id) => request('DELETE', `/api/keys/${encodeURICompone
 export const changePassword = (current_password, new_password) =>
   request('POST', '/api/auth/password/change', { current_password, new_password });
 
+export async function getSentinel2Scenes(date, aoi, limit = 20) {
+  const q = new URLSearchParams({
+    date,
+    aoi: typeof aoi === 'string' ? aoi : JSON.stringify(aoi),
+    limit: String(limit),
+  });
+  return (await request('GET', '/api/sentinel2/scenes?' + q)).items;
+}
+
 const asList = (d) => (Array.isArray(d) ? d : d.items);
 export const provinces = async () => asList(await request('GET', '/api/regions/provinces'));
 export const districts = async (provinceId) =>
