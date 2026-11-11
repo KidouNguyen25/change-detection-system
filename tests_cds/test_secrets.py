@@ -35,9 +35,7 @@ def fake_sa(project="fake-project-id", key_id="deadbeef" * 4):
             "project_id": project,
             "private_key_id": key_id,
             "private_key": (
-                "-----BEGIN PRIVATE KEY-----\n"
-                "FAKEFAKEFAKEfake-key-body-not-a-real-key\n"
-                "-----END PRIVATE KEY-----\n"
+                "-----BEGIN PRIVATE KEY-----\nFAKEFAKEFAKEfake-key-body-not-a-real-key\n-----END PRIVATE KEY-----\n"
             ),
             "client_email": f"fake-{key_id[:8]}@fake-project-id.iam.gserviceaccount.com",
         },
@@ -229,12 +227,8 @@ def test_scenes_without_key_does_not_500(monkeypatch, loopback_client):
     aoi = json.dumps(
         {
             "type": "Polygon",
-            "coordinates": [
-                [[106.50, 20.50], [106.51, 20.50], [106.51, 20.51], [106.50, 20.51], [106.50, 20.50]]
-            ],
+            "coordinates": [[[106.50, 20.50], [106.51, 20.50], [106.51, 20.51], [106.50, 20.51], [106.50, 20.50]]],
         }
     )
-    r = loopback_client.get(
-        "/api/sentinel2/scenes", params={"date": "2026-01-14", "aoi": aoi}
-    )
+    r = loopback_client.get("/api/sentinel2/scenes", params={"date": "2026-01-14", "aoi": aoi})
     assert r.status_code != 500
