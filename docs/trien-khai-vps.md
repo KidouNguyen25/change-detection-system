@@ -25,7 +25,7 @@ C:\cds\
   python\     Python 3.12 do uv cài
   venv\       môi trường ảo
   run.cmd     lệnh khởi động, chứa chuỗi kết nối CSDL (mật khẩu)
-  ee-service-account.json  (chỉ khi bật Sentinel-2) khóa Earth Engine, chỉ `cdsapp` đọc
+  ee-service-account.json  (KHÔNG dùng theo quyết định Boss 2026-11-11; khóa EE chỉ nằm ở máy Boss, xem mục 9)
 ```
 
 Quyền: chỉ `Administrators`, `SYSTEM` và `cdsapp` truy cập `C:\cds`. `cdsapp` chỉ đọc mã nguồn, được ghi vào `data\`. `run.cmd` chỉ `cdsapp` đọc được vì chứa mật khẩu CSDL.
@@ -140,28 +140,18 @@ Rủi ro còn lại:
 3. **Chưa có HTTPS.** Đăng nhập đã giới hạn tốc độ: 5 lần sai trong 15 phút theo từng cặp tên đăng nhập và địa chỉ, quá thì trả mã 429.
 4. **VPS đang chạy v0.2.0**, khớp `main` tại thời điểm triển khai 2026-11-11 (commit `a025299`). Việc còn lại ngoài tầm nhóm: tài khoản quản trị mới, HTTPS, đổi khóa Stitch.
 
-## 9. Chuẩn bị Earth Engine cho Sentinel-2 (chưa bật)
+## 9. Earth Engine cho Sentinel-2 — chạy ở máy Boss/máy phát triển, chưa đưa lên VPS
 
-Sentinel-2 chưa được triển khai lên VPS và **chưa được bật**. Mục này là chuẩn bị cho khi code Sentinel-2 xong và Boss đã có khóa. Kiểm kết nối 2026-11-11: VPS phân giải được `earthengine.googleapis.com` và kết nối TCP 443 thành công — không cần mở thêm tường lửa (chỉ cần luật `CDS-SSH-In`/`CDS-Web-In` hiện có).
+**Quyết định của Boss 2026-11-11:** khóa Earth Engine chỉ nằm trên máy Boss, không đưa lên VPS và không gửi qua chat. Boss điền `CDS_EE_PROJECT` và `GOOGLE_APPLICATION_CREDENTIALS` (trỏ **đường dẫn** tới tệp JSON để ngoài repo, không dán nội dung khóa) vào `.env` ở gốc repo — file đã bị `.gitignore` chặn. Nhóm đọc đúng đường dẫn đó để chạy kiểm thử; Sentinel-2 **chưa chạy trên VPS**. VPS giữ bản **v0.2.0** hiện tại.
 
-Boss cần làm (ngoài tầm nhóm, không gửi khóa qua chat):
+Kiểm kết nối 2026-11-11: VPS phân giải được `earthengine.googleapis.com` và kết nối TCP 443 thành công — chỉ cần khi nào Boss đổi quyết định cho phép đưa Sentinel-2 lên VPS; hiện **không** mở thêm tường lửa, không đặt khóa trên VPS.
 
-1. Tạo service account trong project Google Cloud đã bật Earth Engine API; cấp quyền **đọc** (không ghi) thư mục asset `RNM_TB_UAV2026` cho service account đó. Hạn chế quyền ở mức tối thiểu.
-2. Tạo khóa JSON cho service account, tải về máy. **Không** gửi qua chat, email hay repo.
-3. Chép khóa vào `C:\cds\ee-service-account.json` (ví dụ bằng `scp`), rồi chặn hết kế thừa quyền và chỉ để `Administrators`, `SYSTEM` toàn quyền, `cdsapp` chỉ đọc:
+Các bước cho máy phát triển (khi Boss đã điền `.env`):
 
-   ```powershell
-   icacls C:\cds\ee-service-account.json /inheritance:r /grant:r "Administrators:F" "SYSTEM:F" "cdsapp:R"
-   ```
+1. Tạo service account trong project Google Cloud đã bật Earth Engine API; cấp quyền **đọc** (không ghi) thư mục asset `RNM_TB_UAV2026` cho service account (hoặc người dùng của khóa đó). Hạn chế quyền ở mức tối thiểu.
+2. Tạo khóa JSON, đặt ngoài repo; điền `CDS_EE_PROJECT` và `GOOGLE_APPLICATION_CREDENTIALS=<đường dẫn JSON>` vào `.env` (xem `.env.example`). Không commit, không dán nội dung khóa.
+3. Cài extra: `uv sync --extra earth-engine` (kèm `--extra model` nếu dùng model flycam).
+4. Khi mã Sentinel-2 thiếu cấu hình (không có `CDS_EE_PROJECT` hoặc đường dẫn khóa), pipeline ném lỗi riêng (`EarthEngineNotConfigured`) và API trả `503` thông báo tiếng Việt rõ ràng — không đọc hay in nội dung tệp khóa.
+5. `.gitignore` của repo đã chặn `.env`, `.env.*` (trừ `.env.example`), `*.pem`, `*.key`, `service-account*.json`, `*-service-account.json`.
 
-4. Thêm vào `C:\cds\run.cmd` (không đặt giá trị vào repo hay `.env.example`):
-
-   ```bat
-   set CDS_EE_PROJECT=<tên project Google Cloud>
-   set GOOGLE_APPLICATION_CREDENTIALS=C:\cds\ee-service-account.json
-   ```
-
-5. Khi triển khai bản có Sentinel-2, cài thêm extra: `C:\cds\bin\uv.exe sync --no-dev --extra earth-engine --python 3.12` trong `C:\cds\app` (kèm `--extra model` nếu dùng model flycam), rồi cấp lại quyền đọc `C:\cds\venv` cho `cdsapp` như mục 4 và khởi động lại `CDSWeb`.
-6. `.gitignore` của repo đã chặn `.env`, `.env.*` (trừ `.env.example`), `*.pem`, `*.key`, `service-account*.json`, `*-service-account.json`. Không đặt khóa trong `C:\cds\app`, `data\` hay bất kỳ thư mục nào được giải nén đè khi deploy.
-
-Ghi chú vận hành: mã khởi tạo Earth Engine chỉ đọc classifier/ảnh, không huấn luyện, không ghi asset; hạn mức và chi phí EE do project của Boss quyết định. Khi lộ khóa: xóa/thu hồi khóa trong Google Cloud Console, tạo khóa mới, cập nhật `C:\cds\ee-service-account.json` và cấp lại ACL như bước 3.
+Nếu sau này Boss đổi quyết định cho đưa Sentinel-2 lên VPS: cần service account/khóa riêng trên VPS (đặt `C:\cds\ee-service-account.json`, `icacls /inheritance:r` chỉ `cdsapp` đọc), thêm hai biến `set` vào `run.cmd` (không đặt `CDS_SO_O_TOI_DA`), chạy `uv sync --no-dev --extra earth-engine --python 3.12`, cấp lại quyền đọc `C:\cds\venv` cho `cdsapp` (mục 4) rồi khởi động lại `CDSWeb`. Khi lộ khóa: thu hồi trong Google Cloud Console, tạo khóa mới và cập nhật `.env` (hoặc `C:\cds\ee-service-account.json`) như trên.
