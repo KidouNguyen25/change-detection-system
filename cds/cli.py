@@ -10,6 +10,26 @@ from argon2 import PasswordHasher
 from .db import connect, init_db
 
 
+def load_env_file(path=".env"):
+    """Nạp KEY=VALUE từ .env, stdlib only, không đè biến đã có trong môi trường."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            lines = f.readlines()
+    except OSError:
+        return
+    for raw in lines:
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        key = key.strip()
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        if key and key not in os.environ:
+            os.environ[key] = value
+
+
 def create_user(args):
     password = getpass.getpass("Mật khẩu: ")
     if not password or password != getpass.getpass("Nhập lại mật khẩu: "):
@@ -122,4 +142,5 @@ def main():
     s.set_defaults(func=lambda a: init_db())
 
     args = p.parse_args()
+    load_env_file()
     args.func(args)
