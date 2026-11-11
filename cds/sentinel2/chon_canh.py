@@ -21,6 +21,13 @@ TIDE_VARIABLE = "sea_level_height_msl"
 TIDE_TIMEZONE = "Asia/Bangkok"
 TIDE_CELL_SELECTION = "sea"
 TIDE_RATE_EBB_THRESHOLD_M_PER_HOUR = -0.02
+MAX_TIDE_DELTA_M = 0.3
+SEASON_WINDOW_DAYS = 45
+MAX_AOI_CLOUD_PCT = 10.0
+MIN_AOI_COVERAGE_PCT = 99.0
+MAX_B4_MEDIAN = 0.025
+TIDE_SOURCE = "Open-Meteo Marine"
+TIDE_MODEL_NOTICE = "Số liệu triều là ước tính mô hình; độ chính xác khu vực ven bờ bị hạn chế."
 TIDE_CACHE_TTL_SECONDS = 6 * 60 * 60
 TIDE_REQUEST_TIMEOUT_SECONDS = 20
 TIDE_MAX_BRACKET_HOURS = 2
@@ -148,7 +155,10 @@ def get_tide_series(start_date: date | str, end_date: date | str) -> tuple[TideS
         "timezone": TIDE_TIMEZONE,
         "cell_selection": TIDE_CELL_SELECTION,
     }
-    samples = _parse_series(_request_json(params))
+    try:
+        samples = _parse_series(_request_json(params))
+    except TideDataUnavailable as exc:
+        raise TideDataUnavailable(f"Open-Meteo Marine tide data unavailable for {start} through {end}: {exc}") from exc
 
     with _CACHE_LOCK:
         _TIDE_CACHE[key] = (time.monotonic(), samples)
@@ -212,3 +222,221 @@ def is_ebb_or_low_tide(context: TideContext, seasonal_low_m: float | None) -> bo
     return context.rate_m_per_hour <= TIDE_RATE_EBB_THRESHOLD_M_PER_HOUR or (
         seasonal_low_m is not None and context.sea_level_m <= seasonal_low_m
     )
+
+
+class ScenePairUnavailable(RuntimeError):
+    """Raised when no scene pair satisfies required quality and tide rules."""
+
+
+def _validated_day(value: date | str) -> date:
+    if isinstance(value, datetime):
+        raise ValueError("Target date must be a date, not a datetime.")
+    if isinstance(value, date):
+        return value
+    return date.fromisoformat(_date_string(value))
+
+
+def _previous_year_day(value: date) -> date:
+    try:
+        return value.replace(year=value.year - 1)
+    except ValueError:
+        return value.replace(year=value.year - 1, day=28)
+
+
+def _capture_datetime(scene: dict[str, Any]) -> datetime | None:
+    timestamp_ms = scene.get("capture_time_ms")
+    if isinstance(timestamp_ms, (int, float)) and not isinstance(timestamp_ms, bool):
+        try:
+            return datetime.fromtimestamp(timestamp_ms / 1000, tz=timezone.utc)
+        except (OverflowError, OSError, ValueError):
+            return None
+
+    timestamp = scene.get("capture_time")
+    if isinstance(timestamp, datetime):
+        if timestamp.tzinfo is None or timestamp.utcoffset() is None:
+            return None
+        return timestamp
+    if isinstance(timestamp, str):
+        try:
+            parsed = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+        except ValueError:
+            return None
+        if parsed.tzinfo is None or parsed.utcoffset() is None:
+            return None
+        return parsed
+    return None
+
+
+def _finite_number(value: Any) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    result = float(value)
+    return result if math.isfinite(result) else None
+
+
+def _quality_candidates(
+    scenes: list[dict[str, Any]],
+    anchor: date,
+    start: date,
+    end: date,
+) -> list[dict[str, Any]]:
+    eligible = []
+    for scene in scenes:
+        if not isinstance(scene, dict) or not scene.get("scene_id"):
+            continue
+
+        capture_time = _capture_datetime(scene)
+        if capture_time is None:
+            continue
+        local_date = capture_time.astimezone(VIETNAM_TIMEZONE).date()
+        if not start <= local_date <= end or local_date.year != anchor.year:
+            continue
+
+        cloud_pct = _finite_number(scene.get("aoi_cloud_pct"))
+        if cloud_pct is None and scene.get("clear_aoi_pct") is not None:
+            clear_pct = _finite_number(scene.get("clear_aoi_pct"))
+            cloud_pct = 100.0 - clear_pct if clear_pct is not None else None
+        coverage_pct = _finite_number(scene.get("coverage_pct"))
+        b4_median = _finite_number(scene.get("b4_median"))
+        if (
+            cloud_pct is None
+            or cloud_pct >= MAX_AOI_CLOUD_PCT
+            or coverage_pct is None
+            or coverage_pct < MIN_AOI_COVERAGE_PCT
+            or b4_median is None
+            or b4_median > MAX_B4_MEDIAN
+        ):
+            continue
+
+        eligible.append(
+            {
+                **scene,
+                "date": local_date.isoformat(),
+                "capture_time": capture_time.isoformat(),
+                "aoi_cloud_pct": round(cloud_pct, 2),
+                "coverage_pct": round(coverage_pct, 2),
+                "b4_median": round(b4_median, 5),
+                "_capture_datetime": capture_time,
+            }
+        )
+    return eligible
+
+
+def _tide_qualified_candidates(
+    scenes: list[dict[str, Any]],
+    start: date,
+    end: date,
+    tide_loader,
+) -> list[dict[str, Any]]:
+    try:
+        samples = tide_loader(start.isoformat(), end.isoformat())
+    except TideDataUnavailable as exc:
+        raise TideDataUnavailable(f"Open-Meteo Marine tide data unavailable for {start} through {end}: {exc}") from exc
+    levels = [sample.sea_level_m for sample in samples if sample.sea_level_m is not None]
+    if not levels:
+        raise TideDataUnavailable(f"Open-Meteo Marine returned no valid tide levels for {start} through {end}.")
+    low_threshold = seasonal_p30(levels)
+
+    qualified = []
+    for scene in scenes:
+        context = tide_at_capture(samples, scene["_capture_datetime"])
+        if not is_ebb_or_low_tide(context, low_threshold):
+            continue
+        qualified.append(
+            {
+                **scene,
+                "tide_level_m": round(context.sea_level_m, 3),
+                "tide_rate_m_per_hour": round(context.rate_m_per_hour, 4),
+                "seasonal_p30_m": round(low_threshold, 3),
+                "tide_rule": "ebb_or_seasonal_low",
+            }
+        )
+    return qualified
+
+
+def select_scene_pair(
+    target_date: date | str,
+    aoi: dict[str, Any],
+    credentials_info: dict[str, Any] | None = None,
+    project: str | None = None,
+    *,
+    scene_loader=None,
+    tide_loader=None,
+) -> dict[str, Any]:
+    """Select nearest qualified current-year scene and tide-matched prior-year scene."""
+    target = _validated_day(target_date)
+    previous_target = _previous_year_day(target)
+    current_start = target - timedelta(days=SEASON_WINDOW_DAYS)
+    current_end = target + timedelta(days=SEASON_WINDOW_DAYS)
+    previous_start = previous_target - timedelta(days=SEASON_WINDOW_DAYS)
+    previous_end = previous_target + timedelta(days=SEASON_WINDOW_DAYS)
+
+    if scene_loader is None:
+        from cds.sentinel2.pipeline import list_scene_candidates
+
+        scene_loader = list_scene_candidates
+    if tide_loader is None:
+        tide_loader = get_tide_series
+
+    def load_year(anchor: date, start: date, end: date) -> list[dict[str, Any]]:
+        scenes = scene_loader(
+            start.isoformat(),
+            end.isoformat(),
+            aoi,
+            credentials_info=credentials_info,
+            project=project,
+        )
+        if not isinstance(scenes, list):
+            raise ScenePairUnavailable("Earth Engine returned invalid scene candidates.")
+        return _quality_candidates(scenes, anchor, start, end)
+
+    current_candidates = load_year(target, current_start, current_end)
+    previous_candidates = load_year(previous_target, previous_start, previous_end)
+    if not current_candidates:
+        raise ScenePairUnavailable("No current-year scene meets cloud, coverage, and B4 thresholds within ±45 days.")
+    if not previous_candidates:
+        raise ScenePairUnavailable("No previous-year scene meets cloud, coverage, and B4 thresholds within ±45 days.")
+
+    current_with_tide = _tide_qualified_candidates(current_candidates, current_start, current_end, tide_loader)
+    previous_with_tide = _tide_qualified_candidates(previous_candidates, previous_start, previous_end, tide_loader)
+    if not current_with_tide:
+        raise ScenePairUnavailable("No current-year scene is ebbing or below seasonal tide P30.")
+    if not previous_with_tide:
+        raise ScenePairUnavailable("No previous-year scene is ebbing or below seasonal tide P30.")
+
+    current = min(
+        current_with_tide,
+        key=lambda scene: (
+            abs((date.fromisoformat(scene["date"]) - target).days),
+            scene["aoi_cloud_pct"],
+            scene["scene_id"],
+        ),
+    )
+    ranked_previous = sorted(
+        previous_with_tide,
+        key=lambda scene: (
+            abs(scene["tide_level_m"] - current["tide_level_m"]),
+            abs((date.fromisoformat(scene["date"]) - previous_target).days),
+            scene["aoi_cloud_pct"],
+            scene["scene_id"],
+        ),
+    )
+    previous = ranked_previous[0]
+    tide_delta = round(abs(previous["tide_level_m"] - current["tide_level_m"]), 3)
+    warnings = []
+    if tide_delta > MAX_TIDE_DELTA_M:
+        warnings.append("Không có cảnh năm trước trong ngưỡng chênh triều 0,3 m; đã chọn cảnh có chênh triều nhỏ nhất.")
+
+    for scene in (current, previous):
+        scene.pop("_capture_datetime", None)
+
+    return {
+        "target_date": target.isoformat(),
+        "before": previous,
+        "after": current,
+        "tide_delta_m": tide_delta,
+        "max_tide_delta_m": MAX_TIDE_DELTA_M,
+        "tide_source": TIDE_SOURCE,
+        "tide_notice": TIDE_MODEL_NOTICE,
+        "warnings": warnings,
+    }

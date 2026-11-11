@@ -104,3 +104,133 @@ def test_validates_date_range_and_timestamp():
 
     with pytest.raises(ValueError, match="must include a timezone"):
         chon_canh.tide_at_capture([], datetime(2026, 11, 11))
+
+
+def _candidate(scene_id, capture_time, cloud=5.0, coverage=99.5, b4=0.02):
+    return {
+        "scene_id": scene_id,
+        "capture_time": capture_time.isoformat(),
+        "aoi_cloud_pct": cloud,
+        "coverage_pct": coverage,
+        "b4_median": b4,
+    }
+
+
+def _fake_tides(start_text, end_text):
+    start = date.fromisoformat(start_text)
+    end = date.fromisoformat(end_text)
+    samples = []
+    for day_number in range((end - start).days + 1):
+        day = start + timedelta(days=day_number)
+        level = {
+            date(2026, 11, 9): 0.615,
+            date(2026, 10, 30): 0.515,
+            date(2025, 11, 9): 0.605,
+            date(2025, 11, 10): 0.415,
+        }.get(day, 0.515)
+        samples.extend(
+            (
+                chon_canh.TideSample(datetime.combine(day, datetime.min.time(), LOCAL) + timedelta(hours=10), level),
+                chon_canh.TideSample(
+                    datetime.combine(day, datetime.min.time(), LOCAL) + timedelta(hours=11), level - 0.03
+                ),
+            )
+        )
+    return tuple(samples)
+
+
+def test_select_scene_pair_filters_quality_and_matches_tide_before_date(monkeypatch):
+    candidates = [
+        _candidate("current-cloud-limit", datetime(2026, 11, 10, 3, 30, tzinfo=timezone.utc), cloud=10.0),
+        _candidate("current-far", datetime(2026, 10, 30, 3, 30, tzinfo=timezone.utc)),
+        _candidate("current-nearest", datetime(2026, 11, 9, 3, 30, tzinfo=timezone.utc)),
+        _candidate("previous-date-near", datetime(2025, 11, 10, 3, 30, tzinfo=timezone.utc)),
+        _candidate("previous-tide-match", datetime(2025, 11, 9, 3, 30, tzinfo=timezone.utc)),
+    ]
+    calls = []
+
+    def scene_loader(start, end, aoi, credentials_info=None, project=None):
+        calls.append((start, end, aoi, credentials_info, project))
+        return [scene for scene in candidates if start[:4] == scene["capture_time"][:4]]
+
+    result = chon_canh.select_scene_pair(
+        "2026-11-11",
+        {"type": "Polygon", "coordinates": []},
+        credentials_info={"type": "service_account", "private_key": "fake"},
+        project="fake-ee-project",
+        scene_loader=scene_loader,
+        tide_loader=_fake_tides,
+    )
+
+    assert result["after"]["scene_id"] == "current-nearest"
+    assert result["before"]["scene_id"] == "previous-tide-match"
+    assert result["tide_delta_m"] == pytest.approx(0.01)
+    assert result["tide_source"] == "Open-Meteo Marine"
+    assert result["warnings"] == []
+    assert all(call[3]["type"] == "service_account" for call in calls)
+    assert len(calls) == 2
+
+
+def test_select_scene_pair_warns_when_best_tide_match_exceeds_maximum():
+    candidates = [
+        _candidate("current", datetime(2026, 11, 9, 3, 30, tzinfo=timezone.utc)),
+        _candidate("previous", datetime(2025, 11, 9, 3, 30, tzinfo=timezone.utc)),
+    ]
+
+    def fallback_tides(start, end):
+        samples = list(_fake_tides(start, end))
+        if start.startswith("2025"):
+            low_day = date(2025, 11, 9)
+            samples = [
+                chon_canh.TideSample(
+                    sample.time,
+                    0.205 if sample.time.hour == 10 else 0.175,
+                )
+                if sample.time.date() == low_day
+                else sample
+                for sample in samples
+            ]
+        return tuple(samples)
+
+    result = chon_canh.select_scene_pair(
+        "2026-11-11",
+        {},
+        scene_loader=lambda *_args, **_kwargs: candidates,
+        tide_loader=fallback_tides,
+    )
+
+    assert result["tide_delta_m"] == pytest.approx(0.41)
+    assert len(result["warnings"]) == 1
+
+
+def test_select_scene_pair_does_not_ignore_tide_api_failure():
+    def fail_tide(_start, _end):
+        raise chon_canh.TideDataUnavailable("provider offline")
+
+    candidates = [
+        _candidate("current", datetime(2026, 11, 9, 3, 30, tzinfo=timezone.utc)),
+        _candidate("previous", datetime(2025, 11, 9, 3, 30, tzinfo=timezone.utc)),
+    ]
+
+    with pytest.raises(chon_canh.TideDataUnavailable, match="2026-09-27"):
+        chon_canh.select_scene_pair(
+            "2026-11-11",
+            {},
+            scene_loader=lambda *_args, **_kwargs: candidates,
+            tide_loader=fail_tide,
+        )
+
+
+def test_select_scene_pair_rejects_candidates_missing_quality_metrics():
+    candidates = [
+        _candidate("bad-cloud", datetime(2026, 11, 9, 3, 30, tzinfo=timezone.utc), cloud=10.0),
+        _candidate("previous", datetime(2025, 11, 9, 3, 30, tzinfo=timezone.utc)),
+    ]
+
+    with pytest.raises(chon_canh.ScenePairUnavailable, match="current-year"):
+        chon_canh.select_scene_pair(
+            "2026-11-11",
+            {},
+            scene_loader=lambda *_args, **_kwargs: candidates,
+            tide_loader=_fake_tides,
+        )
