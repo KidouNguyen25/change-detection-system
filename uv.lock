@@ -119,6 +119,7 @@ version = "0.2.0"
 source = { editable = "." }
 dependencies = [
     { name = "argon2-cffi" },
+    { name = "cryptography" },
     { name = "fastapi" },
     { name = "matplotlib" },
     { name = "numpy" },
@@ -151,6 +152,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "argon2-cffi", specifier = ">=23.1" },
+    { name = "cryptography", specifier = ">=43" },
     { name = "earthengine-api", marker = "extra == 'earth-engine'", specifier = ">=1.4" },
     { name = "fastapi", specifier = ">=0.115" },
     { name = "matplotlib", specifier = ">=3.9" },
