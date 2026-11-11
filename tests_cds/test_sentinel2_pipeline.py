@@ -243,7 +243,7 @@ class _FakeEE:
 
 
 def _use_fake(monkeypatch, ee):
-    monkeypatch.setattr(pipeline, "_earth_engine", lambda: ee)
+    monkeypatch.setattr(pipeline, "_earth_engine", lambda credentials_info=None, project=None: ee)
     monkeypatch.setattr(pipeline, "_geometry", lambda _ee, _aoi: "aoi")
 
 
@@ -285,6 +285,47 @@ def test_earth_engine_initializes_with_service_account_file(monkeypatch, tmp_pat
         ["https://www.googleapis.com/auth/earthengine"],
     )
     assert calls["initialize"] == (credentials, project)
+
+
+def test_earth_engine_initializes_with_in_memory_service_account(monkeypatch):
+    credentials_info = {
+        "type": "service_account",
+        "client_email": "fake@example.invalid",
+        "private_key": "fake-private-key",
+    }
+    project = "fake-user-ee-project"
+    credentials = object()
+    calls = {}
+
+    class FakeCredentials:
+        @staticmethod
+        def from_service_account_info(info, scopes):
+            calls["credentials"] = (info, scopes)
+            return credentials
+
+    service_account = ModuleType("google.oauth2.service_account")
+    service_account.Credentials = FakeCredentials
+    oauth2 = ModuleType("google.oauth2")
+    oauth2.service_account = service_account
+    google = ModuleType("google")
+    google.__path__ = []
+    ee = ModuleType("ee")
+    ee.Initialize = lambda supplied_credentials, project: calls.update(initialize=(supplied_credentials, project))
+    ee.data = SimpleNamespace(setDeadline=lambda _value: None, setMaxRetries=lambda _value: None)
+
+    monkeypatch.setitem(sys.modules, "google", google)
+    monkeypatch.setitem(sys.modules, "google.oauth2", oauth2)
+    monkeypatch.setitem(sys.modules, "google.oauth2.service_account", service_account)
+    monkeypatch.setitem(sys.modules, "ee", ee)
+    monkeypatch.setattr(pipeline, "_initialized_project", "cached-env-project")
+
+    result = pipeline._earth_engine(credentials_info=credentials_info, project=project)
+
+    assert result is ee
+    assert calls["credentials"][0] is credentials_info
+    assert calls["credentials"][1] == ["https://www.googleapis.com/auth/earthengine"]
+    assert calls["initialize"] == (credentials, project)
+    assert pipeline._initialized_project is None
 
 
 def test_list_scenes_returns_contract_fields_from_fake_adapter(monkeypatch):
