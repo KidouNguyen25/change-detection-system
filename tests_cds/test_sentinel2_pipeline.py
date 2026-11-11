@@ -1,0 +1,321 @@
+from datetime import datetime, timezone
+
+from cds.sentinel2 import pipeline
+
+
+AOI = {
+    "type": "Polygon",
+    "coordinates": [[[106.5, 20.4], [106.6, 20.4], [106.6, 20.5], [106.5, 20.5], [106.5, 20.4]]],
+}
+
+
+class _Number:
+    def __init__(self, value):
+        self.value = value.value if isinstance(value, _Number) else value
+
+    def getInfo(self):
+        return self.value
+
+    def multiply(self, other):
+        return _Number(self.value * other)
+
+
+class _Dictionary:
+    def __init__(self, values):
+        self.values = values
+
+    def contains(self, key):
+        return key in self.values
+
+    def get(self, key):
+        return self.values.get(key)
+
+    def getInfo(self):
+        return {key: value.value if isinstance(value, _Number) else value for key, value in self.values.items()}
+
+
+class _Feature:
+    def __init__(self, properties):
+        self.properties = properties
+
+    def getInfo(self):
+        return {"properties": _Dictionary(self.properties).getInfo()}
+
+
+class _List:
+    def __init__(self, items):
+        self.items = items
+
+    def map(self, function):
+        return _List([function(item) for item in self.items])
+
+    def getInfo(self):
+        return [item.getInfo() for item in self.items]
+
+
+class _Image:
+    def __init__(self, ee, scene_id="scene", day="2026-01-01"):
+        self.ee = ee
+        self.scene_id = scene_id
+        self.day = day
+
+    def linkCollection(self, *_args):
+        return self
+
+    def select(self, bands):
+        self.ee.selected_bands.append(bands)
+        return self
+
+    def divide(self, *_args):
+        return self
+
+    def multiply(self, *_args):
+        return self
+
+    def add(self, *_args):
+        return self
+
+    def subtract(self, *_args):
+        return self
+
+    def pow(self, *_args):
+        return self
+
+    def max(self, *_args):
+        return self
+
+    def sqrt(self):
+        return self
+
+    def rename(self, *_args):
+        return self
+
+    def addBands(self, *_args):
+        return self
+
+    def updateMask(self, *_args):
+        return self
+
+    def clip(self, *_args):
+        return self
+
+    def classify(self, classifier):
+        self.ee.used_classifiers.append(classifier)
+        return self
+
+    def toInt16(self):
+        return self
+
+    def gte(self, value):
+        self.ee.thresholds.append(value)
+        return self
+
+    def reduceRegion(self, reducer, **_kwargs):
+        if reducer == "mean":
+            return _Dictionary({"cs": 0.75})
+        return _Dictionary(
+            {
+                "gain_m2": 1200,
+                "loss_m2": 3400,
+                "stable_m2": 5600,
+                "valid_m2": 9000,
+                "total_m2": 10000,
+            }
+        )
+
+    def get(self, key):
+        values = {
+            "system:index": self.scene_id,
+            "system:time_start": int(
+                datetime.fromisoformat(self.day).replace(tzinfo=timezone.utc).timestamp() * 1000
+            ),
+            "MGRS_TILE": "48NWJ",
+            "CLOUDY_PIXEL_PERCENTAGE": 12.34,
+        }
+        return values[key]
+
+    def toDictionary(self, keys):
+        return _Dictionary({key: self.get(key) for key in keys})
+
+    def mask(self):
+        return self
+
+    def reduce(self, *_args):
+        return self
+
+    def eq(self, *_args):
+        return self
+
+    def neq(self, *_args):
+        return self
+
+    def And(self, *_args):
+        return self
+
+    def Or(self, *_args):
+        return self
+
+    def where(self, *_args):
+        return self
+
+
+class _ImageFactory:
+    def __init__(self, ee):
+        self.ee = ee
+
+    def __call__(self, value):
+        if isinstance(value, _Image):
+            return value
+        return _Image(self.ee)
+
+    def constant(self, _value):
+        return _Image(self.ee)
+
+    def pixelArea(self):
+        return _Image(self.ee)
+
+
+class _Collection:
+    def __init__(self, ee, _asset):
+        self.ee = ee
+        self.day = "2026-01-01"
+        self.scene_id = None
+
+    def filterDate(self, start, _end):
+        self.day = start
+        return self
+
+    def filterBounds(self, _geometry):
+        return self
+
+    def sort(self, _property):
+        return self
+
+    def limit(self, _limit):
+        return self
+
+    def toList(self, _limit):
+        return _List([_Image(self.ee, f"scene-{self.day}", self.day)])
+
+    def filter(self, condition):
+        self.scene_id = condition[1]
+        return self
+
+    def size(self):
+        return _Number(1)
+
+    def first(self):
+        return _Image(self.ee, self.scene_id, self.day)
+
+
+class _Date:
+    def __init__(self, milliseconds):
+        self.milliseconds = milliseconds
+
+    def format(self, _pattern):
+        return datetime.fromtimestamp(self.milliseconds / 1000, timezone.utc).strftime("%Y-%m-%d")
+
+
+class _FakeEE:
+    def __init__(self):
+        self.selected_bands = []
+        self.thresholds = []
+        self.used_classifiers = []
+        self.Image = _ImageFactory(self)
+        self.ImageCollection = lambda asset: _Collection(self, asset)
+        self.Number = _Number
+        self.Date = _Date
+        self.Feature = lambda _geometry, properties: _Feature(properties)
+        self.Filter = type("Filter", (), {"eq": staticmethod(lambda key, value: (key, value))})
+        self.Reducer = type(
+            "Reducer",
+            (),
+            {
+                "mean": staticmethod(lambda: "mean"),
+                "min": staticmethod(lambda: "min"),
+                "sum": staticmethod(lambda: "sum"),
+            },
+        )
+        self.Algorithms = type("Algorithms", (), {"If": staticmethod(lambda condition, yes, no: yes if condition else no)})
+        self.Classifier = type("Classifier", (), {"load": staticmethod(lambda _asset: "classifier-v2")})
+
+
+def _use_fake(monkeypatch, ee):
+    monkeypatch.setattr(pipeline, "_earth_engine", lambda: ee)
+    monkeypatch.setattr(pipeline, "_geometry", lambda _ee, _aoi: "aoi")
+
+
+def test_list_scenes_returns_contract_fields_from_fake_adapter(monkeypatch):
+    ee = _FakeEE()
+    _use_fake(monkeypatch, ee)
+
+    scenes = pipeline.list_scenes("2026-01-01", AOI, 20)
+
+    assert scenes == [
+        {
+            "scene_id": "scene-2026-01-01",
+            "date": "2026-01-01",
+            "tile": "48NWJ",
+            "cloud_pct": 12.3,
+            "clear_aoi_pct": 75.0,
+        }
+    ]
+    assert ee.thresholds == [pipeline.CLOUD_SCORE_THRESHOLD]
+
+
+def test_classify_uses_fourteen_feature_bands_and_cloud_score_mask(monkeypatch):
+    ee = _FakeEE()
+    image = _Image(ee, "scene", "2026-01-01")
+    cloud_scores = _Collection(ee, pipeline.CLOUD_SCORE_COLLECTION)
+    classifier = ee.Classifier.load(pipeline.CLASSIFIER_ASSET)
+
+    result = pipeline._classify(ee, image, cloud_scores, "aoi", classifier)
+
+    assert result is image
+    assert list(pipeline.REFLECTANCE_BANDS) in ee.selected_bands
+    assert list(pipeline.FEATURE_BANDS) in ee.selected_bands
+    assert len(pipeline.FEATURE_BANDS) == 14
+    assert ee.thresholds == [pipeline.CLOUD_SCORE_THRESHOLD]
+    assert ee.used_classifiers == ["classifier-v2"]
+
+
+def test_run_sentinel2_writes_previews_and_statistics(monkeypatch, tmp_path):
+    ee = _FakeEE()
+    _use_fake(monkeypatch, ee)
+    monkeypatch.setattr(
+        pipeline,
+        "_classify",
+        lambda _ee, image, _cloud, _geometry, _classifier: _Image(_ee, image.scene_id, image.day),
+    )
+
+    def write_preview(_image, _palette, _minimum, _maximum, _geometry, output):
+        output.write_bytes(b"fake-preview")
+
+    monkeypatch.setattr(pipeline, "_download_preview", write_preview)
+    progress = []
+
+    result = pipeline.run_sentinel2(
+        {
+            "before_date": "2026-01-01",
+            "after_date": "2026-02-01",
+            "before_scene_id": "before-scene",
+            "after_scene_id": "after-scene",
+            "aoi": AOI,
+        },
+        str(tmp_path),
+        lambda percent, _step: progress.append(percent),
+    )
+
+    assert result["gain_m2"] == 1200
+    assert result["loss_m2"] == 3400
+    assert result["stable_m2"] == 5600
+    assert result["valid_pct"] == 90
+    assert result["invalid_pct"] == 10
+    assert result["before_scene"]["date"] == "2026-01-01"
+    assert result["after_scene"]["date"] == "2026-02-01"
+    assert progress[-1] == 100
+    assert (tmp_path / "s2_truoc.png").is_file()
+    assert (tmp_path / "s2_sau.png").is_file()
+    assert (tmp_path / "s2_bien_dong.png").is_file()
+    assert (tmp_path / "s2_thong_ke.json").is_file()
+    assert (tmp_path / "s2_thong_ke.csv").is_file()

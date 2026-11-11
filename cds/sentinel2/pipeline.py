@@ -37,6 +37,7 @@ REFLECTANCE_BANDS = (
     "B11",
     "B12",
 )
+# Feature bands follow mau_S2 Sentinel-2 v2 asset contract; no source model file is loaded.
 FEATURE_BANDS = (*REFLECTANCE_BANDS, "MSAVI2", "MNDWI", "NDRE", "EVI2")
 CLASS_PALETTE = ["26734d", "3478a8", "b08a55", "a3a841"]
 CHANGE_PALETTE = ["38a66a", "cf5148", "d2c68d"]
