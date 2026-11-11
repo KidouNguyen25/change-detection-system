@@ -24,7 +24,7 @@ C:\cds\
   bin\uv.exe  trình quản lý môi trường
   python\     Python 3.12 do uv cài
   venv\       môi trường ảo
-  run.cmd     lệnh khởi động, chứa chuỗi kết nối CSDL (mật khẩu)
+  run.cmd     lệnh khởi động, chứa chuỗi kết nối CSDL (mật khẩu) và CDS_SECRETS_KEY
   ee-service-account.json  (KHÔNG dùng theo quyết định Boss 2026-11-11; khóa EE chỉ nằm ở máy Boss, xem mục 9)
 ```
 
@@ -37,6 +37,7 @@ Nội dung `run.cmd` (mật khẩu thật do script sinh ngẫu nhiên):
 set CDS_DATABASE_URL=postgresql://cds:<mật khẩu>@localhost:5432/cds
 set CDS_DATA_DIR=C:\cds\data
 set CDS_CLASS3_ENABLED=1
+set CDS_SECRETS_KEY=<khóa chủ Fernet, xem mục 10>
 set UV_PROJECT_ENVIRONMENT=C:\cds\venv
 set UV_PYTHON_INSTALL_DIR=C:\cds\python
 cd /d C:\cds\app
@@ -155,3 +156,36 @@ Các bước cho máy phát triển (khi Boss đã điền `.env`):
 5. `.gitignore` của repo đã chặn `.env`, `.env.*` (trừ `.env.example`), `*.pem`, `*.key`, `service-account*.json`, `*-service-account.json`.
 
 Nếu sau này Boss đổi quyết định cho đưa Sentinel-2 lên VPS: cần service account/khóa riêng trên VPS (đặt `C:\cds\ee-service-account.json`, `icacls /inheritance:r` chỉ `cdsapp` đọc), thêm hai biến `set` vào `run.cmd` (không đặt `CDS_SO_O_TOI_DA`), chạy `uv sync --no-dev --extra earth-engine --python 3.12`, cấp lại quyền đọc `C:\cds\venv` cho `cdsapp` (mục 4) rồi khởi động lại `CDSWeb`. Khi lộ khóa: thu hồi trong Google Cloud Console, tạo khóa mới và cập nhật `.env` (hoặc `C:\cds\ee-service-account.json`) như trên.
+
+## 10. Tính năng "người dùng tự nhập khóa Earth Engine": CDS_SECRETS_KEY và HTTPS
+
+Tính năng mới cho phép mỗi người dùng tự nhập service-account JSON trên web (`PUT /api/profile/earth-engine`); server mã hóa bằng thư viện `cryptography` (Fernet) và lưu vào CSDL (bảng `user_secrets`); worker giải mã trong bộ nhớ khi chạy job. **Khóa chủ mã hóa nằm ngoài CSDL**, trong biến môi trường `CDS_SECRETS_KEY` — mất khóa chủ thì mọi bản mã đã lưu đều không giải mã được.
+
+Sinh khóa chủ (32 byte, urlsafe base64 — chính là định dạng Fernet key):
+
+```powershell
+C:\cds\python\python.exe -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+```
+
+Cách đặt trên VPS:
+
+1. Sinh khóa như trên, **không** dán vào chat/repo/log.
+2. Thêm vào `C:\cds\run.cmd`: `set CDS_SECRETS_KEY=<khóa vừa sinh>`. `run.cmd` đã bị chặn ACL chỉ `cdsapp` đọc (nó chứa mật khẩu CSDL) — giữ nguyên.
+3. Thiếu `CDS_SECRETS_KEY`: API trả `503` rõ ràng cho mọi thao tác khóa (`PUT`/`GET`/`DELETE /api/profile/earth-engine`), không lưu gì. Đây là hành vi có chủ đích, không phải lỗi.
+4. Không đặt `CDS_SECRETS_KEY` trong `.env.example` hay repo. Trên máy phát triển, đặt tạm vào `.env` (đã bị `.gitignore` chặn).
+5. Đổi `CDS_SECRETS_KEY` sau này: mọi khóa đã lưu trong CSDL thành rác (không giải mã được). Giữ khóa chủ ổn định và sao lưu an toàn (cũng như mất CSDL). Nếu cần xoay khóa, phải giải mã lại toàn bộ bằng khóa cũ rồi mã hóa lại bằng khóa mới trước khi thay — hiện chưa có công cụ, phải làm thủ công.
+
+HTTPS — bắt buộc trước khi mở tính năng này cho người dùng qua mạng:
+
+Máy hiện chạy **HTTP trần**; khóa JSON gõ vào web sẽ đi không mã hóa trên đường truyền. Đề xuất (Boss duyệt):
+
+1. Server từ chối `PUT /api/profile/earth-engine` (và mọi thao tác khóa) khi request không phải HTTPS, trừ `localhost`/`127.0.0.1` để dev. (Nhóm tự cài vào API.)
+2. Trước mặt `cds serve` đặt reverse proxy có TLS. Phương án đơn giản nhất là **Caddy** (tự lấy chứng chỉ Let's Encrypt, tự gia hạn):
+   - Cần một tên miền trỏ về IP VPS (A record) và cổng 443 mở. Máy dùng chung với thầy (GeoServer/PostgreSQL): **hỏi thầy trước khi mở tường lửa/đụng 443**, theo đúng quy ước đã áp dụng ở mục 5.
+   - Tường lửa: thêm luật `CDS-HTTPS-In` (TCP 443) cho phép vào; `CDS-Web-In` (8765) có thể thu hẹp chỉ còn localhost sau khi Caddy chạy.
+   - `Caddyfile` tối thiểu: `ten-mien.cua.ban { reverse_proxy 127.0.0.1:8765 }`, chạy như dịch vụ Windows.
+   - Kiểm sau khi bật: `curl -I https://ten-mien.cua.ban/api/health` → 200; đăng nhập và thử `PUT` khóa qua HTTPS.
+   - Phương án thay thế: nginx + certbot trên Windows, cấu hình phức tạp hơn — chỉ chọn nếu thầy không muốn Caddy.
+3. Chưa có tên miền/HTTPS: chỉ dùng tính năng nội bộ qua `localhost`, không mở cho người dùng thật.
+
+Khi deploy bản mới có Sentinel-2/EE: dùng `uv sync --no-dev --extra earth-engine --python 3.12` (kèm `--extra model` nếu cần). **Lưu ý:** `uv sync` mặc định (không có `--extra`) sẽ **gỡ** các gói chỉ thuộc extra — đừng để deploy script làm mất `earthengine-api` đang cài (xem mục 4 và 9).
