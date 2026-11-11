@@ -16,3 +16,6 @@ data/
 *.key
 service-account*.json
 *-service-account.json
+
+!cds/sentinel2/
+!cds/sentinel2/**
