@@ -1,6 +1,7 @@
 # Tính năng web hiện có và đối chiếu yêu cầu Sentinel-2
 
-**Ngày rà soát:** 11/11/2026  
+**Ngày rà soát:** 11/11/2026
+
 **Mục đích:** Thầy có thể đánh dấu các tính năng đã đủ hoặc cần đổi trước khi nhóm tiếp tục phát triển.
 
 ## Phạm vi rà soát
