@@ -1,4 +1,6 @@
+import sys
 from datetime import datetime, timezone
+from types import ModuleType, SimpleNamespace
 
 from cds.sentinel2 import pipeline
 
@@ -243,6 +245,46 @@ class _FakeEE:
 def _use_fake(monkeypatch, ee):
     monkeypatch.setattr(pipeline, "_earth_engine", lambda: ee)
     monkeypatch.setattr(pipeline, "_geometry", lambda _ee, _aoi: "aoi")
+
+
+def test_earth_engine_initializes_with_service_account_file(monkeypatch, tmp_path):
+    credential_file = tmp_path / "service-account.json"
+    credential_file.touch()
+    project = "fake-ee-project"
+    credentials = object()
+    calls = {}
+
+    class FakeCredentials:
+        @staticmethod
+        def from_service_account_file(filename, scopes):
+            calls["credentials"] = (filename, scopes)
+            return credentials
+
+    service_account = ModuleType("google.oauth2.service_account")
+    service_account.Credentials = FakeCredentials
+    oauth2 = ModuleType("google.oauth2")
+    oauth2.service_account = service_account
+    google = ModuleType("google")
+    google.__path__ = []
+    ee = ModuleType("ee")
+    ee.Initialize = lambda supplied_credentials, project: calls.update(initialize=(supplied_credentials, project))
+    ee.data = SimpleNamespace(setDeadline=lambda _value: None, setMaxRetries=lambda _value: None)
+
+    monkeypatch.setitem(sys.modules, "google", google)
+    monkeypatch.setitem(sys.modules, "google.oauth2", oauth2)
+    monkeypatch.setitem(sys.modules, "google.oauth2.service_account", service_account)
+    monkeypatch.setitem(sys.modules, "ee", ee)
+    monkeypatch.setenv("CDS_EE_PROJECT", project)
+    monkeypatch.setenv("GOOGLE_APPLICATION_CREDENTIALS", str(credential_file))
+    monkeypatch.setattr(pipeline, "_initialized_project", None)
+
+    pipeline._earth_engine()
+
+    assert calls["credentials"] == (
+        str(credential_file.resolve()),
+        ["https://www.googleapis.com/auth/earthengine"],
+    )
+    assert calls["initialize"] == (credentials, project)
 
 
 def test_list_scenes_returns_contract_fields_from_fake_adapter(monkeypatch):

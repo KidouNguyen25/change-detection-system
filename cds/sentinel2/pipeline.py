@@ -73,12 +73,17 @@ def _earth_engine():
 
     try:
         import ee
+        from google.oauth2 import service_account
     except ImportError:
         raise EarthEngineNotConfigured() from None
 
     with _initialization_lock:
         if _initialized_project != project:
-            ee.Initialize(project=project)
+            credentials = service_account.Credentials.from_service_account_file(
+                str(credential_file),
+                scopes=["https://www.googleapis.com/auth/earthengine"],
+            )
+            ee.Initialize(credentials, project=project)
             _initialized_project = project
         ee.data.setDeadline(EE_DEADLINE_MS)
         ee.data.setMaxRetries(1)
