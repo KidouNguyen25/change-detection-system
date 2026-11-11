@@ -1,11 +1,379 @@
-"""Google Earth Engine Sentinel-2 pipeline interface."""
+"""Earth Engine Sentinel-2 pipeline for scene selection and forest change previews."""
 
+from __future__ import annotations
+
+import csv
+import json
+import os
+import re
+import threading
+from datetime import date, datetime, timedelta, timezone
+from io import BytesIO
+from pathlib import Path
 from typing import Any
+from urllib.request import Request, urlopen
+
+from PIL import Image
+
+S2_COLLECTION = "COPERNICUS/S2_SR_HARMONIZED"
+CLOUD_SCORE_COLLECTION = "GOOGLE/CLOUD_SCORE_PLUS/V1/S2_HARMONIZED"
+CLASSIFIER_ASSET = (
+    "projects/mimetic-gravity-459606-a5/assets/"
+    "RNM_TB_UAV2026/rf_rnm_S2_20260114_trieuthap_v2"
+)
+BOUNDARY_ASSET = "projects/mimetic-gravity-459606-a5/assets/RNM_TB_UAV2026/RanhNM_32648"
+
+REFLECTANCE_BANDS = (
+    "B2",
+    "B3",
+    "B4",
+    "B5",
+    "B6",
+    "B7",
+    "B8",
+    "B8A",
+    "B11",
+    "B12",
+)
+FEATURE_BANDS = (*REFLECTANCE_BANDS, "MSAVI2", "MNDWI", "NDRE", "EVI2")
+CLASS_PALETTE = ["26734d", "3478a8", "b08a55", "a3a841"]
+CHANGE_PALETTE = ["38a66a", "cf5148", "d2c68d"]
+
+CLOUD_SCORE_THRESHOLD = 0.60
+EE_DEADLINE_MS = 60_000
+DOWNLOAD_TIMEOUT_SECONDS = 90
+MAX_PREVIEW_BYTES = 8 * 1024 * 1024
+MAX_SCENES = 100
+MAX_PIXELS = 20_000_000
+SCALE_METERS = 10
+CRS = "EPSG:32648"
+AREA_TOLERANCE_M2 = 100
+SCENE_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,200}$")
+
+_initialized_project: str | None = None
+_initialization_lock = threading.Lock()
+
+
+def _earth_engine():
+    global _initialized_project
+
+    project = os.environ.get("CDS_EE_PROJECT", "").strip()
+    credentials = os.environ.get("GOOGLE_APPLICATION_CREDENTIALS", "").strip()
+    if not project:
+        raise RuntimeError("CDS_EE_PROJECT is required.")
+    if not credentials:
+        raise RuntimeError("GOOGLE_APPLICATION_CREDENTIALS must point to a service account JSON file.")
+
+    credential_file = Path(credentials).expanduser().resolve()
+    repository = Path(__file__).resolve().parents[2]
+    if credential_file.is_relative_to(repository):
+        raise RuntimeError("Earth Engine service account file must stay outside the repository.")
+    if not credential_file.is_file():
+        raise RuntimeError("Earth Engine service account JSON file was not found.")
+
+    try:
+        import ee
+    except ImportError:
+        raise RuntimeError("Install the optional Earth Engine dependency with 'uv sync --extra earth-engine'.") from None
+
+    with _initialization_lock:
+        if _initialized_project != project:
+            ee.Initialize(project=project)
+            _initialized_project = project
+        ee.data.setDeadline(EE_DEADLINE_MS)
+        ee.data.setMaxRetries(1)
+    return ee
+
+
+def _date_window(day: str) -> tuple[str, str]:
+    parsed = date.fromisoformat(day)
+    if parsed.isoformat() != day:
+        raise ValueError("Date must use YYYY-MM-DD.")
+    return day, (parsed + timedelta(days=1)).isoformat()
+
+
+def _geometry(ee, aoi: dict[str, Any]):
+    if not isinstance(aoi, dict) or aoi.get("type") not in ("Polygon", "MultiPolygon"):
+        raise ValueError("AOI must be a GeoJSON Polygon or MultiPolygon.")
+
+    geometry = ee.Geometry(aoi)
+    boundary = ee.FeatureCollection(BOUNDARY_ASSET).geometry(maxError=10)
+    outside_area = geometry.difference(boundary, maxError=10).area(maxError=10).getInfo()
+    if float(outside_area or 0) > AREA_TOLERANCE_M2:
+        raise ValueError("AOI must stay inside the approved Thai Thuy study boundary.")
+    return geometry
+
+
+def _collections(ee, day: str, geometry):
+    start, end = _date_window(day)
+    scenes = ee.ImageCollection(S2_COLLECTION).filterDate(start, end).filterBounds(geometry)
+    cloud_scores = ee.ImageCollection(CLOUD_SCORE_COLLECTION).filterDate(start, end).filterBounds(geometry)
+    return scenes, cloud_scores
 
 
 def list_scenes(day: str, aoi: dict[str, Any], limit: int = 100) -> list[dict[str, Any]]:
-    raise NotImplementedError
+    """List exact Sentinel-2 acquisitions with scene cloud and AOI clear-pixel percentages."""
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= MAX_SCENES:
+        raise ValueError(f"Scene limit must be between 1 and {MAX_SCENES}.")
+
+    ee = _earth_engine()
+    geometry = _geometry(ee, aoi)
+    scenes, cloud_scores = _collections(ee, day, geometry)
+
+    def encode_scene(value):
+        image = ee.Image(value).linkCollection(cloud_scores, ["cs"])
+        clear_fraction = image.select("cs").gte(CLOUD_SCORE_THRESHOLD).reduceRegion(
+            reducer=ee.Reducer.mean(),
+            geometry=geometry,
+            scale=SCALE_METERS,
+            crs=CRS,
+            maxPixels=MAX_PIXELS,
+            tileScale=4,
+        )
+        clear = ee.Number(ee.Algorithms.If(clear_fraction.contains("cs"), clear_fraction.get("cs"), 0))
+        return ee.Feature(
+            None,
+            {
+                "scene_id": image.get("system:index"),
+                "date": ee.Date(image.get("system:time_start")).format("YYYY-MM-dd"),
+                "tile": image.get("MGRS_TILE"),
+                "cloud_pct": image.get("CLOUDY_PIXEL_PERCENTAGE"),
+                "clear_aoi_pct": clear.multiply(100),
+            },
+        )
+
+    encoded = scenes.sort("CLOUDY_PIXEL_PERCENTAGE").limit(limit).toList(limit).map(encode_scene).getInfo() or []
+    result = []
+    for feature in encoded:
+        properties = feature.get("properties") or {}
+        scene_id = properties.get("scene_id")
+        if not scene_id:
+            continue
+        result.append(
+            {
+                "scene_id": str(scene_id),
+                "date": str(properties.get("date") or day),
+                "tile": str(properties.get("tile") or ""),
+                "cloud_pct": round(float(properties.get("cloud_pct") or 0), 1),
+                "clear_aoi_pct": round(float(properties.get("clear_aoi_pct") or 0), 1),
+            }
+        )
+    result.sort(key=lambda item: (-item["clear_aoi_pct"], item["cloud_pct"], item["scene_id"]))
+    return result
 
 
-def run_sentinel2(params: dict[str, Any], out_dir: str, progress: Any) -> dict[str, Any]:
-    raise NotImplementedError
+def _select_scene(ee, collection, scene_id: str, expected_date: str, geometry):
+    if not isinstance(scene_id, str) or not SCENE_ID_PATTERN.fullmatch(scene_id):
+        raise ValueError("Invalid Sentinel-2 scene ID.")
+
+    image_collection = collection.filter(ee.Filter.eq("system:index", scene_id)).filterBounds(geometry)
+    if int(image_collection.size().getInfo()) != 1:
+        raise ValueError("Selected Sentinel-2 scene does not match date and AOI.")
+
+    image = ee.Image(image_collection.first())
+    properties = image.toDictionary(
+        ["system:index", "system:time_start", "MGRS_TILE", "CLOUDY_PIXEL_PERCENTAGE"]
+    ).getInfo()
+    actual_date = datetime.fromtimestamp(
+        int(properties["system:time_start"]) / 1000,
+        tz=timezone.utc,
+    ).date().isoformat()
+    if properties.get("system:index") != scene_id or actual_date != expected_date:
+        raise ValueError("Selected Sentinel-2 scene does not match date and AOI.")
+
+    return image, {
+        "scene_id": scene_id,
+        "date": actual_date,
+        "tile": str(properties.get("MGRS_TILE") or ""),
+        "cloud_pct": round(float(properties.get("CLOUDY_PIXEL_PERCENTAGE") or 0), 1),
+    }
+
+
+def _normalized_difference(left, right):
+    denominator = left.add(right)
+    denominator = denominator.where(denominator.eq(0), 1)
+    return left.subtract(right).divide(denominator)
+
+
+def _classify(ee, image, cloud_scores, geometry, classifier):
+    linked = image.linkCollection(cloud_scores, ["cs"])
+    reflectance = linked.select(list(REFLECTANCE_BANDS)).divide(10_000)
+    red = reflectance.select("B4")
+    green = reflectance.select("B3")
+    nir = reflectance.select("B8")
+    red_edge = reflectance.select("B5")
+    nir_red_edge = reflectance.select("B8A")
+    swir1 = reflectance.select("B11")
+
+    msavi_term = nir.multiply(2).add(1)
+    msavi_discriminant = msavi_term.pow(2).subtract(nir.subtract(red).multiply(8)).max(0).sqrt()
+    msavi2 = msavi_term.subtract(msavi_discriminant).divide(2).rename("MSAVI2")
+    mndwi = _normalized_difference(green, swir1).rename("MNDWI")
+    ndre = _normalized_difference(nir_red_edge, red_edge).rename("NDRE")
+    evi2 = nir.subtract(red).multiply(2.5).divide(nir.add(red.multiply(2.4)).add(1)).rename("EVI2")
+
+    features = reflectance
+    for index in (msavi2, mndwi, ndre, evi2):
+        features = features.addBands(index)
+
+    cloud_mask = linked.select("cs").gte(CLOUD_SCORE_THRESHOLD)
+    features = features.select(list(FEATURE_BANDS)).updateMask(cloud_mask).clip(geometry)
+    return features.classify(classifier).rename("class").toInt16()
+
+
+def _download_preview(image, palette: list[str], minimum: int, maximum: int, geometry, output: Path) -> None:
+    url = image.visualize(min=minimum, max=maximum, palette=palette).getThumbURL(
+        {"region": geometry, "dimensions": 1024, "format": "png"}
+    )
+    try:
+        request = Request(url, headers={"User-Agent": "CDS Sentinel-2"})
+        with urlopen(request, timeout=DOWNLOAD_TIMEOUT_SECONDS) as response:
+            data = response.read(MAX_PREVIEW_BYTES + 1)
+    except Exception as exc:
+        raise RuntimeError(f"Earth Engine preview download failed ({type(exc).__name__}).") from None
+
+    if not data or len(data) > MAX_PREVIEW_BYTES:
+        raise RuntimeError("Earth Engine preview has invalid size.")
+    try:
+        with Image.open(BytesIO(data)) as preview:
+            if preview.format != "PNG":
+                raise RuntimeError("Earth Engine preview is not a PNG.")
+            preview.verify()
+    except Exception as exc:
+        raise RuntimeError(f"Earth Engine preview is invalid ({type(exc).__name__}).") from None
+    output.write_bytes(data)
+
+
+def _number(value: Any) -> float:
+    try:
+        return float(value or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _write_statistics(out_dir: Path, stats: dict[str, Any]) -> None:
+    with (out_dir / "s2_thong_ke.json").open("w", encoding="utf-8") as file:
+        json.dump(stats, file, ensure_ascii=False, indent=2, allow_nan=False)
+        file.write("\n")
+
+    rows = (
+        ("gain_m2", stats["gain_m2"], "m2"),
+        ("loss_m2", stats["loss_m2"], "m2"),
+        ("stable_m2", stats["stable_m2"], "m2"),
+        ("total_m2", stats["total_m2"], "m2"),
+        ("valid_m2", stats["valid_m2"], "m2"),
+        ("invalid_m2", stats["invalid_m2"], "m2"),
+        ("valid_pct", stats["valid_pct"], "percent"),
+        ("invalid_pct", stats["invalid_pct"], "percent"),
+    )
+    with (out_dir / "s2_thong_ke.csv").open("w", encoding="utf-8", newline="") as file:
+        writer = csv.writer(file)
+        writer.writerow(("metric", "value", "unit"))
+        writer.writerows(rows)
+
+
+def run_sentinel2(params: dict[str, Any], out_dir: str, progress) -> dict[str, Any]:
+    """Classify two selected dates, write preview PNGs and area statistics."""
+    ee = _earth_engine()
+    before_date, _ = _date_window(params["before_date"])
+    after_date, _ = _date_window(params["after_date"])
+    if after_date <= before_date:
+        raise ValueError("After date must be later than before date.")
+
+    geometry = _geometry(ee, params["aoi"])
+    before_collection, before_cloud = _collections(ee, before_date, geometry)
+    after_collection, after_cloud = _collections(ee, after_date, geometry)
+    before_image, before_info = _select_scene(
+        ee, before_collection, params["before_scene_id"], before_date, geometry
+    )
+    after_image, after_info = _select_scene(ee, after_collection, params["after_scene_id"], after_date, geometry)
+
+    if before_info["scene_id"] == after_info["scene_id"]:
+        raise ValueError("Before and after scenes must be different.")
+
+    progress(0, "Connecting to Earth Engine")
+    classifier = ee.Classifier.load(CLASSIFIER_ASSET)
+    before_class = _classify(ee, before_image, before_cloud, geometry, classifier)
+    progress(20, "Classifying before scene")
+    after_class = _classify(ee, after_image, after_cloud, geometry, classifier)
+    progress(45, "Classifying after scene")
+
+    before_valid = before_class.mask().reduce(ee.Reducer.min())
+    after_valid = after_class.mask().reduce(ee.Reducer.min())
+    valid = before_valid.And(after_valid)
+    before_forest = before_class.eq(0).And(valid)
+    after_forest = after_class.eq(0).And(valid)
+    gain = before_class.neq(0).And(after_forest)
+    loss = before_forest.And(after_class.neq(0))
+    stable = before_forest.And(after_forest)
+    forest_change = (
+        ee.Image.constant(0)
+        .where(gain, 1)
+        .where(loss, 2)
+        .where(stable, 3)
+        .rename("change")
+        .updateMask(gain.Or(loss).Or(stable))
+    )
+
+    pixel_area = ee.Image.pixelArea()
+    area_bands = (
+        pixel_area.updateMask(gain).rename("gain_m2")
+        .addBands(pixel_area.updateMask(loss).rename("loss_m2"))
+        .addBands(pixel_area.updateMask(stable).rename("stable_m2"))
+        .addBands(pixel_area.updateMask(valid).rename("valid_m2"))
+        .addBands(pixel_area.rename("total_m2"))
+    )
+    area_values = area_bands.reduceRegion(
+        reducer=ee.Reducer.sum(),
+        geometry=geometry,
+        scale=SCALE_METERS,
+        crs=CRS,
+        maxPixels=MAX_PIXELS,
+        tileScale=4,
+    ).getInfo()
+    total_m2 = _number(area_values.get("total_m2"))
+    valid_m2 = _number(area_values.get("valid_m2"))
+    if total_m2 <= 0 or valid_m2 <= 0:
+        raise ValueError("No valid Sentinel-2 pixels remain after cloud masking.")
+
+    gain_m2 = round(_number(area_values.get("gain_m2")), 1)
+    loss_m2 = round(_number(area_values.get("loss_m2")), 1)
+    stable_m2 = round(_number(area_values.get("stable_m2")), 1)
+    total_m2 = round(total_m2, 1)
+    valid_m2 = round(valid_m2, 1)
+    invalid_m2 = round(max(0, total_m2 - valid_m2), 1)
+    valid_pct = round(100 * valid_m2 / total_m2, 2)
+    invalid_pct = round(max(0, 100 - valid_pct), 2)
+
+    progress(65, "Rendering preview maps")
+    output_dir = Path(out_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    _download_preview(before_class, CLASS_PALETTE, 0, 3, geometry, output_dir / "s2_truoc.png")
+    _download_preview(after_class, CLASS_PALETTE, 0, 3, geometry, output_dir / "s2_sau.png")
+    _download_preview(forest_change, CHANGE_PALETTE, 1, 3, geometry, output_dir / "s2_bien_dong.png")
+
+    warnings = [
+        "Classifier OA 97.9% (143 points) and 97.6% (123 UAV points) do not represent change-map accuracy. "
+        "UAV validation covers about 5 km2; water labels use B11 from input imagery, and class 3 has one validation point."
+    ]
+    stats = {
+        "before_scene": before_info,
+        "after_scene": after_info,
+        "model_asset": CLASSIFIER_ASSET,
+        "crs": CRS,
+        "scale_m": SCALE_METERS,
+        "cloud_score_threshold": CLOUD_SCORE_THRESHOLD,
+        "gain_m2": gain_m2,
+        "loss_m2": loss_m2,
+        "stable_m2": stable_m2,
+        "total_m2": total_m2,
+        "valid_m2": valid_m2,
+        "invalid_m2": invalid_m2,
+        "valid_pct": valid_pct,
+        "invalid_pct": invalid_pct,
+        "areas": {"gain": gain_m2, "loss": loss_m2, "stable": stable_m2},
+        "warnings": warnings,
+    }
+    _write_statistics(output_dir, stats)
+    progress(100, "Sentinel-2 analysis complete")
+    return stats
