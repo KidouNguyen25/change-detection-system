@@ -19,3 +19,4 @@ service-account*.json
 
 !cds/sentinel2/
 !cds/sentinel2/**
+cds/sentinel2/__pycache__/
