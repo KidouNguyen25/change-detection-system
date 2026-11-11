@@ -56,23 +56,40 @@ def _child_flycam(images, out_dir, min_pixels, q):
         q.put(("error", GENERIC_ERROR, traceback.format_exc()))
 
 
-def _child_sentinel2(params, out_dir, q):
+def _child_sentinel2(params, out_dir, q, credentials_info=None, project=None):
     try:
         from cds.sentinel2.errors import EARTH_ENGINE_NOT_CONFIGURED_MESSAGE, EarthEngineNotConfigured
         from cds.sentinel2.pipeline import run_sentinel2
-    except Exception:
-        q.put(("error", GENERIC_ERROR, traceback.format_exc()))
+    except Exception as exc:
+        log.error("Sentinel-2 worker import failed (%s).", type(exc).__name__)
+        q.put(("error", GENERIC_ERROR))
         return
 
     def progress(percent, step=""):
         q.put(("progress", float(percent) / 100, str(step)))
 
     try:
-        q.put(("done", run_sentinel2(params, out_dir, progress)))
-    except EarthEngineNotConfigured:
+        if credentials_info is None:
+            q.put(("done", run_sentinel2(params, out_dir, progress)))
+            return
+        q.put(
+            (
+                "done",
+                run_sentinel2(
+                    params,
+                    out_dir,
+                    progress,
+                    credentials_info=credentials_info,
+                    project=project,
+                ),
+            )
+        )
+    except EarthEngineNotConfigured as exc:
+        log.warning("Sentinel-2 worker failed (%s).", type(exc).__name__)
         q.put(("error", EARTH_ENGINE_NOT_CONFIGURED_MESSAGE))
-    except Exception:
-        q.put(("error", GENERIC_ERROR, traceback.format_exc()))
+    except Exception as exc:
+        log.error("Sentinel-2 worker failed (%s).", type(exc).__name__)
+        q.put(("error", GENERIC_ERROR))
 
 
 def _json_default(o):
@@ -86,7 +103,7 @@ def _claim():
                       progress = 0, step = 'Đang bắt đầu', message = ''
                WHERE id = (SELECT id FROM jobs WHERE status = 'queued'
                            ORDER BY queued_at FOR UPDATE SKIP LOCKED LIMIT 1)
-               RETURNING id, job_type, params"""
+               RETURNING id, job_type, params, created_by"""
         ).fetchone()
 
 
@@ -111,7 +128,26 @@ def _run(job):
         ]
         proc = ctx.Process(target=_child_flycam, args=(images, str(out_dir), params.get("min_pixels", 100), q))
     elif job["job_type"] == "sentinel2":
-        proc = ctx.Process(target=_child_sentinel2, args=(params, str(out_dir), q))
+        credentials_info, project = None, None
+        if job.get("created_by"):
+            from .secrets import SecretStoreUnavailable, get_user_ee_credentials
+
+            try:
+                configured_credentials = get_user_ee_credentials(job["created_by"])
+            except SecretStoreUnavailable as exc:
+                log.error("Cannot load stored Earth Engine credentials (%s).", type(exc).__name__)
+                _update(
+                    job_id,
+                    "UPDATE jobs SET status = 'failed', message = %s, finished_at = now() WHERE id = %s",
+                    "Không thể đọc thông tin Earth Engine đã lưu.",
+                )
+                return
+            if configured_credentials:
+                credentials_info, project = configured_credentials
+        proc = ctx.Process(
+            target=_child_sentinel2,
+            args=(params, str(out_dir), q, credentials_info, project),
+        )
     elif job["job_type"] == "uav":
         proc = ctx.Process(
             target=_child,
@@ -173,8 +209,8 @@ def _loop(stop: threading.Event):
                 continue
             try:
                 _run(job)
-            except Exception:
-                log.exception("Lỗi khi xử lý việc %s", job["id"])
+            except Exception as exc:
+                log.error("Lỗi khi xử lý việc %s (%s)", job["id"], type(exc).__name__)
                 _update(
                     job["id"],
                     "UPDATE jobs SET status = 'failed', message = %s, finished_at = now() WHERE id = %s",

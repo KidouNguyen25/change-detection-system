@@ -1,4 +1,6 @@
 import hashlib
+import ipaddress
+import logging
 import math
 import mimetypes
 import os
@@ -28,6 +30,7 @@ from shapely.geometry import shape
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import worker
+from . import secrets as cds_secrets
 from .db import connect, init_db, job_dir
 
 VERSION = "1.0.0"
@@ -81,6 +84,8 @@ KEY_PREFIX = "cds_"
 MAX_KEYS = 10
 KEY_ACTIVE = "revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now())"
 KEY_FIELDS = "id, name, prefix, created_at, expires_at, last_used_at"
+
+log = logging.getLogger("cds.app")
 
 hasher = PasswordHasher()
 DUMMY_HASH = hasher.hash("khong-ton-tai")
@@ -366,6 +371,90 @@ def change_password(body: PasswordChange, user=Depends(session_user)):
     return {"message": "Đổi mật khẩu thành công. Vui lòng đăng nhập lại."}
 
 
+# ---- Earth Engine Credentials ----
+
+
+class EESecretCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    project: str = Field(min_length=1, max_length=200)
+    service_account_json: str = Field(min_length=1, max_length=64 * 1024)
+
+
+class EESecretResponse(BaseModel):
+    configured: bool
+    fingerprint: str | None = None
+    project: str | None = None
+
+
+@api.put("/profile/earth-engine", status_code=200)
+def upsert_ee_secret(body: EESecretCreate, request: Request, user=Depends(session_user)):
+    """Store the user's Earth Engine credentials; never return the submitted key."""
+    client_host = request.client.host if request.client else ""
+    try:
+        is_loopback = ipaddress.ip_address(client_host).is_loopback
+    except ValueError:
+        is_loopback = False
+    is_localhost = (request.url.hostname or "").lower() in {"localhost", "127.0.0.1", "::1"}
+    if request.url.scheme != "https" and not (is_loopback and is_localhost):
+        raise err(400, "Khóa Earth Engine chỉ được gửi qua kết nối HTTPS.")
+
+    if not cds_secrets.has_master_key():
+        raise err(503, "Earth Engine chưa được cấu hình trên máy chủ này.")
+
+    try:
+        sa_data = cds_secrets.validate_service_account_json(body.service_account_json)
+    except ValueError:
+        raise err(400, "Service account JSON không hợp lệ.") from None
+
+    if sa_data["project_id"] != body.project:
+        raise err(400, "Project trong service account JSON không khớp với project đã nhập.")
+
+    fingerprint = cds_secrets.generate_key_fingerprint(sa_data)
+    ciphertext = cds_secrets.encrypt_secret(body.service_account_json, user["id"])
+
+    with connect() as conn:
+        conn.execute(
+            """INSERT INTO user_secrets (user_id, kind, ciphertext, key_fingerprint, ee_project)
+               VALUES (%s, 'earth_engine', %s, %s, %s)
+               ON CONFLICT (user_id, kind) DO UPDATE SET
+                   ciphertext = EXCLUDED.ciphertext,
+                   key_fingerprint = EXCLUDED.key_fingerprint,
+                   ee_project = EXCLUDED.ee_project,
+                   updated_at = now()""",
+            (user["id"], ciphertext, fingerprint, body.project),
+        )
+
+    return {"message": "Đã lưu khóa Earth Engine thành công."}
+
+
+@api.get("/profile/earth-engine", response_model=EESecretResponse)
+def get_ee_secret(user=Depends(session_user)):
+    """Return credential status only; never return encrypted or decrypted content."""
+    with connect() as conn:
+        row = conn.execute(
+            """SELECT key_fingerprint, ee_project FROM user_secrets
+               WHERE user_id = %s AND kind = 'earth_engine'""",
+            (user["id"],),
+        ).fetchone()
+
+    if not row:
+        return EESecretResponse(configured=False)
+
+    return EESecretResponse(
+        configured=True,
+        fingerprint=row["key_fingerprint"],
+        project=row["ee_project"],
+    )
+
+
+@api.delete("/profile/earth-engine", status_code=204)
+def delete_ee_secret(user=Depends(session_user)):
+    """Delete the current user's Earth Engine credentials."""
+    with connect() as conn:
+        conn.execute("DELETE FROM user_secrets WHERE user_id = %s AND kind = 'earth_engine'", (user["id"],))
+    return Response(status_code=204)
+
+
 # ---- Việc ----
 
 
@@ -433,14 +522,22 @@ def validate_sentinel2_aoi(value):
     return value
 
 
-def sentinel2_scenes(day, aoi, limit=100):
+def sentinel2_scenes(day, aoi, limit=100, user_id=None):
     from cds.sentinel2.errors import EARTH_ENGINE_NOT_CONFIGURED_MESSAGE, EarthEngineNotConfigured
     from cds.sentinel2.pipeline import list_scenes
 
     try:
-        return list_scenes(day.isoformat(), aoi, limit)
+        credentials = cds_secrets.get_user_ee_credentials(user_id) if user_id else None
+        if credentials is None:
+            return list_scenes(day.isoformat(), aoi, limit)
+        credentials_info, project = credentials
+        return list_scenes(day.isoformat(), aoi, limit, credentials_info=credentials_info, project=project)
     except EarthEngineNotConfigured as exc:
+        log.warning("Sentinel-2 scene lookup failed (%s).", type(exc).__name__)
         raise err(503, EARTH_ENGINE_NOT_CONFIGURED_MESSAGE) from exc
+    except cds_secrets.SecretStoreUnavailable as exc:
+        log.warning("Sentinel-2 scene lookup failed (%s).", type(exc).__name__)
+        raise err(503, str(exc)) from exc
 
 
 JOB_SELECT = "SELECT j.*, u.username FROM jobs j LEFT JOIN users u ON u.id = j.created_by"
@@ -511,8 +608,8 @@ def create_job(body: JobCreate, user=Depends(current_user)):
         except ValidationError:
             raise err(400, "Tham số Sentinel-2 không hợp lệ.") from None
         aoi = validate_sentinel2_aoi(s2.aoi)
-        before_scenes = sentinel2_scenes(s2.before_date, aoi)
-        after_scenes = sentinel2_scenes(s2.after_date, aoi)
+        before_scenes = sentinel2_scenes(s2.before_date, aoi, user_id=user["id"])
+        after_scenes = sentinel2_scenes(s2.after_date, aoi, user_id=user["id"])
         before_ids = {item.get("scene_id") for item in before_scenes}
         after_ids = {item.get("scene_id") for item in after_scenes}
         if s2.before_scene_id not in before_ids or s2.after_scene_id not in after_ids:
@@ -663,7 +760,46 @@ def read_sentinel2_scenes(
     except json.JSONDecodeError:
         raise err(400, "AOI phải là GeoJSON hợp lệ.") from None
     geometry = validate_sentinel2_aoi(geometry)
-    return {"items": sentinel2_scenes(date, geometry, limit)}
+    return {"items": sentinel2_scenes(date, geometry, limit, user_id=user["id"])}
+
+
+@api.get("/sentinel2/pair")
+def read_sentinel2_pair(
+    date: date,
+    aoi: str = Query(..., max_length=200_000),
+    user=Depends(current_user),
+):
+    import json
+
+    from cds.sentinel2.chon_canh import ScenePairUnavailable, TideDataUnavailable, select_scene_pair
+    from cds.sentinel2.errors import EARTH_ENGINE_NOT_CONFIGURED_MESSAGE, EarthEngineNotConfigured
+
+    try:
+        geometry = json.loads(aoi)
+    except json.JSONDecodeError:
+        raise err(400, "AOI phải là GeoJSON hợp lệ.") from None
+    geometry = validate_sentinel2_aoi(geometry)
+
+    try:
+        credentials = cds_secrets.get_user_ee_credentials(user["id"])
+        if credentials is None:
+            result = select_scene_pair(date, geometry)
+        else:
+            credentials_info, project = credentials
+            result = select_scene_pair(date, geometry, credentials_info=credentials_info, project=project)
+    except EarthEngineNotConfigured as exc:
+        log.warning("Sentinel-2 pair lookup failed (%s).", type(exc).__name__)
+        raise err(503, EARTH_ENGINE_NOT_CONFIGURED_MESSAGE) from exc
+    except cds_secrets.SecretStoreUnavailable as exc:
+        log.warning("Sentinel-2 pair lookup failed (%s).", type(exc).__name__)
+        raise err(503, str(exc)) from exc
+    except TideDataUnavailable as exc:
+        log.warning("Sentinel-2 pair lookup failed (%s).", type(exc).__name__)
+        raise err(503, str(exc)) from exc
+    except ScenePairUnavailable as exc:
+        log.warning("Sentinel-2 pair lookup failed (%s).", type(exc).__name__)
+        raise err(422, str(exc)) from exc
+    return result
 
 
 @api.get("/jobs")

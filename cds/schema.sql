@@ -73,3 +73,16 @@ CREATE TABLE IF NOT EXISTS login_attempts (
     created_at    timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS login_attempts_check_idx ON login_attempts (username, ip, created_at);
+
+CREATE TABLE IF NOT EXISTS user_secrets (
+    id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id         uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    kind            text NOT NULL CHECK (kind IN ('earth_engine')),
+    ciphertext      text NOT NULL,
+    key_fingerprint text NOT NULL,
+    ee_project      text,
+    created_at      timestamptz NOT NULL DEFAULT now(),
+    updated_at      timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS user_secrets_user_kind ON user_secrets (user_id, kind);
+CREATE INDEX IF NOT EXISTS user_secrets_user_idx ON user_secrets (user_id);
