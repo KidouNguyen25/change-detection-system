@@ -15,6 +15,8 @@ from urllib.request import Request, urlopen
 
 from PIL import Image
 
+from cds.sentinel2.errors import EarthEngineNotConfigured
+
 S2_COLLECTION = "COPERNICUS/S2_SR_HARMONIZED"
 CLOUD_SCORE_COLLECTION = "GOOGLE/CLOUD_SCORE_PLUS/V1/S2_HARMONIZED"
 CLASSIFIER_ASSET = (
@@ -60,21 +62,21 @@ def _earth_engine():
     project = os.environ.get("CDS_EE_PROJECT", "").strip()
     credentials = os.environ.get("GOOGLE_APPLICATION_CREDENTIALS", "").strip()
     if not project:
-        raise RuntimeError("CDS_EE_PROJECT is required.")
+        raise EarthEngineNotConfigured()
     if not credentials:
-        raise RuntimeError("GOOGLE_APPLICATION_CREDENTIALS must point to a service account JSON file.")
+        raise EarthEngineNotConfigured()
 
     credential_file = Path(credentials).expanduser().resolve()
     repository = Path(__file__).resolve().parents[2]
     if credential_file.is_relative_to(repository):
-        raise RuntimeError("Earth Engine service account file must stay outside the repository.")
+        raise EarthEngineNotConfigured()
     if not credential_file.is_file():
-        raise RuntimeError("Earth Engine service account JSON file was not found.")
+        raise EarthEngineNotConfigured()
 
     try:
         import ee
     except ImportError:
-        raise RuntimeError("Install the optional Earth Engine dependency with 'uv sync --extra earth-engine'.") from None
+        raise EarthEngineNotConfigured() from None
 
     with _initialization_lock:
         if _initialized_project != project:

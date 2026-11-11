@@ -1,5 +1,6 @@
 import queue
 from datetime import date
+from pathlib import Path
 
 import pytest
 from fastapi import HTTPException
@@ -33,3 +34,17 @@ def test_sentinel2_worker_reports_missing_config_without_traceback(monkeypatch):
     worker._child_sentinel2({}, "out", messages)
 
     assert messages.get_nowait() == ("error", EARTH_ENGINE_NOT_CONFIGURED_MESSAGE)
+
+
+def test_pipeline_rejects_missing_earth_engine_configuration(monkeypatch, tmp_path):
+    cases = (
+        ("", str(tmp_path / "service-account.json")),
+        ("test-project", ""),
+        ("test-project", str(tmp_path / "missing-service-account.json")),
+        ("test-project", str(Path(pipeline.__file__).resolve().parents[2] / "service-account.json")),
+    )
+    for project, credentials in cases:
+        monkeypatch.setenv("CDS_EE_PROJECT", project)
+        monkeypatch.setenv("GOOGLE_APPLICATION_CREDENTIALS", credentials)
+        with pytest.raises(EarthEngineNotConfigured):
+            pipeline._earth_engine()
