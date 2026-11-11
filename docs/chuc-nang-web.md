@@ -29,7 +29,7 @@ Tài liệu này mô tả giao diện trong `web/` ở thời điểm 11/11/2026
 | Sentinel-2 | Nhập AOI GeoJSON, chọn ngày trước và sau, tìm cảnh theo từng ngày, xem ngày chụp/% mây/% sạch AOI và tự chọn cảnh trong danh sách | Đã có |
 | Sentinel-2 | Kiểm tra đầu vào trên form, gửi việc và hiện lỗi API (bao gồm thông báo Earth Engine trả về) | Đã có |
 | Sentinel-2 | Tự chọn cảnh gần ngày nhất, tự ghép cùng mùa/cùng ngưỡng triều, hoặc chỉ chọn cảnh có mây dưới 10% | Chưa có; người dùng hiện tự tìm và chọn cảnh |
-| Sentinel-2 | Tự cấu hình/lưu khóa Earth Engine từ trang web | Đang làm; chưa có giao diện cấu hình trên trang Hồ sơ |
+| Sentinel-2 | Tự cấu hình/lưu khóa Earth Engine từ trang web | Đang làm; giao diện đã có, phần lưu mã hóa và dùng khóa đang được kiểm thử |
 
 ## Chi tiết việc và kết quả
 
@@ -62,7 +62,8 @@ Tài liệu này mô tả giao diện trong `web/` ở thời điểm 11/11/2026
 | Tạo khóa API; chọn hạn 30/90/365 ngày hoặc không hết hạn; hiện bí mật một lần và sao chép | Đã có |
 | Xem danh sách khóa API, tiền tố, ngày tạo/hết hạn, lần dùng cuối; thu hồi khóa | Đã có |
 | Đổi mật khẩu, kiểm tra xác nhận và buộc đăng nhập lại sau khi đổi | Đã có |
-| Nhập/xem trạng thái/xóa thông tin Earth Engine tại Hồ sơ | Đang làm; giao diện chưa được tích hợp |
+| Nhập Project ID, dán/chọn Service Account JSON; xem trạng thái và fingerprint; xóa khóa tại Hồ sơ | Đã có trên giao diện |
+| Lưu mã hóa và dùng khóa Earth Engine theo tài khoản cho truy vấn Sentinel-2 | Đang làm; backend chưa qua kiểm thử bảo mật và nghiệm thu |
 
 ## Đối chiếu yêu cầu thầy ngày 11/11
 
@@ -84,4 +85,4 @@ Tài liệu này mô tả giao diện trong `web/` ở thời điểm 11/11/2026
 | Ngày chụp ảnh trước và sau | Đã có |
 | Mực triều tại thời điểm chụp | Chưa có |
 
-**Lưu ý:** giao diện Sentinel-2 đã có nhưng khả năng chạy phân tích thật còn phụ thuộc cấu hình và quyền truy cập Earth Engine, classifier và asset ranh giới. Tài liệu này không xem việc đó là đã nghiệm thu vận hành.
+**Lưu ý:** giao diện Sentinel-2 đã có nhưng khả năng chạy phân tích thật còn phụ thuộc cấu hình và quyền truy cập Earth Engine, classifier và asset ranh giới. Giao diện quản lý khóa Earth Engine cũng đã có; cơ chế lưu và sử dụng khóa theo người dùng chưa được nghiệm thu. Tài liệu này không xem các phần đó là đã nghiệm thu vận hành.
