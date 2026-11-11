@@ -487,12 +487,21 @@ class Sentinel2Params(BaseModel):
     before_scene_id: str = Field(min_length=1, max_length=200, pattern=r"^[A-Za-z0-9_-]+$")
     after_scene_id: str = Field(min_length=1, max_length=200, pattern=r"^[A-Za-z0-9_-]+$")
     aoi: dict
+    target_date: date | None = None
+    scene_pair: dict | None = None
 
     @model_validator(mode="after")
     def dates_are_ordered(self):
         if self.after_date <= self.before_date:
             raise ValueError("Ngày sau phải lớn hơn ngày trước.")
         return self
+
+
+class Sentinel2TargetDateParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    target_date: date
+    aoi: dict
 
 
 def validate_sentinel2_aoi(value):
@@ -613,18 +622,40 @@ def create_job(body: JobCreate, user=Depends(current_user)):
     if body.before_image or body.after_image:
         raise err(400, "Bản demo chưa hỗ trợ chọn ảnh từ thư viện. Hãy tải ảnh lên.")
     if body.job_type == "sentinel2":
-        try:
-            s2 = Sentinel2Params.model_validate(body.params)
-        except ValidationError:
-            raise err(400, "Tham số Sentinel-2 không hợp lệ.") from None
-        aoi = validate_sentinel2_aoi(s2.aoi)
-        before_scenes = sentinel2_scenes(s2.before_date, aoi, user_id=user["id"])
-        after_scenes = sentinel2_scenes(s2.after_date, aoi, user_id=user["id"])
-        before_ids = {item.get("scene_id") for item in before_scenes}
-        after_ids = {item.get("scene_id") for item in after_scenes}
-        if s2.before_scene_id not in before_ids or s2.after_scene_id not in after_ids:
-            raise err(400, "Cảnh Sentinel-2 đã chọn không khớp ngày hoặc AOI.")
-        params = s2.model_dump(mode="json")
+        if "target_date" in body.params:
+            try:
+                target = Sentinel2TargetDateParams.model_validate(body.params)
+            except ValidationError:
+                raise err(400, "Tham số Sentinel-2 không hợp lệ.") from None
+            aoi = validate_sentinel2_aoi(target.aoi)
+            pair = _select_sentinel2_pair(target.target_date, aoi, user["id"])
+            try:
+                s2 = Sentinel2Params.model_validate(
+                    {
+                        "before_date": pair["before"]["date"],
+                        "after_date": pair["after"]["date"],
+                        "before_scene_id": pair["before"]["scene_id"],
+                        "after_scene_id": pair["after"]["scene_id"],
+                        "aoi": aoi,
+                        "target_date": target.target_date,
+                        "scene_pair": pair,
+                    }
+                )
+            except (KeyError, TypeError, ValidationError):
+                raise err(422, "Không thể tạo cặp cảnh Sentinel-2 hợp lệ.") from None
+        else:
+            try:
+                s2 = Sentinel2Params.model_validate(body.params)
+            except ValidationError:
+                raise err(400, "Tham số Sentinel-2 không hợp lệ.") from None
+            aoi = validate_sentinel2_aoi(s2.aoi)
+            before_scenes = sentinel2_scenes(s2.before_date, aoi, user_id=user["id"])
+            after_scenes = sentinel2_scenes(s2.after_date, aoi, user_id=user["id"])
+            before_ids = {item.get("scene_id") for item in before_scenes}
+            after_ids = {item.get("scene_id") for item in after_scenes}
+            if s2.before_scene_id not in before_ids or s2.after_scene_id not in after_ids:
+                raise err(400, "Cảnh Sentinel-2 đã chọn không khớp ngày hoặc AOI.")
+        params = s2.model_dump(mode="json", exclude_none=True)
     else:
         flycam = body.job_type == "flycam"
         key, default = ("min_pixels", 100) if flycam else ("min_area_m2", 50)
@@ -773,30 +804,16 @@ def read_sentinel2_scenes(
     return {"items": sentinel2_scenes(date, geometry, limit, user_id=user["id"])}
 
 
-@api.get("/sentinel2/pair")
-def read_sentinel2_pair(
-    date: date,
-    aoi: str = Query(..., max_length=200_000),
-    user=Depends(current_user),
-):
-    import json
-
+def _select_sentinel2_pair(target_date: date, geometry: dict, user_id: str) -> dict:
     from cds.sentinel2.chon_canh import ScenePairUnavailable, TideDataUnavailable, select_scene_pair
     from cds.sentinel2.errors import EARTH_ENGINE_NOT_CONFIGURED_MESSAGE, EarthEngineNotConfigured
 
     try:
-        geometry = json.loads(aoi)
-    except json.JSONDecodeError:
-        raise err(400, "AOI phải là GeoJSON hợp lệ.") from None
-    geometry = validate_sentinel2_aoi(geometry)
-
-    try:
-        credentials = cds_secrets.get_user_ee_credentials(user["id"])
+        credentials = cds_secrets.get_user_ee_credentials(user_id)
         if credentials is None:
-            result = select_scene_pair(date, geometry)
-        else:
-            credentials_info, project = credentials
-            result = select_scene_pair(date, geometry, credentials_info=credentials_info, project=project)
+            return select_scene_pair(target_date, geometry)
+        credentials_info, project = credentials
+        return select_scene_pair(target_date, geometry, credentials_info=credentials_info, project=project)
     except EarthEngineNotConfigured as exc:
         log.warning("Sentinel-2 pair lookup failed (%s).", type(exc).__name__)
         raise err(503, EARTH_ENGINE_NOT_CONFIGURED_MESSAGE) from exc
@@ -809,7 +826,22 @@ def read_sentinel2_pair(
     except ScenePairUnavailable as exc:
         log.warning("Sentinel-2 pair lookup failed (%s).", type(exc).__name__)
         raise err(422, str(exc)) from exc
-    return result
+
+
+@api.get("/sentinel2/pair")
+def read_sentinel2_pair(
+    date: date,
+    aoi: str = Query(..., max_length=200_000),
+    user=Depends(current_user),
+):
+    import json
+
+    try:
+        geometry = json.loads(aoi)
+    except json.JSONDecodeError:
+        raise err(400, "AOI phải là GeoJSON hợp lệ.") from None
+    geometry = validate_sentinel2_aoi(geometry)
+    return _select_sentinel2_pair(date, geometry, user["id"])
 
 
 @api.get("/jobs")

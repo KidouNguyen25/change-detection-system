@@ -6,6 +6,7 @@ import pytest
 from argon2 import PasswordHasher
 from fastapi.testclient import TestClient
 
+from cds import app as cds_app
 from cds.app import create_app
 from cds.db import connect, init_db
 
@@ -68,6 +69,48 @@ def test_create_job(client):
     assert client.post("/api/jobs/" + body["job"]["job_id"] + "/submit").status_code == 400
     assert client.post("/api/jobs", json={"job_type": "sentinel2"}).status_code == 400
     assert client.get("/api/jobs?created_by=me").json()["total"] >= 1
+
+
+def test_create_sentinel2_job_selects_pair_from_target_date(client, monkeypatch):
+    username = make_user()
+    login(client, username)
+    aoi = {
+        "type": "Polygon",
+        "coordinates": [[[106.5, 20.5], [106.6, 20.5], [106.6, 20.6], [106.5, 20.6], [106.5, 20.5]]],
+    }
+    pair = {
+        "target_date": "2026-11-11",
+        "before": {"scene_id": "previous_scene", "date": "2025-11-06", "tide_level_m": 0.1},
+        "after": {"scene_id": "current_scene", "date": "2026-11-05", "tide_level_m": 0.2},
+        "tide_delta_m": 0.1,
+        "tide_source": "Open-Meteo Marine",
+        "warnings": [],
+    }
+    calls = []
+
+    def select_pair(target_date, geometry, user_id):
+        calls.append((target_date.isoformat(), geometry, str(user_id)))
+        return pair
+
+    monkeypatch.setattr(cds_app, "_select_sentinel2_pair", select_pair)
+
+    response = client.post(
+        "/api/jobs",
+        json={"job_type": "sentinel2", "name": "Mangrove change", "params": {"target_date": "2026-11-11", "aoi": aoi}},
+    )
+
+    assert response.status_code == 201
+    job = response.json()["job"]
+    assert job["params"]["before_date"] == "2025-11-06"
+    assert job["params"]["after_date"] == "2026-11-05"
+    assert job["params"]["before_scene_id"] == "previous_scene"
+    assert job["params"]["after_scene_id"] == "current_scene"
+    assert job["params"]["target_date"] == "2026-11-11"
+    assert job["params"]["scene_pair"] == pair
+    assert calls == [("2026-11-11", aoi, job["created_by"]["id"])]
+    submitted = client.post(f"/api/jobs/{job['job_id']}/submit")
+    assert submitted.status_code == 200
+    assert submitted.json()["job"]["status"] == "queued"
 
 
 def test_delete_permission(client):
