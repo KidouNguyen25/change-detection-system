@@ -46,6 +46,16 @@ SENTINEL2_FILES = {
     "s2_bien_dong.png",
     "s2_thong_ke.json",
     "s2_thong_ke.csv",
+    "s2_bien_dong.geojson",
+    "s2_vung_bien_dong.csv",
+    "s2_vung_bien_dong.txt",
+    "s2_vung_bien_dong.shp",
+    "s2_vung_bien_dong.shx",
+    "s2_vung_bien_dong.dbf",
+    "s2_vung_bien_dong.prj",
+    "s2_vung_bien_dong.cpg",
+    "s2_vung_bien_dong.kml",
+    "s2_vung_bien_dong.kmz",
 }
 SHP_PARTS = ("shp", "shx", "dbf", "prj", "cpg")
 FILES = {f"bien_dong.{e}" for e in SHP_PARTS} | {

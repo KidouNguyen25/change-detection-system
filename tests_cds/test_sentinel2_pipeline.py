@@ -375,6 +375,7 @@ def test_run_sentinel2_writes_previews_and_statistics(monkeypatch, tmp_path):
         output.write_bytes(b"fake-preview")
 
     monkeypatch.setattr(pipeline, "_download_preview", write_preview)
+    monkeypatch.setattr(pipeline, "_write_change_vectors", lambda *_args: {"feature_count": 0})
     progress = []
 
     result = pipeline.run_sentinel2(
@@ -487,6 +488,7 @@ def test_run_sentinel2_counts_change_matrix_and_excludes_masked_pixels(monkeypat
 
     monkeypatch.setattr(pipeline, "_classify", classify)
     monkeypatch.setattr(pipeline, "_download_preview", write_preview)
+    monkeypatch.setattr(pipeline, "_write_change_vectors", lambda *_args: {"feature_count": 0})
     ee.Image.constant = lambda _value: _PixelRaster([0] * 5)
     ee.Image.pixelArea = lambda: _PixelRaster([100] * 5)
 
