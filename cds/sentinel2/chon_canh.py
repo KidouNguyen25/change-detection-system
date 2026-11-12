@@ -451,6 +451,10 @@ def select_scene_pair(
         from cds.sentinel2.pipeline import list_scene_candidates
 
         scene_loader = list_scene_candidates
+        if closed_forest_mask is None:
+            from cds.sentinel2.pipeline import PROVISIONAL_CLOSED_FOREST_MASK
+
+            closed_forest_mask = PROVISIONAL_CLOSED_FOREST_MASK
     if tide_loader is None:
         tide_loader = get_tide_series
 
@@ -529,6 +533,7 @@ def select_scene_pair(
     return {
         "target_date": target.isoformat(),
         "cloud_threshold_used": cloud_threshold,
+        "b4_core": "provisional",
         "before": previous,
         "after": current,
         "tide_delta_m": tide_delta,
