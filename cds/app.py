@@ -434,9 +434,13 @@ def validate_sentinel2_aoi(value):
 
 
 def sentinel2_scenes(day, aoi, limit=100):
+    from cds.sentinel2.errors import EARTH_ENGINE_NOT_CONFIGURED_MESSAGE, EarthEngineNotConfigured
     from cds.sentinel2.pipeline import list_scenes
 
-    return list_scenes(day.isoformat(), aoi, limit)
+    try:
+        return list_scenes(day.isoformat(), aoi, limit)
+    except EarthEngineNotConfigured as exc:
+        raise err(503, EARTH_ENGINE_NOT_CONFIGURED_MESSAGE) from exc
 
 
 JOB_SELECT = "SELECT j.*, u.username FROM jobs j LEFT JOIN users u ON u.id = j.created_by"

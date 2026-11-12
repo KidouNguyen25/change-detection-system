@@ -58,6 +58,7 @@ def _child_flycam(images, out_dir, min_pixels, q):
 
 def _child_sentinel2(params, out_dir, q):
     try:
+        from cds.sentinel2.errors import EARTH_ENGINE_NOT_CONFIGURED_MESSAGE, EarthEngineNotConfigured
         from cds.sentinel2.pipeline import run_sentinel2
     except Exception:
         q.put(("error", GENERIC_ERROR, traceback.format_exc()))
@@ -68,6 +69,8 @@ def _child_sentinel2(params, out_dir, q):
 
     try:
         q.put(("done", run_sentinel2(params, out_dir, progress)))
+    except EarthEngineNotConfigured:
+        q.put(("error", EARTH_ENGINE_NOT_CONFIGURED_MESSAGE))
     except Exception:
         q.put(("error", GENERIC_ERROR, traceback.format_exc()))
 
