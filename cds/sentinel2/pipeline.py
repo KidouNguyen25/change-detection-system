@@ -42,6 +42,13 @@ CHANGE_PALETTE = ["38a66a", "cf5148", "d2c68d"]
 CLOUD_SCORE_THRESHOLD = 0.60
 PROVISIONAL_EVI2_THRESHOLD = 0.40
 PROVISIONAL_CLOSED_FOREST_MASK = object()
+CLASSIFIER_MODE_ENV = "CDS_S2_CLASSIFIER_MODE"
+CLASSIFIER_MODE_TEACHER = "teacher"
+CLASSIFIER_MODE_PROVISIONAL = "provisional"
+PROVISIONAL_CLASS_ORDER = ["forest", "water", "mud", "other_vegetation"]
+PROVISIONAL_WATER_EVI2_MAX = 0.15
+PROVISIONAL_MUD_EVI2_MAX = 0.20
+PROVISIONAL_MUD_NDRE_MAX = 0.10
 EE_DEADLINE_MS = 60_000
 DOWNLOAD_TIMEOUT_SECONDS = 90
 MAX_PREVIEW_BYTES = 8 * 1024 * 1024
@@ -344,6 +351,14 @@ def _normalized_difference(left, right):
     return left.subtract(right).divide(denominator)
 
 
+def _classifier_mode() -> str:
+    raw_mode = os.environ.get(CLASSIFIER_MODE_ENV)
+    mode = CLASSIFIER_MODE_TEACHER if raw_mode is None else raw_mode.strip().lower()
+    if mode not in {CLASSIFIER_MODE_TEACHER, CLASSIFIER_MODE_PROVISIONAL}:
+        raise ValueError(f"{CLASSIFIER_MODE_ENV} must be 'teacher' or 'provisional'.")
+    return mode
+
+
 def _classify(ee, image, cloud_scores, geometry, classifier):
     linked = image.linkCollection(cloud_scores, ["cs"])
     reflectance = linked.select(list(REFLECTANCE_BANDS)).divide(10_000)
@@ -368,6 +383,35 @@ def _classify(ee, image, cloud_scores, geometry, classifier):
     cloud_mask = linked.select("cs").gte(CLOUD_SCORE_THRESHOLD)
     features = features.select(list(FEATURE_BANDS)).updateMask(cloud_mask).clip(geometry)
     return features.classify(classifier).rename("class").toInt16()
+
+
+def _classify_provisional(ee, image, cloud_scores, geometry):
+    linked = image.linkCollection(cloud_scores, ["cs"])
+    reflectance = linked.select(list(REFLECTANCE_BANDS)).divide(10_000)
+    red = reflectance.select("B4")
+    green = reflectance.select("B3")
+    nir = reflectance.select("B8")
+    red_edge = reflectance.select("B5")
+    nir_red_edge = reflectance.select("B8A")
+    swir1 = reflectance.select("B11")
+    mndwi = _normalized_difference(green, swir1)
+    ndre = _normalized_difference(nir_red_edge, red_edge)
+    evi2 = nir.subtract(red).multiply(2.5).divide(nir.add(red.multiply(2.4)).add(1))
+    cloud_mask = linked.select("cs").gte(CLOUD_SCORE_THRESHOLD)
+
+    forest = cloud_mask.And(mndwi.lt(0)).And(evi2.gte(PROVISIONAL_EVI2_THRESHOLD))
+    water = cloud_mask.And(mndwi.gte(0)).And(evi2.lt(PROVISIONAL_WATER_EVI2_MAX))
+    mud = (
+        cloud_mask
+        .And(mndwi.lt(0))
+        .And(evi2.lt(PROVISIONAL_MUD_EVI2_MAX))
+        .And(ndre.lt(PROVISIONAL_MUD_NDRE_MAX))
+    )
+    classes = ee.Image.constant(3).updateMask(cloud_mask).rename("class")
+    classes = classes.where(forest, 0)
+    classes = classes.where(water.And(classes.eq(3)), 1)
+    classes = classes.where(mud.And(classes.eq(3)), 2)
+    return classes.clip(geometry).toInt16()
 
 
 def _download_preview(image, palette: list[str], minimum: int, maximum: int, geometry, output: Path) -> None:
@@ -452,6 +496,7 @@ def run_sentinel2(
     project: str | None = None,
 ) -> dict[str, Any]:
     """Classify two selected dates, write preview PNGs and area statistics."""
+    classifier_mode = _classifier_mode()
     ee = _earth_engine(credentials_info, project)
     before_date, _ = _date_window(params["before_date"])
     after_date, _ = _date_window(params["after_date"])
@@ -468,10 +513,14 @@ def run_sentinel2(
         raise ValueError("Before and after scenes must be different.")
 
     progress(0, "Connecting to Earth Engine")
-    classifier = ee.Classifier.load(CLASSIFIER_ASSET)
-    before_class = _classify(ee, before_image, before_cloud, geometry, classifier)
+    if classifier_mode == CLASSIFIER_MODE_TEACHER:
+        classifier = ee.Classifier.load(CLASSIFIER_ASSET)
+        classify = lambda image, cloud: _classify(ee, image, cloud, geometry, classifier)
+    else:
+        classify = lambda image, cloud: _classify_provisional(ee, image, cloud, geometry)
+    before_class = classify(before_image, before_cloud)
     progress(20, "Classifying before scene")
-    after_class = _classify(ee, after_image, after_cloud, geometry, classifier)
+    after_class = classify(after_image, after_cloud)
     progress(45, "Classifying after scene")
 
     before_valid = before_class.mask().reduce(ee.Reducer.min())
@@ -531,14 +580,34 @@ def run_sentinel2(
     progress(80, "Vectorizing forest change patches")
     patch_areas = _write_change_vectors(ee, forest_change, geometry, output_dir)
 
-    warnings = [
-        "Classifier OA 97.9% (143 points) and 97.6% (123 UAV points) do not represent change-map accuracy. "
-        "UAV validation covers about 5 km2; water labels use B11 from input imagery, and class 3 has one validation point."
-    ]
+    if classifier_mode == CLASSIFIER_MODE_TEACHER:
+        classification_notice = "Teacher Random Forest labels; output is a class label, not a probability."
+        classification_thresholds = None
+        warnings = [
+            "Classifier OA 97.9% (143 points) and 97.6% (123 UAV points) do not represent change-map accuracy. "
+            "UAV validation covers about 5 km2; water labels use B11 from input imagery, and class 3 has one validation point."
+        ]
+    else:
+        classification_notice = "Provisional EVI2/MNDWI/NDRE rules; awaiting teacher classifier confirmation."
+        classification_thresholds = {
+            "order": PROVISIONAL_CLASS_ORDER,
+            "cloud_score_min": CLOUD_SCORE_THRESHOLD,
+            "forest": {"mndwi_lt": 0, "evi2_gte": PROVISIONAL_EVI2_THRESHOLD},
+            "water": {"mndwi_gte": 0, "evi2_lt": PROVISIONAL_WATER_EVI2_MAX},
+            "mud": {
+                "mndwi_lt": 0,
+                "evi2_lt": PROVISIONAL_MUD_EVI2_MAX,
+                "ndre_lt": PROVISIONAL_MUD_NDRE_MAX,
+            },
+        }
+        warnings = [classification_notice]
     stats = {
         "before_scene": before_info,
         "after_scene": after_info,
-        "model_asset": CLASSIFIER_ASSET,
+        "model_asset": CLASSIFIER_ASSET if classifier_mode == CLASSIFIER_MODE_TEACHER else None,
+        "classification": classifier_mode if classifier_mode == CLASSIFIER_MODE_PROVISIONAL else "teacher_model",
+        "classification_notice": classification_notice,
+        "classification_thresholds": classification_thresholds,
         "crs": CRS,
         "scale_m": SCALE_METERS,
         "cloud_score_threshold": CLOUD_SCORE_THRESHOLD,
