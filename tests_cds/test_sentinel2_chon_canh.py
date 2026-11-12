@@ -202,6 +202,30 @@ def test_select_scene_pair_uses_custom_cloud_threshold_and_includes_limit():
     assert result["after"]["scene_id"] == "current-at-threshold"
 
 
+def test_select_scene_pair_forwards_closed_forest_mask():
+    candidates = [
+        _candidate("current", datetime(2026, 11, 9, 3, 30, tzinfo=timezone.utc)),
+        _candidate("previous", datetime(2025, 11, 9, 3, 30, tzinfo=timezone.utc)),
+    ]
+    masks = []
+
+    def scene_loader(start, end, aoi, credentials_info=None, project=None, closed_forest_mask=None):
+        masks.append(closed_forest_mask)
+        return [scene for scene in candidates if start[:4] == scene["capture_time"][:4]]
+
+    closed_forest_mask = object()
+    result = chon_canh.select_scene_pair(
+        "2026-11-11",
+        {},
+        closed_forest_mask=closed_forest_mask,
+        scene_loader=scene_loader,
+        tide_loader=_fake_tides,
+    )
+
+    assert result["after"]["scene_id"] == "current"
+    assert masks == [closed_forest_mask, closed_forest_mask]
+
+
 @pytest.mark.parametrize("threshold", [-0.1, 100.1, float("nan"), float("inf"), True])
 def test_select_scene_pair_rejects_invalid_cloud_threshold(threshold):
     with pytest.raises(ValueError, match="Cloud threshold"):
