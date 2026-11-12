@@ -385,31 +385,48 @@ const DEFAULT_S2_AOI = JSON.stringify({
   ]
 }, null, 2);
 
+function showSentinel2Error(target, err) {
+  target.textContent = err && err.message ? err.message : 'Lỗi không xác định.';
+  if (!err || !err.serverReason || !(err.status === 503 || (err.status >= 400 && err.status < 500))) return;
+  const hint = document.createElement('small');
+  hint.className = 'err';
+  hint.textContent = 'Thử tăng ngưỡng mây hoặc chọn ngày khác.';
+  target.append(document.createElement('br'), hint);
+}
+
 function newSentinel2Page() {
   let created = null;
   let busy = false;
-  let scenesBefore = [];
-  let scenesAfter = [];
+  let currentPair = null;
 
   const field = (id, label, type = 'text', extra = '') => `<div><label for="${id}">${label}</label><input id="${id}" type="${type}" ${extra}></div>`;
 
   app.innerHTML = `<div class="page">${BG}<div class="layout">
-    ${sidebar('new', `<div class="side-body"><h2>Lưu ý mô hình</h2><p style="font-size:12px;line-height:1.5;margin:0">Mô hình RF Sentinel-2 được huấn luyện dựa trên mẫu UAV 26/02/2026 tại Thái Thụy (phạm vi ~5 km² trong vùng 6.558 ha). Độ chính xác OA 97,9% trên tập mẫu không đại diện cho toàn bộ bản đồ. Cần chọn cảnh ít mây và cùng pha triều.</p></div>`)}
+    ${sidebar('new', `<div class="side-body"><h2>Lưu ý mô hình</h2><p style="font-size:12px;line-height:1.5;margin:0">Hệ thống tự động lựa chọn cặp cảnh Sentinel-2 đạt chuẩn: mây trong ranh &lt; 10%, phủ ranh &ge; 99% và đối chiếu với năm trước ở cùng mùa (±45 ngày) có mực triều tương đồng (Open-Meteo Marine). Độ phân giải không gian 10 m.</p></div>`)}
     <main class="panel new"><form id="f" novalidate>
       <div class="new-head"><h1>Phân tích mới</h1><nav class="tabs" aria-label="Loại phân tích"><a href="#/new">UAV, có tọa độ</a><a href="#/new/flycam">Flycam, không tọa độ</a><span aria-current="page">Sentinel-2 (Vệ tinh)</span></nav></div>
       <div class="info"><h2>Thông tin & Vùng nghiên cứu</h2>
         <div class="full"><label for="ten">Tên việc</label><input id="ten" type="text" value="Phân tích biến động Sentinel-2 Thái Thụy"></div>
         <div class="full"><label for="khu">Khu vực</label><input id="khu" type="text" value="Thái Thụy, Thái Bình"></div>
-        <div class="full"><label for="aoi">Vùng nghiên cứu AOI (GeoJSON Polygon, tọa độ WGS84 Thái Thụy: Kinh độ 106–107, Vĩ độ 20–21)</label><textarea id="aoi" rows="6" spellcheck="false" class="mono">${esc(DEFAULT_S2_AOI)}</textarea></div>
-        <div>
-          <label for="ngay-truoc">Ngày chụp trước</label>
-          <div style="display:flex;gap:8px"><input id="ngay-truoc" type="date"><button type="button" class="btn small" id="btn-find-before">Tìm cảnh</button></div>
-          <div id="scenes-before-box" style="margin-top:8px"></div>
-        </div>
-        <div>
-          <label for="ngay-sau">Ngày chụp sau</label>
-          <div style="display:flex;gap:8px"><input id="ngay-sau" type="date"><button type="button" class="btn small" id="btn-find-after">Tìm cảnh</button></div>
-          <div id="scenes-after-box" style="margin-top:8px"></div>
+        <div class="full"><label for="aoi">Vùng nghiên cứu AOI (GeoJSON Polygon, tọa độ WGS84 Thái Thụy: Kinh độ 106–107, Vĩ độ 20–21)</label><textarea id="aoi" rows="5" spellcheck="false" class="mono">${esc(DEFAULT_S2_AOI)}</textarea></div>
+        <div class="full" style="border:1px solid var(--border);border-radius:2px;padding:16px;background:var(--card)">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px">
+            <label for="target-date" style="margin:0;font-size:13px;font-weight:600;color:var(--text)">Ngày phân tích mục tiêu (Năm nay)</label>
+            <span class="chip done">Tự động chọn cảnh theo triều &amp; mây</span>
+          </div>
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+            <input id="target-date" type="date" value="2026-01-14" style="max-width:220px">
+            <button type="button" class="btn primary small" id="btn-find-pair">Tìm cặp cảnh tối ưu</button>
+          </div>
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px">
+            <label for="cloud-threshold-number" style="margin:0">Ngưỡng mây (%)</label>
+            <input id="cloud-threshold-number" type="number" min="0" max="100" step="1" value="10" style="max-width:90px">
+            <input id="cloud-threshold-range" type="range" min="0" max="100" step="1" value="10" style="max-width:220px">
+            <span style="font-size:12px;color:var(--muted)">Ngưỡng mây tối đa trong ranh giới (mặc định 10%, quy trình của thầy)</span>
+          </div>
+          <div id="pair-result-box" style="margin-top:12px">
+            <span style="font-size:12px;color:var(--muted)">Chọn ngày và nhấn "Tìm cặp cảnh tối ưu" để hệ thống tự động lọc cảnh ít mây (&lt;10%) và cùng ngưỡng triều Open-Meteo năm trước.</span>
+          </div>
         </div>
         ${field('nguoi', 'Người thực hiện', 'text', `value="${esc(user.display_name || '')}"`)}${field('donvi', 'Đơn vị')}
         <div class="full"><label for="ghichu">Ghi chú</label><textarea id="ghichu" rows="2" placeholder="Không bắt buộc"></textarea></div>
@@ -430,61 +447,91 @@ function newSentinel2Page() {
     }
   };
 
-  const renderScenes = (containerId, role, list) => {
-    const box = $(containerId);
-    if (!list || !list.length) {
-      box.innerHTML = '<span style="font-size:12px;color:var(--muted)">Chưa có cảnh nào. Chọn ngày và nhấn Tìm cảnh.</span>';
-      return;
-    }
-    box.innerHTML = `<div style="max-height:160px;overflow-y:auto;border:1px solid var(--border);border-radius:2px;padding:6px;display:flex;flex-direction:column;gap:4px">
-      ${list.map((it, idx) => `
-        <label style="display:flex;align-items:flex-start;gap:6px;font-size:12px;color:var(--text);cursor:pointer;padding:3px 4px;border-radius:2px;background:${idx === 0 ? 'var(--card)' : 'transparent'}">
-          <input type="radio" name="scene-${role}" value="${esc(it.scene_id)}" ${idx === 0 ? 'checked' : ''} style="margin-top:2px;width:auto;height:auto">
-          <div>
-            <b>${esc(it.scene_id)}</b><br>
-            <span style="font-size:11px;color:var(--muted)">Ngày ${esc(it.date)}${it.cloud_pct != null ? ` · Mây ${it.cloud_pct}%` : ''}${it.clear_aoi_pct != null ? ` · Sạch AOI ${it.clear_aoi_pct}%` : ''}</span>
-          </div>
-        </label>
-      `).join('')}
-    </div>`;
+  const numberThreshold = $('#cloud-threshold-number');
+  const rangeThreshold = $('#cloud-threshold-range');
+  const readThreshold = () => {
+    const value = Number(numberThreshold.value);
+    if (!Number.isFinite(value) || value < 0 || value > 100) throw new Error('Ngưỡng mây phải là số từ 0 đến 100.');
+    return Math.round(value);
+  };
+  const syncThreshold = (value) => {
+    const rounded = Math.min(100, Math.max(0, Math.round(Number(value))));
+    numberThreshold.value = String(rounded);
+    rangeThreshold.value = String(rounded);
+  };
+  rangeThreshold.oninput = () => syncThreshold(rangeThreshold.value);
+  numberThreshold.oninput = () => {
+    const value = Number(numberThreshold.value);
+    if (Number.isFinite(value)) syncThreshold(value);
+  };
+  numberThreshold.onblur = () => {
+    if (numberThreshold.value === '') syncThreshold(10);
+    else syncThreshold(numberThreshold.value);
   };
 
-  renderScenes('#scenes-before-box', 'before', scenesBefore);
-  renderScenes('#scenes-after-box', 'after', scenesAfter);
-
-  const fetchScenes = async (role) => {
-    const isBefore = role === 'before';
-    const dateInput = isBefore ? $('#ngay-truoc') : $('#ngay-sau');
-    const box = isBefore ? $('#scenes-before-box') : $('#scenes-after-box');
-    const dateVal = dateInput.value;
+  const findPair = async () => {
+    const dateVal = $('#target-date').value;
+    const box = $('#pair-result-box');
     if (!dateVal) {
-      box.innerHTML = `<span class="err">Vui lòng chọn ngày chụp ${isBefore ? 'trước' : 'sau'}.</span>`;
+      box.textContent = 'Vui lòng chọn ngày phân tích mục tiêu.';
+      box.className = 'err';
+      return;
+    }
+    let cloudThreshold;
+    try {
+      cloudThreshold = readThreshold();
+    } catch (err) {
+      box.textContent = err.message;
+      box.className = 'err';
       return;
     }
     let aoi;
     try {
       aoi = parseAoi();
     } catch (err) {
-      box.innerHTML = `<span class="err">${esc(err.message)}</span>`;
+      box.textContent = err.message;
+      box.className = 'err';
       return;
     }
-    box.innerHTML = '<span style="font-size:12px;color:var(--muted)">Đang tìm cảnh Sentinel-2...</span>';
+    box.className = '';
+    box.textContent = 'Đang kiểm tra mây ranh giới và tra cứu mực triều hải văn Open-Meteo...';
+    currentPair = null;
     try {
-      const items = await api.getSentinel2Scenes(dateVal, aoi);
-      if (isBefore) scenesBefore = items; else scenesAfter = items;
-      renderScenes(isBefore ? '#scenes-before-box' : '#scenes-after-box', role, items);
-      if (!items.length) {
-        box.innerHTML = `<span style="font-size:12px;color:var(--danger)">Không tìm thấy cảnh nào gần ngày ${esc(dateVal)}.</span>`;
-      }
+      const pair = await api.getSentinel2Pair(dateVal, aoi, cloudThreshold);
+      currentPair = pair;
+      const b = pair.before;
+      const a = pair.after;
+      box.innerHTML = `
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;padding:12px;background:var(--panel);border-radius:2px;border:1px solid var(--border)">
+          <div style="display:flex;flex-direction:column;gap:4px;font-size:12px">
+            <div style="font-weight:600;color:var(--accent)">Ảnh năm trước (Trước): Ngày ${esc(b.date)}</div>
+            <div class="mono" style="font-size:11px;color:var(--text);word-break:break-all">${esc(b.scene_id)}</div>
+            <div>Mây trong ranh: <b>${fmt(b.aoi_cloud_pct, 1)}%</b> · Phủ ranh: <b>${fmt(b.coverage_pct, 1)}%</b></div>
+            <div>Mực triều: <b>${b.tide_level_m} m</b>${b.tide_rate_m_per_hour != null ? ` (${b.tide_rate_m_per_hour > 0 ? '+' : ''}${b.tide_rate_m_per_hour} m/h)` : ''}</div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:4px;font-size:12px">
+            <div style="font-weight:600;color:var(--ok)">Ảnh năm nay (Sau): Ngày ${esc(a.date)}</div>
+            <div class="mono" style="font-size:11px;color:var(--text);word-break:break-all">${esc(a.scene_id)}</div>
+            <div>Mây trong ranh: <b>${fmt(a.aoi_cloud_pct, 1)}%</b> · Phủ ranh: <b>${fmt(a.coverage_pct, 1)}%</b></div>
+            <div>Mực triều: <b>${a.tide_level_m} m</b>${a.tide_rate_m_per_hour != null ? ` (${a.tide_rate_m_per_hour > 0 ? '+' : ''}${a.tide_rate_m_per_hour} m/h)` : ''}</div>
+          </div>
+          <div style="grid-column:1/-1;border-top:1px solid var(--border);padding-top:8px;display:flex;flex-direction:column;gap:4px;font-size:12px">
+            <div>Chênh lệch mực triều: <b>${pair.tide_delta_m} m</b> (ngưỡng tối đa: ${pair.max_tide_delta_m} m) · Nguồn triều: <i>${esc(pair.tide_source || 'Open-Meteo Marine')}</i></div>
+            ${pair.warnings && pair.warnings.length ? `<div style="color:var(--c3)">Cảnh báo: ${pair.warnings.map(esc).join('; ')}</div>` : ''}
+            ${pair.tide_notice ? `<small style="color:var(--muted)">${esc(pair.tide_notice)}</small>` : ''}
+            <div>Ngưỡng mây đã dùng: <b>${fmt(pair.cloud_threshold_used ?? cloudThreshold, 0)}%</b></div>
+          </div>
+        </div>`;
+      box.className = '';
     } catch (err) {
-      box.innerHTML = `<span class="err">${esc(err.message)}</span>`;
+      currentPair = null;
+      box.className = 'err';
+      showSentinel2Error(box, err);
     }
   };
 
-  $('#btn-find-before').onclick = () => fetchScenes('before');
-  $('#btn-find-after').onclick = () => fetchScenes('after');
-  $('#ngay-truoc').onchange = () => { if ($('#ngay-truoc').value) fetchScenes('before'); };
-  $('#ngay-sau').onchange = () => { if ($('#ngay-sau').value) fetchScenes('after'); };
+  $('#btn-find-pair').onclick = findPair;
+  $('#target-date').onchange = () => { if ($('#target-date').value) findPair(); };
 
   $('#f').onsubmit = async (e) => {
     e.preventDefault();
@@ -496,10 +543,16 @@ function newSentinel2Page() {
     const name = v('#ten');
     if (!name) { err.textContent = 'Vui lòng nhập tên việc.'; return; }
 
-    const beforeDate = $('#ngay-truoc').value;
-    const afterDate = $('#ngay-sau').value;
-    if (!beforeDate || !afterDate) { err.textContent = 'Vui lòng chọn cả ngày chụp trước và ngày chụp sau.'; return; }
-    if (afterDate <= beforeDate) { err.textContent = 'Ngày sau phải lớn hơn ngày trước.'; return; }
+    const targetDate = $('#target-date').value;
+    if (!targetDate) { err.textContent = 'Vui lòng chọn ngày phân tích mục tiêu.'; return; }
+
+    let cloudThreshold;
+    try {
+      cloudThreshold = readThreshold();
+    } catch (ex) {
+      err.textContent = ex.message;
+      return;
+    }
 
     let aoi;
     try {
@@ -509,11 +562,6 @@ function newSentinel2Page() {
       return;
     }
 
-    const selBefore = document.querySelector('input[name="scene-before"]:checked');
-    const selAfter = document.querySelector('input[name="scene-after"]:checked');
-    if (!selBefore || !selBefore.value) { err.textContent = 'Vui lòng tìm và chọn một cảnh Sentinel-2 trước.'; return; }
-    if (!selAfter || !selAfter.value) { err.textContent = 'Vui lòng tìm và chọn một cảnh Sentinel-2 sau.'; return; }
-
     busy = true; $('#go').disabled = true;
     try {
       if (!created) {
@@ -521,16 +569,14 @@ function newSentinel2Page() {
           job_type: 'sentinel2',
           name,
           params: {
-            before_date: beforeDate,
-            after_date: afterDate,
-            before_scene_id: selBefore.value,
-            after_scene_id: selAfter.value,
+            target_date: targetDate,
             aoi,
+            cloud_threshold: cloudThreshold,
           },
           metadata: {
             area_name: v('#khu') || 'Thái Thụy, Thái Bình',
-            captured_before: beforeDate,
-            captured_after: afterDate,
+            captured_before: currentPair ? currentPair.before.date : undefined,
+            captured_after: currentPair ? currentPair.after.date : targetDate,
             operator_name: v('#nguoi'),
             organization: v('#donvi'),
             note: v('#ghichu'),
@@ -540,7 +586,7 @@ function newSentinel2Page() {
       await api.submitJob(created.submit_url);
       go('#/jobs/' + created.job.job_id);
     } catch (ex) {
-      err.textContent = ex.message;
+      showSentinel2Error(err, ex);
       busy = false; $('#go').disabled = false;
     }
   };
@@ -565,15 +611,13 @@ function profilePage() {
             <label for="ee-project">Google Cloud Project ID</label>
             <input id="ee-project" type="text" autocomplete="off" spellcheck="false" placeholder="vd: ee-my-project" required aria-required="true">
           </div>
-          <div class="k-json">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-              <label for="ee-json" style="margin-bottom:0">Service Account JSON (Khóa dịch vụ)</label>
-              <div>
-                <input type="file" id="ee-file" accept=".json,application/json" style="display:none">
-                <button type="button" class="btn small" id="btn-ee-file">Chọn tệp .json</button>
-              </div>
-            </div>
-            <textarea id="ee-json" rows="4" placeholder="Dán nội dung JSON của Service Account vào đây hoặc bấm 'Chọn tệp .json'..." spellcheck="false" style="font-family:monospace;font-size:12px"></textarea>
+          <div class="k-name">
+            <label for="ee-client-email">Client email (Service Account)</label>
+            <input id="ee-client-email" type="email" autocomplete="off" spellcheck="false" placeholder="vd: my-sa@my-project.iam.gserviceaccount.com" required aria-required="true">
+          </div>
+          <div class="k-name" style="flex-direction:column;align-items:stretch">
+            <label for="ee-private-key">Private key</label>
+            <textarea id="ee-private-key" rows="6" placeholder="-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC...\n-----END PRIVATE KEY-----" spellcheck="false" style="font-family:monospace;font-size:12px" required aria-required="true"></textarea>
           </div>
           <div style="font-size:12px;color:var(--muted);line-height:1.4">
             Khóa được mã hóa an toàn trên máy chủ và chỉ dùng khi phân tích Sentinel-2. Khóa không bao giờ hiển thị lại sau khi lưu. Khuyến nghị chỉ gửi qua kết nối bảo mật HTTPS.
@@ -731,9 +775,8 @@ function bindEarthEngine() {
   const statusEl = $('#ee-status');
   const formEl = $('#ee-form');
   const projectEl = $('#ee-project');
-  const jsonEl = $('#ee-json');
-  const fileEl = $('#ee-file');
-  const btnFile = $('#btn-ee-file');
+  const clientEmailEl = $('#ee-client-email');
+  const privateKeyEl = $('#ee-private-key');
   const errEl = $('#ee-err');
   const msgEl = $('#ee-msg');
   const saveBtn = $('#btn-ee-save');
@@ -787,78 +830,59 @@ function bindEarthEngine() {
     }
   };
 
-  btnFile.onclick = () => fileEl.click();
-  fileEl.onchange = () => {
-    const file = fileEl.files && fileEl.files[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const content = String(reader.result || '');
-      jsonEl.value = content;
-      try {
-        const parsed = JSON.parse(content);
-        if (parsed.project_id && !projectEl.value) {
-          projectEl.value = parsed.project_id;
-        }
-      } catch { /* bỏ qua */ }
-    };
-    reader.readAsText(file);
+  const buildServiceAccountJson = () => {
+    const project = projectEl.value.trim();
+    const clientEmail = clientEmailEl.value.trim();
+    const privateKey = privateKeyEl.value.trim();
+    if (!project || !clientEmail || !privateKey) return null;
+    return JSON.stringify({
+      type: 'service_account',
+      project_id: project,
+      client_email: clientEmail,
+      private_key: privateKey,
+    });
   };
 
-  jsonEl.oninput = () => {
-    errEl.textContent = '';
-    const val = jsonEl.value.trim();
-    if (val.startsWith('{') && val.endsWith('}')) {
-      try {
-        const parsed = JSON.parse(val);
-        if (parsed.project_id && !projectEl.value) {
-          projectEl.value = parsed.project_id;
-        }
-      } catch { /* bỏ qua */ }
+  const validateInputs = () => {
+    const project = projectEl.value.trim();
+    const clientEmail = clientEmailEl.value.trim();
+    const privateKey = privateKeyEl.value.trim();
+    if (!project) {
+      errEl.textContent = 'Vui lòng nhập Google Cloud Project ID.';
+      projectEl.focus();
+      return false;
     }
+    if (!clientEmail) {
+      errEl.textContent = 'Vui lòng nhập Client email (Service Account).';
+      clientEmailEl.focus();
+      return false;
+    }
+    if (!privateKey) {
+      errEl.textContent = 'Vui lòng nhập Private key.';
+      privateKeyEl.focus();
+      return false;
+    }
+    if (!privateKey.includes('BEGIN PRIVATE KEY')) {
+      errEl.textContent = 'Private key không hợp lệ (thiếu BEGIN PRIVATE KEY).';
+      privateKeyEl.focus();
+      return false;
+    }
+    return true;
   };
 
   formEl.onsubmit = async (e) => {
     e.preventDefault();
     errEl.textContent = '';
     msgEl.textContent = '';
-    const project = projectEl.value.trim();
-    const jsonStr = jsonEl.value.trim();
-    if (!project) {
-      errEl.textContent = 'Vui lòng nhập Google Cloud Project ID.';
-      projectEl.focus();
-      return;
-    }
-    if (!jsonStr) {
-      errEl.textContent = 'Vui lòng dán hoặc chọn tệp Service Account JSON.';
-      jsonEl.focus();
-      return;
-    }
-    try {
-      const parsed = JSON.parse(jsonStr);
-      if (parsed.type !== 'service_account') {
-        errEl.textContent = 'Tệp JSON phải có type là "service_account".';
-        return;
-      }
-      if (!parsed.private_key || !parsed.private_key.includes('BEGIN PRIVATE KEY')) {
-        errEl.textContent = 'Tệp JSON thiếu trường private_key hợp lệ.';
-        return;
-      }
-      if (parsed.project_id && parsed.project_id !== project) {
-        errEl.textContent = `project_id trong JSON ("${parsed.project_id}") không khớp với Project ID nhập ở trên ("${project}").`;
-        return;
-      }
-    } catch {
-      errEl.textContent = 'Nội dung JSON không hợp lệ. Vui lòng kiểm tra lại.';
-      return;
-    }
+    if (!validateInputs()) return;
 
+    const serviceAccountJson = buildServiceAccountJson();
     saveBtn.disabled = true;
     try {
-      await api.saveEarthEngineSecret(project, jsonStr);
+      await api.saveEarthEngineSecret(projectEl.value.trim(), serviceAccountJson);
       msgEl.textContent = 'Đã lưu khóa Earth Engine thành công.';
-      jsonEl.value = '';
-      fileEl.value = '';
+      clientEmailEl.value = '';
+      privateKeyEl.value = '';
       await loadStatus();
     } catch (ex) {
       errEl.textContent = ex.message;
@@ -885,6 +909,152 @@ async function jobPage(id) {
 
 function renderJobError(err) {
   app.innerHTML = `<div class="page">${BG}<div class="layout"><div class="panel" style="padding:24px"><div class="err" role="alert">${esc(err.message)}</div><p><a class="link" href="#/jobs">Về danh sách việc</a></p></div></div></div>`;
+}
+
+const S2_VECTOR_FILE = 's2_bien_dong.geojson';
+const S2_DOWNLOADS = [
+  ['s2_thong_ke.csv', 'Thống kê CSV'],
+  ['s2_vung_bien_dong.csv', 'Vùng biến động CSV'],
+  ['s2_vung_bien_dong.txt', 'Vùng biến động TXT'],
+  ['s2_vung_bien_dong.shp', 'Vùng biến động SHP'],
+  ['s2_vung_bien_dong.kml', 'Vùng biến động KML'],
+  ['s2_vung_bien_dong.kmz', 'Vùng biến động KMZ'],
+];
+
+function s2ModelOutput(source) {
+  const value = source && (source.model_output ?? source.output_label ?? source.modelOutput ?? (source.model && source.model.output));
+  return value == null ? 'forest / non-forest binary' : String(value);
+}
+
+function s2Area(stats, key) {
+  if (!stats || typeof stats !== 'object') return null;
+  const value = stats[`${key}_m2`];
+  if (value != null) return Number(value);
+  const hectares = stats[`${key}_ha`];
+  if (hectares != null) return Number(hectares) * 10000;
+  return stats.areas && stats.areas[key] != null ? Number(stats.areas[key]) : null;
+}
+
+function renderSentinel2Stats(host, stats) {
+  host.textContent = '';
+  if (!stats || typeof stats !== 'object') {
+    host.textContent = 'Chưa có dữ liệu diện tích.';
+    return;
+  }
+  const table = document.createElement('div');
+  table.className = 's2-stats-table';
+  const heading = document.createElement('div');
+  heading.className = 'arow h';
+  ['Biến động', 'm²', 'ha'].forEach((value) => {
+    const cell = document.createElement('span');
+    cell.textContent = value;
+    heading.appendChild(cell);
+  });
+  table.appendChild(heading);
+  [
+    ['Rừng tăng (Gain)', 'gain', 'var(--ok)'],
+    ['Rừng mất (Loss)', 'loss', 'var(--danger)'],
+    ['Rừng ổn định (Stable)', 'stable', 'var(--accent)'],
+    ['Tổng vùng', 'total', 'var(--muted)'],
+    ['Pixel hợp lệ', 'valid', 'var(--muted)'],
+  ].forEach(([label, key, color]) => {
+    const m2 = s2Area(stats, key);
+    if (!Number.isFinite(m2)) return;
+    const row = document.createElement('div');
+    row.className = 'arow';
+    const name = document.createElement('span');
+    name.className = 'nm';
+    const swatch = document.createElement('i');
+    swatch.style.background = color;
+    name.append(swatch, document.createTextNode(label));
+    const square = document.createElement('span');
+    square.textContent = fmt(m2, 1);
+    const hectares = document.createElement('span');
+    hectares.textContent = fmt(m2 / 10000, 3);
+    row.append(name, square, hectares);
+    table.appendChild(row);
+  });
+  host.appendChild(table);
+  if (stats.invalid_pct != null) {
+    const note = document.createElement('div');
+    note.style.cssText = 'font-size:11px;color:var(--muted);padding-top:4px';
+    note.textContent = `Pixel không hợp lệ/mây: ${fmt(stats.invalid_pct, 1)}%`;
+    host.appendChild(note);
+  }
+}
+
+async function bindSentinel2Result(id, job) {
+  const mapElement = $('#s2-map');
+  const statsElement = $('#s2-stats');
+  const mapStatus = $('#s2-map-status');
+  if (!mapElement || !statsElement) return;
+  const leaflet = window.L;
+  if (!leaflet) {
+    if (mapStatus) mapStatus.textContent = 'Không tải được bản đồ.';
+    return;
+  }
+
+  const map = leaflet.map(mapElement).setView([20.57, 106.57], 12);
+  leaflet.tileLayer(
+    'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    { attribution: 'Esri, Maxar, Earthstar Geographics', maxZoom: 20 },
+  ).addTo(map);
+
+  const files = Array.isArray(job.files) ? job.files : [];
+  const statsRequest = files.includes('s2_thong_ke.json')
+    ? api.getJobFileJson(id, 's2_thong_ke.json')
+    : Promise.reject(new Error('Không có tệp thống kê.'));
+  const vectorRequest = files.includes(S2_VECTOR_FILE)
+    ? api.getJobFileJson(id, S2_VECTOR_FILE)
+    : Promise.reject(new Error('Không có tệp GeoJSON biến động được máy chủ cho phép.'));
+  const [statsResult, vectorResult] = await Promise.allSettled([statsRequest, vectorRequest]);
+
+  if (statsResult.status === 'fulfilled') {
+    renderSentinel2Stats(statsElement, statsResult.value);
+    const output = $('#s2-model-output');
+    if (output) output.textContent = s2ModelOutput(statsResult.value);
+  } else {
+    statsElement.textContent = `Không tải được thống kê: ${statsResult.reason && statsResult.reason.message ? statsResult.reason.message : 'Lỗi không xác định.'}`;
+  }
+
+  if (vectorResult.status === 'rejected') {
+    if (mapStatus) {
+      mapStatus.className = 'err';
+      mapStatus.textContent = vectorResult.reason && vectorResult.reason.message
+        ? vectorResult.reason.message
+        : 'Không tải được GeoJSON biến động.';
+    }
+    return;
+  }
+
+  const gainColor = getComputedStyle(document.documentElement).getPropertyValue('--ok').trim() || '#7FE0BF';
+  const lossColor = getComputedStyle(document.documentElement).getPropertyValue('--danger').trim() || '#FF9C9C';
+  const vectorLayer = leaflet.geoJSON(vectorResult.value, {
+    style: (feature) => {
+      const color = feature && feature.properties && feature.properties.change === 'loss' ? lossColor : gainColor;
+      return { color, fillColor: color, fillOpacity: 0.45, weight: 2 };
+    },
+    onEachFeature: (feature, layer) => {
+      const change = feature && feature.properties && feature.properties.change === 'loss' ? 'Rừng mất' : 'Rừng tăng';
+      const area = Number(feature && feature.properties && feature.properties.area_ha);
+      const tooltip = document.createElement('span');
+      tooltip.textContent = `${change}: ${Number.isFinite(area) ? fmt(area, 4) : '—'} ha`;
+      layer.bindTooltip(tooltip, { sticky: true });
+    },
+  }).addTo(map);
+  const bounds = vectorLayer.getBounds();
+  if (bounds.isValid()) map.fitBounds(bounds, { padding: [24, 24] });
+  else if (job.params && job.params.aoi) {
+    const aoiLayer = leaflet.geoJSON(job.params.aoi);
+    const aoiBounds = aoiLayer.getBounds();
+    if (aoiBounds.isValid()) map.fitBounds(aoiBounds, { padding: [24, 24] });
+  }
+  if (mapStatus) {
+    mapStatus.className = '';
+    mapStatus.textContent = vectorResult.value && vectorResult.value.features && vectorResult.value.features.length
+      ? ''
+      : 'Không có vùng biến động đạt ngưỡng.';
+  }
 }
 
 function renderJob(job) {
@@ -927,50 +1097,30 @@ function renderJob(job) {
       <section class="res-sec"><h2>Tải về</h2><div class="dl-grid"><a class="btn dl small primary" href="${api.fileUrl(id, 'thong_ke.json', true)}">Thống kê JSON</a></div>${del}</section>`;
   } else if (done && s2) {
     const r = job.result || {};
-    const areas = r.areas || r;
-    const gain_m2 = r.gain_m2 ?? (r.gain_ha != null ? r.gain_ha * 10000 : (areas.gain ?? (r.tang_m2 ?? (r.tang_ha ? r.tang_ha * 10000 : null))));
-    const loss_m2 = r.loss_m2 ?? (r.loss_ha != null ? r.loss_ha * 10000 : (areas.loss ?? (r.mat_m2 ?? (r.mat_ha ? r.mat_ha * 10000 : null))));
-    const stable_m2 = r.stable_m2 ?? (r.stable_ha != null ? r.stable_ha * 10000 : (areas.stable ?? (r.on_dinh_m2 ?? (r.on_dinh_ha ? r.on_dinh_ha * 10000 : null))));
+    const availableDownloads = [
+      ['s2_bien_dong.png', 'Biến động PNG', true],
+      ['s2_thong_ke.json', 'Thống kê JSON', false],
+      ...S2_DOWNLOADS.map(([name, label]) => [name, label, false]),
+      ['s2_truoc.png', 'Ảnh trước PNG', false],
+      ['s2_sau.png', 'Ảnh sau PNG', false],
+    ].filter(([name]) => Array.isArray(job.files) && job.files.includes(name));
+    const downloadLinks = availableDownloads.map(([name, label, primary]) =>
+      `<a class="btn dl small${primary ? ' primary' : ''}" href="${api.fileUrl(id, name, true)}">${label}</a>`
+    ).join('');
+    const modelOutput = s2ModelOutput(r);
 
-    const s2Rows = [
-      { name: 'Rừng tăng (Gain)', m2: gain_m2, color: 'var(--ok)' },
-      { name: 'Rừng mất (Loss)', m2: loss_m2, color: 'var(--danger)' },
-      { name: 'Rừng ổn định (Stable)', m2: stable_m2, color: 'var(--accent)' },
-    ].filter(it => it.m2 != null).map(it => `
-      <div class="arow">
-        <span class="nm"><i style="background:${it.color}"></i>${it.name}</span>
-        <span>${fmt(it.m2, 1)}</span>
-        <span>${fmt(it.m2 / 10000, 3)}</span>
-      </div>
-    `).join('');
-
-    const dl = (name, label, primary) => `<a class="btn dl small${primary ? ' primary' : ''}" href="${api.fileUrl(id, name, true)}">${label}</a>`;
-
-    extra = `<section class="res-sec"><h2>Bản đồ xem trước</h2>
-        <div class="cls" style="display:flex;flex-direction:column;gap:6px">
-          <div style="display:flex;gap:6px">
-            <button type="button" class="btn small" data-s2-img="s2_bien_dong.png" aria-pressed="true">Biến động</button>
-            <button type="button" class="btn small" data-s2-img="s2_truoc.png" aria-pressed="false">Ảnh trước</button>
-            <button type="button" class="btn small" data-s2-img="s2_sau.png" aria-pressed="false">Ảnh sau</button>
-          </div>
-          <small>Chuyển đổi giữa bản đồ biến động và phân loại phổ của hai thời điểm.</small>
-        </div></section>
-      <section class="res-sec tight"><h2>Thống kê diện tích</h2>
-        <div class="arow h"><span>Biến động</span><span>m²</span><span>ha</span></div>
-        ${s2Rows || '<p style="font-size:12px;color:var(--muted)">Chưa có dữ liệu diện tích.</p>'}
-        ${r.invalid_pct != null ? `<div style="font-size:11px;color:var(--muted);padding-top:4px">Pixel không hợp lệ/mây: ${fmt(r.invalid_pct, 1)}%</div>` : ''}
+    extra = `<section class="res-sec"><h2>Bản đồ biến động</h2><p id="s2-map-status" role="status" aria-live="polite"></p></section>
+      <section class="res-sec"><h2>Chú giải</h2>
+        <div class="cls"><span class="sw" style="background:var(--ok)"></span><div class="t"><span>Rừng tăng (Gain)</span></div></div>
+        <div class="cls"><span class="sw" style="background:var(--danger)"></span><div class="t"><span>Rừng mất (Loss)</span></div></div>
+        <div class="cls"><div class="t"><span>Đầu ra mô hình: <b id="s2-model-output">${esc(modelOutput)}</b></span><small>Đầu ra nhị phân; chưa có xác suất 0-1.</small></div></div>
       </section>
+      <section class="res-sec tight"><h2>Thống kê diện tích</h2><div id="s2-stats" aria-live="polite">Đang tải thống kê...</div></section>
       <section class="res-sec"><h2>Giới hạn mô hình</h2>
         <div class="cls"><div class="t"><small>Mô hình RF Sentinel-2 được huấn luyện dựa trên mẫu UAV 26/02/2026 tại Thái Thụy (phạm vi mẫu ~5 km² trong vùng nghiên cứu 6.558 ha). Độ chính xác OA 97,9% trên tập mẫu không đại diện cho toàn bộ bản đồ biến động; chênh lệch triều và mùa có thể tạo biến động giả.</small></div></div>
       </section>
       ${info}
-      <section class="res-sec"><h2>Tải về</h2><div class="dl-grid">
-        ${dl('s2_bien_dong.png', 'Biến động PNG', true)}
-        ${dl('s2_thong_ke.json', 'Thống kê JSON')}
-        ${dl('s2_thong_ke.csv', 'Thống kê CSV')}
-        ${dl('s2_truoc.png', 'Ảnh trước PNG')}
-        ${dl('s2_sau.png', 'Ảnh sau PNG')}
-      </div>${del}</section>`;
+      <section class="res-sec"><h2>Tải về</h2><div class="dl-grid">${downloadLinks || '<p>Chưa có tệp tải về.</p>'}</div>${del}</section>`;
   } else if (done) {
     const areas = api.jobAreas(job) || {};
     let total = 0;
@@ -994,15 +1144,12 @@ function renderJob(job) {
 
   const side = `<div class="side-body">${header}${progressBox}${failBox}${extra}</div>`;
   const tools = done && fly ? `<div class="tools"><div class="zoom"><button type="button" id="z-in" aria-label="Phóng to">+</button><button type="button" id="z-out" aria-label="Thu nhỏ">−</button></div></div>`
-    : done && s2 ? `<div class="tools"><div class="seg"><button type="button" id="b-biendong" aria-pressed="true">Biến động</button><button type="button" id="b-truoc" aria-pressed="false">Ảnh trước</button><button type="button" id="b-sau" aria-pressed="false">Ảnh sau</button></div>
-      <div class="zoom"><button type="button" id="z-in" aria-label="Phóng to">+</button><button type="button" id="z-out" aria-label="Thu nhỏ">−</button></div></div>`
-    : done ? `<div class="tools"><div class="seg"><button type="button" id="b-truoc" aria-pressed="false">Ảnh trước</button><button type="button" id="b-sau" aria-pressed="true">Ảnh sau</button></div>
+    : done && !s2 ? `<div class="tools"><div class="seg"><button type="button" id="b-truoc" aria-pressed="false">Ảnh trước</button><button type="button" id="b-sau" aria-pressed="true">Ảnh sau</button></div>
       <div class="zoom"><button type="button" id="z-in" aria-label="Phóng to">+</button><button type="button" id="z-out" aria-label="Thu nhỏ">−</button></div></div>` : '';
   const first = fly && done && ((job.result || {}).images || []).find((it) => !it.error);
   const stage = first ? `<div class="stage" id="stage"><div class="zoomer" id="zoomer">
       <img id="base" alt="Kết quả ${esc(first.name)}" src="${api.fileUrl(id, first.png)}" style="object-fit:contain"></div></div>`
-    : done && s2 ? `<div class="stage" id="stage"><div class="zoomer" id="zoomer">
-      <img id="base" alt="Bản đồ biến động Sentinel-2" src="${api.fileUrl(id, 's2_bien_dong.png')}" style="object-fit:contain"></div></div>`
+    : done && s2 ? '<div class="stage" id="stage"><div id="s2-map" class="s2-map" aria-label="Bản đồ biến động Sentinel-2"></div></div>'
     : done && !fly ? `<div class="stage" id="stage"><div class="zoomer" id="zoomer">
       <img id="base" alt="Ảnh sau" src="${api.fileUrl(id, 'xem_anh_sau.jpg')}">
       <img id="overlay" alt="Lớp biến động" src="${api.fileUrl(id, 'xem_lop_phu.png')}" style="opacity:.8"></div></div>` : '';
@@ -1014,7 +1161,8 @@ function renderJob(job) {
     if (!(await confirmDialog('Xóa việc', `Xóa việc "${job.name || 'Không tên'}" và các tệp kết quả? Không thể hoàn tác.`, 'Xóa việc'))) return;
     try { await api.deleteJob(id); go('#/jobs'); } catch (err) { alert(err.message); }
   };
-  if (done && (!fly || first || s2)) bindViewer(id, fly, s2);
+  if (done && fly && first) bindViewer(id, fly, false);
+  else if (done && s2) bindSentinel2Result(id, job);
 }
 
 function bindViewer(id, fly, s2) {
