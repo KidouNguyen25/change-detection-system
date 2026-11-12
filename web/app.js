@@ -981,6 +981,17 @@ function renderSentinel2Stats(host, stats) {
     note.textContent = `Pixel không hợp lệ/mây: ${fmt(stats.invalid_pct, 1)}%`;
     host.appendChild(note);
   }
+  if (stats.classification) {
+    const label = stats.classification === 'retrained_from_teacher_samples'
+      ? 'Mô hình huấn luyện lại từ mẫu của thầy'
+      : stats.classification === 'provisional'
+        ? 'Phân loại tạm, chờ thầy xác nhận'
+        : String(stats.classification);
+    const note = document.createElement('div');
+    note.style.cssText = 'font-size:11px;color:var(--muted);padding-top:4px';
+    note.textContent = `Phân loại: ${label}. ${stats.classification_notice || ''}`;
+    host.appendChild(note);
+  }
 }
 
 async function bindSentinel2Result(id, job) {
