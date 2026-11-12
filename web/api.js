@@ -1,7 +1,11 @@
 // Mọi truy cập backend và tên trường JSON nằm ở đây.
 
 export class ApiError extends Error {
-  constructor(message, status) { super(message); this.status = status; }
+  constructor(message, status, serverReason = false) {
+    super(message);
+    this.status = status;
+    this.serverReason = serverReason;
+  }
 }
 
 let onUnauthorized = () => {};
@@ -22,7 +26,8 @@ async function request(method, url, body) {
   if (!res.ok) {
     const isPwMismatch = url.endsWith('/auth/password/change') && data?.error === 'Mật khẩu hiện tại không đúng.';
     if (res.status === 401 && !url.endsWith('/auth/login') && !isPwMismatch) onUnauthorized();
-    throw new ApiError((data && (data.error || data.detail)) || 'Lỗi không xác định.', res.status);
+    const reason = data && (data.error || data.detail);
+    throw new ApiError(reason || 'Lỗi không xác định.', res.status, Boolean(reason));
   }
   return data;
 }
@@ -62,14 +67,26 @@ export const saveEarthEngineSecret = (project, serviceAccountJson) =>
 
 export const deleteEarthEngineSecret = () => request('DELETE', '/api/profile/earth-engine');
 
-export async function getSentinel2Scenes(date, aoi, limit = 20) {
+export async function getSentinel2Scenes(date, aoi, limit = 20, cloudThreshold) {
   const q = new URLSearchParams({
     date,
     aoi: typeof aoi === 'string' ? aoi : JSON.stringify(aoi),
     limit: String(limit),
   });
+  if (cloudThreshold !== undefined) q.set('cloud_threshold', String(cloudThreshold));
   return (await request('GET', '/api/sentinel2/scenes?' + q)).items;
 }
+
+export async function getSentinel2Pair(date, aoi, cloudThreshold) {
+  const q = new URLSearchParams({
+    date,
+    aoi: typeof aoi === 'string' ? aoi : JSON.stringify(aoi),
+  });
+  if (cloudThreshold !== undefined) q.set('cloud_threshold', String(cloudThreshold));
+  return await request('GET', '/api/sentinel2/pair?' + q);
+}
+
+export const getJobFileJson = (id, name) => request('GET', fileUrl(id, name));
 
 const asList = (d) => (Array.isArray(d) ? d : d.items);
 export const provinces = async () => asList(await request('GET', '/api/regions/provinces'));
