@@ -208,6 +208,7 @@ def list_scene_candidates(
     aoi: dict[str, Any],
     credentials_info: dict[str, Any] | None = None,
     project: str | None = None,
+    closed_forest_mask: Any | None = None,
 ) -> list[dict[str, Any]]:
     """List acquisition metadata and quality metrics over an inclusive date range."""
     start = date.fromisoformat(start_day)
@@ -256,6 +257,8 @@ def list_scene_candidates(
             coverage = image.select("B4").mask().unmask(0, False).rename("coverage")
             clear = clear_mask.unmask(0, False).rename("clear")
             b4 = image.select("B4").divide(10_000).updateMask(clear_mask).rename("b4")
+            if closed_forest_mask is not None:
+                b4 = b4.updateMask(closed_forest_mask)
             metrics = (
                 coverage.addBands(clear)
                 .addBands(b4)
