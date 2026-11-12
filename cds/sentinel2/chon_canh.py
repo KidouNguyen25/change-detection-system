@@ -274,10 +274,87 @@ def _finite_number(value: Any) -> float | None:
     return result if math.isfinite(result) else None
 
 
+def _cloud_pct(scene: dict[str, Any]) -> float | None:
+    cloud_pct = _finite_number(scene.get("aoi_cloud_pct"))
+    if cloud_pct is None and scene.get("clear_aoi_pct") is not None:
+        clear_pct = _finite_number(scene.get("clear_aoi_pct"))
+        cloud_pct = 100.0 - clear_pct if clear_pct is not None else None
+    return cloud_pct
+
+
+def _validate_cloud_threshold(value: int | float) -> float:
+    threshold = _finite_number(value)
+    if threshold is None or not 0 <= threshold <= 100:
+        raise ValueError("Cloud threshold must be a finite percentage from 0 to 100.")
+    return threshold
+
+
+def _nearest_scene_details(
+    scenes: list[dict[str, Any]],
+    anchor: date,
+    start: date,
+    end: date,
+    cloud_threshold: float,
+    *,
+    limit: int = 3,
+) -> str:
+    nearest = []
+    for scene in scenes:
+        if not isinstance(scene, dict) or not scene.get("scene_id"):
+            continue
+        capture_time = _capture_datetime(scene)
+        if capture_time is None:
+            continue
+        local_date = capture_time.astimezone(VIETNAM_TIMEZONE).date()
+        if not start <= local_date <= end:
+            continue
+
+        cloud_pct = _cloud_pct(scene)
+        coverage_pct = _finite_number(scene.get("coverage_pct"))
+        b4_median = _finite_number(scene.get("b4_median"))
+        failures = []
+        if cloud_pct is None:
+            failures.append("thiếu mây AOI")
+        elif cloud_pct > cloud_threshold:
+            failures.append(f"mây AOI {cloud_pct:.2f}%")
+        if coverage_pct is None or coverage_pct < MIN_AOI_COVERAGE_PCT:
+            failures.append("coverage thiếu hoặc dưới 99%")
+        if b4_median is None or b4_median > MAX_B4_MEDIAN:
+            failures.append("B4 thiếu hoặc trên 0.025")
+        nearest.append(
+            (
+                abs((local_date - anchor).days),
+                str(scene["scene_id"]),
+                local_date,
+                cloud_pct,
+                coverage_pct,
+                b4_median,
+                failures,
+            )
+        )
+
+    nearest.sort(key=lambda item: (item[0], item[1]))
+    if not nearest:
+        return "Không có cảnh Sentinel-2 trong cửa sổ ±45 ngày."
+
+    details = []
+    for _, scene_id, local_date, cloud_pct, coverage_pct, b4_median, failures in nearest[:limit]:
+        metrics = [
+            f"mây AOI {cloud_pct:.2f}%" if cloud_pct is not None else "mây AOI không có dữ liệu",
+            f"coverage {coverage_pct:.2f}%" if coverage_pct is not None else "coverage không có dữ liệu",
+            f"B4 {b4_median:.5f}" if b4_median is not None else "B4 không có dữ liệu",
+        ]
+        if failures:
+            metrics.append("không đạt: " + ", ".join(failures))
+        details.append(f"{scene_id} ngày {local_date.isoformat()} ({'; '.join(metrics)})")
+    return "Cảnh gần nhất: " + "; ".join(details) + "."
+
+
 def _quality_candidates(
     scenes: list[dict[str, Any]],
     start: date,
     end: date,
+    cloud_threshold: float = MAX_AOI_CLOUD_PCT,
 ) -> list[dict[str, Any]]:
     eligible = []
     for scene in scenes:
@@ -291,15 +368,12 @@ def _quality_candidates(
         if not start <= local_date <= end:
             continue
 
-        cloud_pct = _finite_number(scene.get("aoi_cloud_pct"))
-        if cloud_pct is None and scene.get("clear_aoi_pct") is not None:
-            clear_pct = _finite_number(scene.get("clear_aoi_pct"))
-            cloud_pct = 100.0 - clear_pct if clear_pct is not None else None
+        cloud_pct = _cloud_pct(scene)
         coverage_pct = _finite_number(scene.get("coverage_pct"))
         b4_median = _finite_number(scene.get("b4_median"))
         if (
             cloud_pct is None
-            or cloud_pct >= MAX_AOI_CLOUD_PCT
+            or cloud_pct > cloud_threshold
             or coverage_pct is None
             or coverage_pct < MIN_AOI_COVERAGE_PCT
             or b4_median is None
@@ -358,12 +432,14 @@ def select_scene_pair(
     aoi: dict[str, Any],
     credentials_info: dict[str, Any] | None = None,
     project: str | None = None,
+    cloud_threshold: float = MAX_AOI_CLOUD_PCT,
     *,
     scene_loader=None,
     tide_loader=None,
 ) -> dict[str, Any]:
     """Select nearest qualified current-year scene and tide-matched prior-year scene."""
     target = _validated_day(target_date)
+    cloud_threshold = _validate_cloud_threshold(cloud_threshold)
     previous_target = _previous_year_day(target)
     current_start = target - timedelta(days=SEASON_WINDOW_DAYS)
     current_end = target + timedelta(days=SEASON_WINDOW_DAYS)
@@ -377,7 +453,7 @@ def select_scene_pair(
     if tide_loader is None:
         tide_loader = get_tide_series
 
-    def load_year(start: date, end: date) -> list[dict[str, Any]]:
+    def load_year(start: date, end: date) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         scenes = scene_loader(
             start.isoformat(),
             end.isoformat(),
@@ -387,21 +463,41 @@ def select_scene_pair(
         )
         if not isinstance(scenes, list):
             raise ScenePairUnavailable("Earth Engine returned invalid scene candidates.")
-        return _quality_candidates(scenes, start, end)
+        return scenes, _quality_candidates(scenes, start, end, cloud_threshold)
 
-    current_candidates = load_year(current_start, current_end)
-    previous_candidates = load_year(previous_start, previous_end)
+    current_scenes, current_candidates = load_year(current_start, current_end)
+    previous_scenes, previous_candidates = load_year(previous_start, previous_end)
     if not current_candidates:
-        raise ScenePairUnavailable("No current-year scene meets cloud, coverage, and B4 thresholds within ±45 days.")
+        details = _nearest_scene_details(current_scenes, target, current_start, current_end, cloud_threshold)
+        raise ScenePairUnavailable(
+            f"Không có cảnh năm hiện tại đạt đồng thời mây AOI ≤{cloud_threshold:g}%, coverage ≥99% "
+            f"và B4 ≤0.025 trong ±45 ngày. {details}"
+        )
     if not previous_candidates:
-        raise ScenePairUnavailable("No previous-year scene meets cloud, coverage, and B4 thresholds within ±45 days.")
+        details = _nearest_scene_details(
+            previous_scenes, previous_target, previous_start, previous_end, cloud_threshold
+        )
+        raise ScenePairUnavailable(
+            f"Không có cảnh năm trước đạt đồng thời mây AOI ≤{cloud_threshold:g}%, coverage ≥99% "
+            f"và B4 ≤0.025 trong ±45 ngày. {details}"
+        )
 
     current_with_tide = _tide_qualified_candidates(current_candidates, current_start, current_end, tide_loader)
     previous_with_tide = _tide_qualified_candidates(previous_candidates, previous_start, previous_end, tide_loader)
     if not current_with_tide:
-        raise ScenePairUnavailable("No current-year scene is ebbing or below seasonal tide P30.")
+        details = _nearest_scene_details(current_candidates, target, current_start, current_end, cloud_threshold)
+        raise ScenePairUnavailable(
+            f"Không có cảnh năm hiện tại đủ điều kiện triều xuống hoặc mực triều ≤ P30 theo mùa "
+            f"(ngưỡng mây AOI đã dùng ≤{cloud_threshold:g}%). {details}"
+        )
     if not previous_with_tide:
-        raise ScenePairUnavailable("No previous-year scene is ebbing or below seasonal tide P30.")
+        details = _nearest_scene_details(
+            previous_candidates, previous_target, previous_start, previous_end, cloud_threshold
+        )
+        raise ScenePairUnavailable(
+            f"Không có cảnh năm trước đủ điều kiện triều xuống hoặc mực triều ≤ P30 theo mùa "
+            f"(ngưỡng mây AOI đã dùng ≤{cloud_threshold:g}%). {details}"
+        )
 
     current = min(
         current_with_tide,
@@ -431,6 +527,7 @@ def select_scene_pair(
 
     return {
         "target_date": target.isoformat(),
+        "cloud_threshold_used": cloud_threshold,
         "before": previous,
         "after": current,
         "tide_delta_m": tide_delta,
