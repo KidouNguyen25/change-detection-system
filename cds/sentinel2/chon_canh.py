@@ -433,6 +433,7 @@ def select_scene_pair(
     credentials_info: dict[str, Any] | None = None,
     project: str | None = None,
     cloud_threshold: float = MAX_AOI_CLOUD_PCT,
+    closed_forest_mask: Any | None = None,
     *,
     scene_loader=None,
     tide_loader=None,
@@ -454,13 +455,13 @@ def select_scene_pair(
         tide_loader = get_tide_series
 
     def load_year(start: date, end: date) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-        scenes = scene_loader(
-            start.isoformat(),
-            end.isoformat(),
-            aoi,
-            credentials_info=credentials_info,
-            project=project,
-        )
+        loader_kwargs = {
+            "credentials_info": credentials_info,
+            "project": project,
+        }
+        if closed_forest_mask is not None:
+            loader_kwargs["closed_forest_mask"] = closed_forest_mask
+        scenes = scene_loader(start.isoformat(), end.isoformat(), aoi, **loader_kwargs)
         if not isinstance(scenes, list):
             raise ScenePairUnavailable("Earth Engine returned invalid scene candidates.")
         return scenes, _quality_candidates(scenes, start, end, cloud_threshold)
