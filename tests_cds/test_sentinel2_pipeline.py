@@ -172,6 +172,9 @@ class _Image:
     def neq(self, *_args):
         return self
 
+    def lt(self, *_args):
+        return self
+
     def And(self, *_args):
         return self
 
@@ -395,6 +398,20 @@ def test_list_scene_candidates_applies_closed_forest_mask_to_b4_only(monkeypatch
     assert len(scenes) == 1
     assert ee.mask_updates.count(closed_forest_mask) == 1
     assert ee.unmask_calls == [(0, False), (0, False)]
+
+
+def test_list_scene_candidates_builds_provisional_closed_forest_mask(monkeypatch):
+    ee = _FakeEE()
+    _use_fake(monkeypatch, ee)
+    scenes = pipeline.list_scene_candidates(
+        "2026-01-01",
+        "2026-01-10",
+        AOI,
+        closed_forest_mask=pipeline.PROVISIONAL_CLOSED_FOREST_MASK,
+    )
+    assert len(scenes) == 1
+    assert pipeline.PROVISIONAL_EVI2_THRESHOLD in ee.thresholds
+    assert len(ee.mask_updates) == 2
 
 
 def test_classify_uses_fourteen_feature_bands_and_cloud_score_mask(monkeypatch):
