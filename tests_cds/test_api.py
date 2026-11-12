@@ -1,3 +1,4 @@
+import json
 import urllib.parse
 import uuid
 
@@ -80,6 +81,7 @@ def test_create_sentinel2_job_selects_pair_from_target_date(client, monkeypatch)
     }
     pair = {
         "target_date": "2026-11-11",
+        "cloud_threshold_used": 25.0,
         "before": {"scene_id": "previous_scene", "date": "2025-11-06", "tide_level_m": 0.1},
         "after": {"scene_id": "current_scene", "date": "2026-11-05", "tide_level_m": 0.2},
         "tide_delta_m": 0.1,
@@ -88,15 +90,19 @@ def test_create_sentinel2_job_selects_pair_from_target_date(client, monkeypatch)
     }
     calls = []
 
-    def select_pair(target_date, geometry, user_id):
-        calls.append((target_date.isoformat(), geometry, str(user_id)))
+    def select_pair(target_date, geometry, user_id, cloud_threshold):
+        calls.append((target_date.isoformat(), geometry, str(user_id), cloud_threshold))
         return pair
 
     monkeypatch.setattr(cds_app, "_select_sentinel2_pair", select_pair)
 
     response = client.post(
         "/api/jobs",
-        json={"job_type": "sentinel2", "name": "Mangrove change", "params": {"target_date": "2026-11-11", "aoi": aoi}},
+        json={
+            "job_type": "sentinel2",
+            "name": "Mangrove change",
+            "params": {"target_date": "2026-11-11", "aoi": aoi, "cloud_threshold": 25},
+        },
     )
 
     assert response.status_code == 201
@@ -106,11 +112,65 @@ def test_create_sentinel2_job_selects_pair_from_target_date(client, monkeypatch)
     assert job["params"]["before_scene_id"] == "previous_scene"
     assert job["params"]["after_scene_id"] == "current_scene"
     assert job["params"]["target_date"] == "2026-11-11"
+    assert job["params"]["cloud_threshold"] == 25
     assert job["params"]["scene_pair"] == pair
-    assert calls == [("2026-11-11", aoi, job["created_by"]["id"])]
+    assert calls == [("2026-11-11", aoi, job["created_by"]["id"], 25)]
     submitted = client.post(f"/api/jobs/{job['job_id']}/submit")
     assert submitted.status_code == 200
     assert submitted.json()["job"]["status"] == "queued"
+
+
+def test_create_sentinel2_job_rejects_out_of_range_cloud_threshold(client):
+    login(client, make_user())
+    aoi = {
+        "type": "Polygon",
+        "coordinates": [[[106.5, 20.5], [106.6, 20.5], [106.6, 20.6], [106.5, 20.6], [106.5, 20.5]]],
+    }
+
+    response = client.post(
+        "/api/jobs",
+        json={
+            "job_type": "sentinel2",
+            "params": {"target_date": "2026-11-11", "aoi": aoi, "cloud_threshold": 100.1},
+        },
+    )
+
+    assert response.status_code == 400
+
+
+def test_sentinel2_pair_api_uses_default_and_custom_cloud_threshold(client, monkeypatch):
+    login(client, make_user())
+    aoi = {
+        "type": "Polygon",
+        "coordinates": [[[106.5, 20.5], [106.6, 20.5], [106.6, 20.6], [106.5, 20.6], [106.5, 20.5]]],
+    }
+    calls = []
+
+    def select_pair(target_date, geometry, user_id, cloud_threshold):
+        calls.append((target_date.isoformat(), geometry, str(user_id), cloud_threshold))
+        return {"cloud_threshold_used": cloud_threshold, "before": {}, "after": {}}
+
+    monkeypatch.setattr(cds_app, "_select_sentinel2_pair", select_pair)
+
+    default_response = client.get(
+        "/api/sentinel2/pair",
+        params={"date": "2026-11-11", "aoi": json.dumps(aoi)},
+    )
+    custom_response = client.get(
+        "/api/sentinel2/pair",
+        params={"date": "2026-11-11", "aoi": json.dumps(aoi), "cloud_threshold": 32.5},
+    )
+    invalid_response = client.get(
+        "/api/sentinel2/pair",
+        params={"date": "2026-11-11", "aoi": json.dumps(aoi), "cloud_threshold": 100.1},
+    )
+
+    assert default_response.status_code == 200
+    assert default_response.json()["cloud_threshold_used"] == 10.0
+    assert custom_response.status_code == 200
+    assert custom_response.json()["cloud_threshold_used"] == 32.5
+    assert invalid_response.status_code == 400
+    assert [call[3] for call in calls] == [10.0, 32.5]
 
 
 def test_delete_permission(client):
