@@ -5,10 +5,35 @@ from pathlib import Path
 import pytest
 from fastapi import HTTPException
 
+from cds import app as cds_app
 from cds import worker
 from cds.app import sentinel2_scenes
 from cds.sentinel2 import pipeline
 from cds.sentinel2.errors import EARTH_ENGINE_NOT_CONFIGURED_MESSAGE, EarthEngineNotConfigured
+
+
+def test_sentinel2_scenes_falls_back_when_user_has_no_credentials(monkeypatch):
+    aoi = {"type": "Polygon"}
+    calls = []
+    credential_lookups = []
+    scenes = [{"scene_id": "environment-scene"}]
+
+    def list_scenes(*args, **kwargs):
+        calls.append((args, kwargs))
+        return scenes
+
+    def get_user_credentials(user_id):
+        credential_lookups.append(user_id)
+        return None
+
+    monkeypatch.setattr(cds_app.cds_secrets, "get_user_ee_credentials", get_user_credentials)
+    monkeypatch.setattr(pipeline, "list_scenes", list_scenes)
+
+    result = sentinel2_scenes(date(2026, 1, 1), aoi, 20, user_id="user-1")
+
+    assert result == scenes
+    assert credential_lookups == ["user-1"]
+    assert calls == [(("2026-01-01", aoi, 20), {})]
 
 
 def test_sentinel2_scenes_maps_missing_earth_engine_config_to_503(monkeypatch):
