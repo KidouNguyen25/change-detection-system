@@ -226,43 +226,6 @@ def list_scene_candidates(
 
         def encode_scene(value):
             image = ee.Image(value)
-            linked = image.linkCollection(cloud_scores, ["cs"])
-            clear_mask = linked.select("cs").gte(CLOUD_SCORE_THRESHOLD)
-            coverage = (
-                image.select("B4")
-                .mask()
-                .reduceRegion(
-                    reducer=ee.Reducer.mean(),
-                    geometry=geometry,
-                    scale=SCALE_METERS,
-                    crs=CRS,
-                    maxPixels=MAX_PIXELS,
-                    tileScale=4,
-                )
-            )
-            clear = clear_mask.unmask(0, False).reduceRegion(
-                reducer=ee.Reducer.mean(),
-                geometry=geometry,
-                scale=SCALE_METERS,
-                crs=CRS,
-                maxPixels=MAX_PIXELS,
-                tileScale=4,
-            )
-            b4_median = (
-                image.select("B4")
-                .divide(10_000)
-                .updateMask(clear_mask)
-                .reduceRegion(
-                    reducer=ee.Reducer.median(),
-                    geometry=geometry,
-                    scale=SCALE_METERS,
-                    crs=CRS,
-                    maxPixels=MAX_PIXELS,
-                    tileScale=4,
-                )
-            )
-            clear_fraction = ee.Number(ee.Algorithms.If(clear.contains("cs"), clear.get("cs"), 0))
-            coverage_fraction = ee.Number(ee.Algorithms.If(coverage.contains("B4"), coverage.get("B4"), 0))
             return ee.Feature(
                 None,
                 {
@@ -271,9 +234,6 @@ def list_scene_candidates(
                     "capture_time_ms": image.get("system:time_start"),
                     "tile": image.get("MGRS_TILE"),
                     "cloud_pct": image.get("CLOUDY_PIXEL_PERCENTAGE"),
-                    "aoi_cloud_pct": ee.Number(1).subtract(clear_fraction).multiply(100),
-                    "coverage_pct": coverage_fraction.multiply(100),
-                    "b4_median": b4_median.get("B4"),
                 },
             )
 
@@ -281,25 +241,49 @@ def list_scene_candidates(
             scenes.sort("system:time_start").limit(MAX_SCENES).toList(MAX_SCENES).map(encode_scene).getInfo() or []
         )
 
-    result = []
-    for feature in encoded:
-        properties = feature.get("properties") or {}
-        scene_id = properties.get("scene_id")
-        capture_time_ms = properties.get("capture_time_ms")
-        if not scene_id or capture_time_ms is None:
-            continue
-        result.append(
-            {
-                "scene_id": str(scene_id),
-                "date": str(properties.get("date") or ""),
-                "capture_time_ms": int(capture_time_ms),
-                "tile": str(properties.get("tile") or ""),
-                "cloud_pct": _number(properties.get("cloud_pct")),
-                "aoi_cloud_pct": _number(properties.get("aoi_cloud_pct")),
-                "coverage_pct": _number(properties.get("coverage_pct")),
-                "b4_median": (None if properties.get("b4_median") is None else _number(properties["b4_median"])),
-            }
-        )
+        result = []
+        reducer = ee.Reducer.mean().combine(ee.Reducer.median(), sharedInputs=True)
+        for feature in encoded:
+            properties = feature.get("properties") or {}
+            scene_id = properties.get("scene_id")
+            capture_time_ms = properties.get("capture_time_ms")
+            if not scene_id or capture_time_ms is None:
+                continue
+
+            image = ee.Image(scenes.filter(ee.Filter.eq("system:index", scene_id)).first())
+            linked = image.linkCollection(cloud_scores, ["cs"])
+            clear_mask = linked.select("cs").gte(CLOUD_SCORE_THRESHOLD)
+            coverage = image.select("B4").mask().unmask(0, False).rename("coverage")
+            clear = clear_mask.unmask(0, False).rename("clear")
+            b4 = image.select("B4").divide(10_000).updateMask(clear_mask).rename("b4")
+            metrics = (
+                coverage.addBands(clear)
+                .addBands(b4)
+                .reduceRegion(
+                    reducer=reducer,
+                    geometry=geometry,
+                    scale=SCALE_METERS,
+                    crs=CRS,
+                    maxPixels=MAX_PIXELS,
+                    tileScale=4,
+                )
+                .getInfo()
+                or {}
+            )
+            clear_fraction = _number(metrics.get("clear_mean")) or 0
+            coverage_fraction = _number(metrics.get("coverage_mean")) or 0
+            result.append(
+                {
+                    "scene_id": str(scene_id),
+                    "date": str(properties.get("date") or ""),
+                    "capture_time_ms": int(capture_time_ms),
+                    "tile": str(properties.get("tile") or ""),
+                    "cloud_pct": _number(properties.get("cloud_pct")),
+                    "aoi_cloud_pct": (1 - clear_fraction) * 100,
+                    "coverage_pct": coverage_fraction * 100,
+                    "b4_median": (None if metrics.get("b4_median") is None else _number(metrics["b4_median"])),
+                }
+            )
     result.sort(key=lambda item: (item["capture_time_ms"], item["scene_id"]))
     return result
 

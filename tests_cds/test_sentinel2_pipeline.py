@@ -11,12 +11,28 @@ AOI = {
 }
 
 
+class _Reducer:
+    def __init__(self, name):
+        self.name = name
+
+    def __eq__(self, other):
+        return self.name == other
+
+    def combine(self, other, sharedInputs=False):
+        assert other == "median"
+        assert sharedInputs
+        return _Reducer("combined")
+
+
 class _Number:
     def __init__(self, value):
         self.value = value.value if isinstance(value, _Number) else value
 
     def getInfo(self):
         return self.value
+
+    def subtract(self, other):
+        return _Number(self.value - (other.value if isinstance(other, _Number) else other))
 
     def multiply(self, other):
         return _Number(self.value * other)
@@ -98,6 +114,10 @@ class _Image:
     def updateMask(self, *_args):
         return self
 
+    def unmask(self, *args):
+        self.ee.unmask_calls.append(args)
+        return self
+
     def clip(self, *_args):
         return self
 
@@ -115,6 +135,8 @@ class _Image:
     def reduceRegion(self, reducer, **_kwargs):
         if reducer == "mean":
             return _Dictionary({"cs": 0.75})
+        if reducer == "combined":
+            return _Dictionary({"coverage_mean": 0.995, "clear_mean": 0.95, "b4_median": 0.02})
         return _Dictionary(
             {
                 "gain_m2": 1200,
@@ -221,6 +243,7 @@ class _FakeEE:
         self.selected_bands = []
         self.thresholds = []
         self.used_classifiers = []
+        self.unmask_calls = []
         self.Image = _ImageFactory(self)
         self.ImageCollection = lambda asset: _Collection(self, asset)
         self.Number = _Number
@@ -231,9 +254,10 @@ class _FakeEE:
             "Reducer",
             (),
             {
-                "mean": staticmethod(lambda: "mean"),
-                "min": staticmethod(lambda: "min"),
-                "sum": staticmethod(lambda: "sum"),
+                "mean": staticmethod(lambda: _Reducer("mean")),
+                "median": staticmethod(lambda: _Reducer("median")),
+                "min": staticmethod(lambda: _Reducer("min")),
+                "sum": staticmethod(lambda: _Reducer("sum")),
             },
         )
         self.Algorithms = type(
@@ -344,6 +368,19 @@ def test_list_scenes_returns_contract_fields_from_fake_adapter(monkeypatch):
         }
     ]
     assert ee.thresholds == [pipeline.CLOUD_SCORE_THRESHOLD]
+
+
+def test_list_scene_candidates_returns_quality_metrics_from_one_reduction(monkeypatch):
+    ee = _FakeEE()
+    _use_fake(monkeypatch, ee)
+
+    scenes = pipeline.list_scene_candidates("2026-01-01", "2026-01-10", AOI)
+
+    assert len(scenes) == 1
+    assert abs(scenes[0]["aoi_cloud_pct"] - 5.0) < 1e-9
+    assert scenes[0]["coverage_pct"] == 99.5
+    assert scenes[0]["b4_median"] == 0.02
+    assert ee.unmask_calls == [(0, False), (0, False)]
 
 
 def test_classify_uses_fourteen_feature_bands_and_cloud_score_mask(monkeypatch):
