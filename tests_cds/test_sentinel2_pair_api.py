@@ -45,3 +45,19 @@ def test_pair_api_passes_user_credentials_in_memory(monkeypatch):
             {"credentials_info": credentials, "project": "fake-project", "cloud_threshold": 25},
         )
     ]
+
+
+def test_pair_api_rejects_aoi_outside_study_boundary(monkeypatch):
+    monkeypatch.setattr(cds_app.cds_secrets, "get_user_ee_credentials", lambda _user_id: None)
+    monkeypatch.setattr(cds_app, "validate_sentinel2_aoi", lambda value: value)
+
+    def select(*_args, **_kwargs):
+        raise ValueError("AOI must stay inside the approved Thai Thuy study boundary.")
+
+    monkeypatch.setattr(chon_canh, "select_scene_pair", select)
+    try:
+        cds_app.read_sentinel2_pair(date(2026, 11, 11), json.dumps(AOI), 10, user={"id": "user-3"})
+    except cds_app.HTTPException as exc:
+        assert exc.status_code == 400
+    else:
+        raise AssertionError("expected HTTP 400")
