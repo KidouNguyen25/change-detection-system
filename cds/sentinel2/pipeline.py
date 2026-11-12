@@ -42,13 +42,19 @@ CHANGE_PALETTE = ["38a66a", "cf5148", "d2c68d"]
 CLOUD_SCORE_THRESHOLD = 0.60
 PROVISIONAL_EVI2_THRESHOLD = 0.40
 PROVISIONAL_CLOSED_FOREST_MASK = object()
+TEACHER_CLOSED_FOREST_SAMPLES = object()
 CLASSIFIER_MODE_ENV = "CDS_S2_CLASSIFIER_MODE"
 CLASSIFIER_MODE_TEACHER = "teacher"
+CLASSIFIER_MODE_RETRAINED = "retrained"
 CLASSIFIER_MODE_PROVISIONAL = "provisional"
-PROVISIONAL_CLASS_ORDER = ["forest", "water", "mud", "other_vegetation"]
+CLASS_ORDER = ["forest", "water", "mud", "other_vegetation"]
+PROVISIONAL_CLASS_ORDER = CLASS_ORDER
+RETRAINED_TREE_COUNT = 500
+RETRAINED_SEED = 42
 PROVISIONAL_WATER_EVI2_MAX = 0.15
 PROVISIONAL_MUD_EVI2_MAX = 0.20
 PROVISIONAL_MUD_NDRE_MAX = 0.10
+TRAINING_SAMPLES_PATH = Path(__file__).with_name("data") / "mau_huanluyen_nguong70_v2.geojson"
 EE_DEADLINE_MS = 60_000
 DOWNLOAD_TIMEOUT_SECONDS = 90
 MAX_PREVIEW_BYTES = 8 * 1024 * 1024
@@ -61,6 +67,7 @@ SCENE_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,200}$")
 
 _initialized_project: str | None = None
 _initialization_lock = threading.RLock()
+_training_samples_payload: dict[str, Any] | None = None
 
 
 def _earth_engine(
@@ -265,6 +272,7 @@ def list_scene_candidates(
 
         result = []
         reducer = ee.Reducer.mean().combine(ee.Reducer.median(), sharedInputs=True)
+        training_samples = _training_samples(ee) if closed_forest_mask is TEACHER_CLOSED_FOREST_SAMPLES else None
         for feature in encoded:
             properties = feature.get("properties") or {}
             scene_id = properties.get("scene_id")
@@ -277,25 +285,37 @@ def list_scene_candidates(
             clear_mask = linked.select("cs").gte(CLOUD_SCORE_THRESHOLD)
             coverage = image.select("B4").mask().unmask(0, False).rename("coverage")
             clear = clear_mask.unmask(0, False).rename("clear")
-            b4 = image.select("B4").divide(10_000).updateMask(clear_mask).rename("b4")
-            if closed_forest_mask is PROVISIONAL_CLOSED_FOREST_MASK:
-                b4 = b4.updateMask(_provisional_closed_forest_mask(linked))
-            elif closed_forest_mask is not None:
-                b4 = b4.updateMask(closed_forest_mask)
-            metrics = (
-                coverage.addBands(clear)
-                .addBands(b4)
-                .reduceRegion(
-                    reducer=reducer,
+            if closed_forest_mask is TEACHER_CLOSED_FOREST_SAMPLES:
+                b4_median = _forest_training_b4_median(ee, image, training_samples)
+                metrics = coverage.rename("coverage_mean").addBands(clear.rename("clear_mean")).reduceRegion(
+                    reducer=ee.Reducer.mean(),
                     geometry=geometry,
                     scale=SCALE_METERS,
                     crs=CRS,
                     maxPixels=MAX_PIXELS,
                     tileScale=4,
+                ).getInfo() or {}
+            else:
+                b4 = image.select("B4").divide(10_000).updateMask(clear_mask).rename("b4")
+                if closed_forest_mask is PROVISIONAL_CLOSED_FOREST_MASK:
+                    b4 = b4.updateMask(_provisional_closed_forest_mask(linked))
+                elif closed_forest_mask is not None:
+                    b4 = b4.updateMask(closed_forest_mask)
+                metrics = (
+                    coverage.addBands(clear)
+                    .addBands(b4)
+                    .reduceRegion(
+                        reducer=reducer,
+                        geometry=geometry,
+                        scale=SCALE_METERS,
+                        crs=CRS,
+                        maxPixels=MAX_PIXELS,
+                        tileScale=4,
+                    )
+                    .getInfo()
+                    or {}
                 )
-                .getInfo()
-                or {}
-            )
+                b4_median = None if metrics.get("b4_median") is None else _number(metrics["b4_median"])
             clear_fraction = _number(metrics.get("clear_mean")) or 0
             coverage_fraction = _number(metrics.get("coverage_mean")) or 0
             result.append(
@@ -307,7 +327,7 @@ def list_scene_candidates(
                     "cloud_pct": _number(properties.get("cloud_pct")),
                     "aoi_cloud_pct": (1 - clear_fraction) * 100,
                     "coverage_pct": coverage_fraction * 100,
-                    "b4_median": (None if metrics.get("b4_median") is None else _number(metrics["b4_median"])),
+                    "b4_median": b4_median,
                 }
             )
     result.sort(key=lambda item: (item["capture_time_ms"], item["scene_id"]))
@@ -353,13 +373,51 @@ def _normalized_difference(left, right):
 
 def _classifier_mode() -> str:
     raw_mode = os.environ.get(CLASSIFIER_MODE_ENV)
-    mode = CLASSIFIER_MODE_TEACHER if raw_mode is None else raw_mode.strip().lower()
-    if mode not in {CLASSIFIER_MODE_TEACHER, CLASSIFIER_MODE_PROVISIONAL}:
-        raise ValueError(f"{CLASSIFIER_MODE_ENV} must be 'teacher' or 'provisional'.")
+    mode = CLASSIFIER_MODE_RETRAINED if raw_mode is None else raw_mode.strip().lower()
+    if mode not in {CLASSIFIER_MODE_TEACHER, CLASSIFIER_MODE_RETRAINED, CLASSIFIER_MODE_PROVISIONAL}:
+        raise ValueError(f"{CLASSIFIER_MODE_ENV} must be 'teacher', 'retrained', or 'provisional'.")
     return mode
 
 
-def _classify(ee, image, cloud_scores, geometry, classifier):
+def _training_samples_payload_from_disk() -> dict[str, Any]:
+    global _training_samples_payload
+
+    if _training_samples_payload is None:
+        try:
+            with TRAINING_SAMPLES_PATH.open(encoding="utf-8") as file:
+                payload = json.load(file)
+        except (OSError, json.JSONDecodeError) as exc:
+            raise RuntimeError("Sentinel-2 training samples are unavailable.") from exc
+        if not isinstance(payload, dict) or payload.get("type") != "FeatureCollection" or not isinstance(
+            payload.get("features"), list
+        ):
+            raise RuntimeError("Sentinel-2 training samples are invalid.")
+        _training_samples_payload = payload
+    return _training_samples_payload
+
+
+def _training_samples(ee):
+    return ee.FeatureCollection(_training_samples_payload_from_disk())
+
+
+def _forest_training_b4_median(ee, image, samples):
+    values = (
+        image.select("B4")
+        .divide(10_000)
+        .reduceRegions(
+            collection=samples.filter(ee.Filter.eq("class", 0)),
+            reducer=ee.Reducer.first(),
+            scale=SCALE_METERS,
+            crs=CRS,
+        )
+        .reduceColumns(ee.Reducer.median(), ["first"])
+        .getInfo()
+        or {}
+    )
+    return None if values.get("median") is None else _number(values["median"])
+
+
+def _feature_image(ee, image, cloud_scores, geometry):
     linked = image.linkCollection(cloud_scores, ["cs"])
     reflectance = linked.select(list(REFLECTANCE_BANDS)).divide(10_000)
     red = reflectance.select("B4")
@@ -381,8 +439,44 @@ def _classify(ee, image, cloud_scores, geometry, classifier):
         features = features.addBands(index)
 
     cloud_mask = linked.select("cs").gte(CLOUD_SCORE_THRESHOLD)
-    features = features.select(list(FEATURE_BANDS)).updateMask(cloud_mask).clip(geometry)
+    features = features.select(list(FEATURE_BANDS)).updateMask(cloud_mask)
+    return features if geometry is None else features.clip(geometry)
+
+
+def _classify(ee, image, cloud_scores, geometry, classifier):
+    features = _feature_image(ee, image, cloud_scores, geometry)
     return features.classify(classifier).rename("class").toInt16()
+
+
+def _retrained_classifier(ee, before_image, before_cloud, after_image, after_cloud, geometry):
+    samples = _training_samples(ee)
+    before_features = _feature_image(ee, before_image, before_cloud, None)
+    after_features = _feature_image(ee, after_image, after_cloud, None)
+    training = before_features.sampleRegions(
+        collection=samples,
+        properties=["class"],
+        scale=SCALE_METERS,
+        projection=CRS,
+    ).merge(
+        after_features.sampleRegions(
+            collection=samples,
+            properties=["class"],
+            scale=SCALE_METERS,
+            projection=CRS,
+        )
+    )
+    return ee.Classifier.smileRandomForest(
+        numberOfTrees=RETRAINED_TREE_COUNT,
+        variablesPerSplit=None,
+        minLeafPopulation=1,
+        bagFraction=0.5,
+        maxNodes=None,
+        seed=RETRAINED_SEED,
+    ).train(
+        features=training,
+        classProperty="class",
+        inputProperties=list(FEATURE_BANDS),
+    )
 
 
 def _classify_provisional(ee, image, cloud_scores, geometry):
@@ -516,6 +610,16 @@ def run_sentinel2(
     if classifier_mode == CLASSIFIER_MODE_TEACHER:
         classifier = ee.Classifier.load(CLASSIFIER_ASSET)
         classify = lambda image, cloud: _classify(ee, image, cloud, geometry, classifier)
+    elif classifier_mode == CLASSIFIER_MODE_RETRAINED:
+        classifier = _retrained_classifier(
+            ee,
+            before_image,
+            before_cloud,
+            after_image,
+            after_cloud,
+            geometry,
+        )
+        classify = lambda image, cloud: _classify(ee, image, cloud, geometry, classifier)
     else:
         classify = lambda image, cloud: _classify_provisional(ee, image, cloud, geometry)
     before_class = classify(before_image, before_cloud)
@@ -587,6 +691,20 @@ def run_sentinel2(
             "Classifier OA 97.9% (143 points) and 97.6% (123 UAV points) do not represent change-map accuracy. "
             "UAV validation covers about 5 km2; water labels use B11 from input imagery, and class 3 has one validation point."
         ]
+    elif classifier_mode == CLASSIFIER_MODE_RETRAINED:
+        classification_notice = (
+            "Random Forest retrained in Earth Engine from teacher training samples; "
+            "output is a class label, not a probability."
+        )
+        classification_thresholds = {
+            "order": CLASS_ORDER,
+            "cloud_score_min": CLOUD_SCORE_THRESHOLD,
+            "trees": RETRAINED_TREE_COUNT,
+            "seed": RETRAINED_SEED,
+            "bag_fraction": 0.5,
+            "features": list(FEATURE_BANDS),
+        }
+        warnings = ["Original teacher Earth Engine classifier asset was deleted; model was retrained from permitted samples."]
     else:
         classification_notice = "Provisional EVI2/MNDWI/NDRE rules; awaiting teacher classifier confirmation."
         classification_thresholds = {
@@ -605,7 +723,13 @@ def run_sentinel2(
         "before_scene": before_info,
         "after_scene": after_info,
         "model_asset": CLASSIFIER_ASSET if classifier_mode == CLASSIFIER_MODE_TEACHER else None,
-        "classification": classifier_mode if classifier_mode == CLASSIFIER_MODE_PROVISIONAL else "teacher_model",
+        "classification": (
+            "teacher_model"
+            if classifier_mode == CLASSIFIER_MODE_TEACHER
+            else "retrained_from_teacher_samples"
+            if classifier_mode == CLASSIFIER_MODE_RETRAINED
+            else "provisional"
+        ),
         "classification_notice": classification_notice,
         "classification_thresholds": classification_thresholds,
         "crs": CRS,
