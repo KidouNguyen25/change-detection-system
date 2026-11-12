@@ -846,6 +846,9 @@ def _select_sentinel2_pair(
     except ScenePairUnavailable as exc:
         log.warning("Sentinel-2 pair lookup failed (%s).", type(exc).__name__)
         raise err(422, str(exc)) from exc
+    except ValueError as exc:
+        log.warning("Sentinel-2 pair lookup failed (%s).", type(exc).__name__)
+        raise err(400, "AOI phải nằm trong ranh giới nghiên cứu đã duyệt.") from exc
 
 
 @api.get("/sentinel2/pair")
