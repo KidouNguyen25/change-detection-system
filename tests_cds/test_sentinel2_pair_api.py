@@ -18,10 +18,10 @@ def test_pair_api_uses_environment_credentials_when_user_has_none(monkeypatch):
         return expected
 
     monkeypatch.setattr(chon_canh, "select_scene_pair", select)
-    result = cds_app.read_sentinel2_pair(date(2026, 11, 11), json.dumps(AOI), user={"id": "user-1"})
+    result = cds_app.read_sentinel2_pair(date(2026, 11, 11), json.dumps(AOI), 15, user={"id": "user-1"})
 
     assert result == expected
-    assert calls == [(date(2026, 11, 11), AOI, {})]
+    assert calls == [(date(2026, 11, 11), AOI, {"cloud_threshold": 15})]
 
 
 def test_pair_api_passes_user_credentials_in_memory(monkeypatch):
@@ -35,13 +35,13 @@ def test_pair_api_passes_user_credentials_in_memory(monkeypatch):
         return {"tide_source": "Open-Meteo Marine"}
 
     monkeypatch.setattr(chon_canh, "select_scene_pair", select)
-    result = cds_app.read_sentinel2_pair(date(2026, 11, 11), json.dumps(AOI), user={"id": "user-2"})
+    result = cds_app.read_sentinel2_pair(date(2026, 11, 11), json.dumps(AOI), 25, user={"id": "user-2"})
 
     assert result["tide_source"] == "Open-Meteo Marine"
     assert calls == [
         (
             date(2026, 11, 11),
             AOI,
-            {"credentials_info": credentials, "project": "fake-project"},
+            {"credentials_info": credentials, "project": "fake-project", "cloud_threshold": 25},
         )
     ]
