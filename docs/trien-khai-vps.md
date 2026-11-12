@@ -197,3 +197,56 @@ Bắt buộc đi kèm reverse proxy (theo duyệt của @Evita 2026-11-11):
 4. **Thứ tự khi deploy HTTPS:** sinh khóa chủ → sửa `run.cmd` (`CDS_SECRETS_KEY` + `--host 127.0.0.1`) → cấu hình proxy (redirect HTTP→HTTPS, header forwarding) → thu hẹp tường lửa 8765 → mở 443 (hỏi thầy trước, mục 5) → khởi động lại `CDSWeb` → kiểm bằng `curl -I https://<tên-miền>/api/health` và thử `PUT` khóa qua HTTPS (phải đi qua proxy, không gọi thẳng 8765).
 
 Khi deploy bản mới có Sentinel-2/EE: dùng `uv sync --no-dev --extra earth-engine --python 3.12` (kèm `--extra model` nếu cần). **Lưu ý:** `uv sync` mặc định (không có `--extra`) sẽ **gỡ** các gói chỉ thuộc extra — đừng để deploy script làm mất `earthengine-api` đang cài (xem mục 4 và 9).
+
+## 11. Kế hoạch HTTPS: sslip.io + Caddy (chưa triển khai)
+
+**Trạng thái:** mới là kế hoạch. Chưa cài Caddy, chưa mở cổng, chưa sửa `run.cmd`. Chỉ triển khai sau khi được thầy đồng ý (VPS dùng chung với GeoServer/PostgreSQL) và @Evita duyệt.
+
+**Vì sao dùng sslip.io:** VPS không có tên miền của nhóm. `103-180-134-65.sslip.io` là địa chỉ sẵn có trỏ A về IP VPS, không cần đăng ký DNS, đủ điều kiện để Let's Encrypt cấp chứng chỉ hợp lệ (trình duyệt không cảnh báo). Caddy tự lấy và tự gia hạn chứng chỉ.
+
+**Cổng cần mở (tường lửa):** chỉ `80` và `443`.
+- `80`: Caddy dùng cho HTTP→HTTPS redirect và xác thực Let's Encrypt (HTTP-01 challenge).
+- `443`: HTTPS công khai.
+- Cổng `8765` (CDS) phải đóng hẳn từ Internet sau khi proxy chạy (thu hẹp/gỡ luật `CDS-Web-In`, xem dưới).
+- GeoServer/PostgreSQL: không mở, không đóng, không đổi cấu hình.
+
+**Kiến trúc mong muốn:** `Internet → Caddy (443/80) → CDS (127.0.0.1:8765)`. CDS không còn nghe trực tiếp địa chỉ public.
+
+**`Caddyfile` tối thiểu** (Windows, chạy Caddy như Scheduled Task hoặc Windows Service dưới `SYSTEM`/Administrator, không đổi tài khoản chạy CDS):
+
+```caddyfile
+103-180-134-65.sslip.io {
+    reverse_proxy 127.0.0.1:8765
+}
+```
+
+Caddy mặc định gửi `X-Forwarded-Proto` và `X-Forwarded-For` khi reverse proxy (không cần `header_up` thêm), và tự chuyển hướng `http://…` sang `https://…` cho cùng site.
+
+**Sửa `run.cmd` khi bật proxy:** đổi `--host 0.0.0.0` thành `--host 127.0.0.1` (giữ `--port 8765` và các biến `CDS_DATABASE_URL`, `CDS_SECRETS_KEY`, …). Sao lưu `run.cmd` trước khi sửa: `Copy-Item C:\cds\run.cmd C:\cds\run.cmd.bak-2026XXXX`.
+
+**Thứ tự triển khai (chỉ làm sau khi thầy đồng ý):**
+1. Sao lưu `C:\cds\run.cmd`; kiểm `nslookup 103-180-134-65.sslip.io` trỏ đúng IP VPS.
+2. Thêm hai luật tường lửa: `CDS-HTTP-In` (TCP 80) và `CDS-HTTPS-In` (TCP 443) cho phép mọi nguồn (để Let's Encrypt và người dùng truy cập). Không mở GeoServer/PostgreSQL.
+3. Sửa `run.cmd`: `--host 127.0.0.1`.
+4. Cài/đặt Caddy cho Windows (ví dụ `caddy.exe` đặt dưới `C:\cds\caddy\`), ghi `Caddyfile` như trên.
+5. Khởi động lại `CDSWeb` (`Stop-ScheduledTask`/`Start-ScheduledTask`) để đọc `run.cmd` mới; kiểm `Get-NetTCPConnection -LocalPort 8765` chỉ nghe loopback; kiểm `Invoke-RestMethod http://localhost:8765/api/health` → ok.
+6. Chạy Caddy (`caddy run --config C:\cds\caddy\Caddyfile` để thử, sau đó chuyển thành service/Scheduled Task tự chạy khi máy bật). Theo dõi log Caddy cho tới khi chứng chỉ được cấp thành công.
+7. Kiểm từ máy ngoài: `curl -I https://103-180-134-65.sslip.io/api/health` → `HTTP/2 200`; mở trình duyệt, không còn cảnh báo chứng chỉ.
+8. Thu hẹp `CDS-Web-In`: gỡ hẳn hoặc đổi thành `127.0.0.1`/dải nội bộ. Sau bước này, gọi thẳng `http://IP:8765` từ ngoài phải thất bại — đúng thiết kế.
+9. Thử `PUT /api/profile/earth-engine` qua HTTPS từ máy Boss để xác nhận khóa được mã hóa và truyền qua TLS (dùng khóa giả, không in nội dung).
+
+**Kiểm bắt buộc `X-Forwarded-Proto`:** Caddy gửi `X-Forwarded-Proto: https`. uvicorn (CDS) chạy cùng máy với mặc định `proxy_headers=True` và `forwarded_allow_ips=127.0.0.1,::1`, nên request HTTPS qua Caddy được uvicorn nhận đúng scheme. Nếu proxy đặt ở máy khác, phải đặt `FORWARDED_ALLOW_IPS=<IP proxy tin cậy>` trước khi chạy CDS — không dùng `*`. Kiểm bằng `curl -v https://…/api/health` và xem CDS không từ chối vì "HTTP ngoài loopback".
+
+**Rollback (quay lui):**
+1. `Stop-ScheduledTask -TaskName CDSWeb`; dừng/gỡ Caddy (`Stop-ScheduledTask` hoặc `Stop-Service` nếu cài service; xóa luật `CDS-HTTP-In` và `CDS-HTTPS-In`).
+2. Khôi phục `run.cmd` từ bản sao lưu (`Copy-Item …bak… C:\cds\run.cmd -Force`).
+3. Thu hẹp tạm `CDS-Web-In` về `0.0.0.0` (hoặc mở lại 8765 tạm thời).
+4. `Start-ScheduledTask -TaskName CDSWeb`; kiểm `Invoke-RestMethod http://localhost:8765/api/health` → ok và web mở được ở `http://<IP>:8765`.
+5. Nếu lỗi DB: `Get-Service *postgres*` khởi động dịch vụ; nếu `.pth` mất quyền: cấp lại quyền đọc `C:\cds\venv` cho `cdsapp` (mục 4), rồi khởi động lại.
+6. Chỉ gỡ Caddy khi 8765 đã xanh, để không mất truy cập ngoài khi rollback.
+
+**Tin nhắn Boss gửi thầy (xin phép mở 80/443):**
+
+> Chào thầy. Em muốn cài Caddy reverse proxy cho CDS trên VPS dùng chung. Em xin phép mở hai cổng 80 và 443, trỏ `103-180-134-65.sslip.io` về VPS để Let's Encrypt cấp chứng chỉ tự động. GeoServer và PostgreSQL không đổi cấu hình, không mở/đóng cổng nào của thầy; CDS sẽ chỉ nghe `127.0.0.1:8765`, không lộ cổng ra ngoài. Không ảnh hưởng dịch vụ của thầy. Nhờ thầy đồng ý trước khi em thao tác.
+
+**Việc chưa làm (không triển khai khi chưa có duyệt):** cài Caddy, mở 80/443, sửa `run.cmd`, thu hẹp 8765.
