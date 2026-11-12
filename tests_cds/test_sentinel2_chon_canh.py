@@ -134,6 +134,7 @@ def _fake_tides(start_text, end_text):
     for day_number in range((end - start).days + 1):
         day = start + timedelta(days=day_number)
         level = {
+            date(2026, 11, 10): 0.615,
             date(2026, 11, 9): 0.615,
             date(2026, 10, 30): 0.515,
             date(2025, 11, 9): 0.605,
@@ -173,13 +174,38 @@ def test_select_scene_pair_filters_quality_and_matches_tide_before_date(monkeypa
         tide_loader=_fake_tides,
     )
 
-    assert result["after"]["scene_id"] == "current-nearest"
+    assert result["after"]["scene_id"] == "current-cloud-limit"
     assert result["before"]["scene_id"] == "previous-tide-match"
     assert result["tide_delta_m"] == pytest.approx(0.01)
     assert result["tide_source"] == "Open-Meteo Marine"
+    assert result["cloud_threshold_used"] == 10.0
     assert result["warnings"] == []
     assert all(call[3]["type"] == "service_account" for call in calls)
     assert len(calls) == 2
+
+
+def test_select_scene_pair_uses_custom_cloud_threshold_and_includes_limit():
+    candidates = [
+        _candidate("current-at-threshold", datetime(2026, 11, 10, 3, 30, tzinfo=timezone.utc), cloud=20.0),
+        _candidate("previous", datetime(2025, 11, 9, 3, 30, tzinfo=timezone.utc), cloud=19.0),
+    ]
+
+    result = chon_canh.select_scene_pair(
+        "2026-11-11",
+        {},
+        cloud_threshold=20,
+        scene_loader=lambda *_args, **_kwargs: candidates,
+        tide_loader=_fake_tides,
+    )
+
+    assert result["cloud_threshold_used"] == 20.0
+    assert result["after"]["scene_id"] == "current-at-threshold"
+
+
+@pytest.mark.parametrize("threshold", [-0.1, 100.1, float("nan"), float("inf"), True])
+def test_select_scene_pair_rejects_invalid_cloud_threshold(threshold):
+    with pytest.raises(ValueError, match="Cloud threshold"):
+        chon_canh.select_scene_pair("2026-11-11", {}, cloud_threshold=threshold)
 
 
 def test_select_scene_pair_warns_when_best_tide_match_exceeds_maximum():
@@ -234,14 +260,49 @@ def test_select_scene_pair_does_not_ignore_tide_api_failure():
 
 def test_select_scene_pair_rejects_candidates_missing_quality_metrics():
     candidates = [
-        _candidate("bad-cloud", datetime(2026, 11, 9, 3, 30, tzinfo=timezone.utc), cloud=10.0),
+        _candidate("bad-cloud", datetime(2026, 11, 9, 3, 30, tzinfo=timezone.utc), cloud=10.1),
         _candidate("previous", datetime(2025, 11, 9, 3, 30, tzinfo=timezone.utc)),
     ]
 
-    with pytest.raises(chon_canh.ScenePairUnavailable, match="current-year"):
+    with pytest.raises(
+        chon_canh.ScenePairUnavailable,
+        match=r"mây AOI ≤10%.*bad-cloud.*mây AOI 10\.10%.*B4 0\.02000",
+    ):
         chon_canh.select_scene_pair(
             "2026-11-11",
             {},
             scene_loader=lambda *_args, **_kwargs: candidates,
             tide_loader=_fake_tides,
+        )
+
+
+def test_select_scene_pair_reports_when_nearest_scenes_are_not_at_low_tide():
+    candidates = [
+        _candidate("current", datetime(2026, 11, 9, 3, 30, tzinfo=timezone.utc), cloud=7.4),
+        _candidate("previous", datetime(2025, 11, 9, 3, 30, tzinfo=timezone.utc), cloud=8.2),
+    ]
+
+    def rising_tides(start_text, end_text):
+        start = date.fromisoformat(start_text)
+        end = date.fromisoformat(end_text)
+        samples = []
+        for day_number in range((end - start).days + 1):
+            day = start + timedelta(days=day_number)
+            samples.extend(
+                (
+                    chon_canh.TideSample(datetime.combine(day, datetime.min.time(), LOCAL) + timedelta(hours=10), 0.4),
+                    chon_canh.TideSample(datetime.combine(day, datetime.min.time(), LOCAL) + timedelta(hours=11), 0.6),
+                )
+            )
+        return tuple(samples)
+
+    with pytest.raises(
+        chon_canh.ScenePairUnavailable,
+        match=r"triều xuống.*ngưỡng mây AOI đã dùng ≤10%.*current.*mây AOI 7\.40%",
+    ):
+        chon_canh.select_scene_pair(
+            "2026-11-11",
+            {},
+            scene_loader=lambda *_args, **_kwargs: candidates,
+            tide_loader=rising_tides,
         )
