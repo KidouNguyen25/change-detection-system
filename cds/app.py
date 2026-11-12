@@ -489,6 +489,7 @@ class Sentinel2Params(BaseModel):
     aoi: dict
     target_date: date | None = None
     scene_pair: dict | None = None
+    cloud_threshold: float = Field(10.0, ge=0, le=100, allow_inf_nan=False)
 
     @model_validator(mode="after")
     def dates_are_ordered(self):
@@ -502,6 +503,7 @@ class Sentinel2TargetDateParams(BaseModel):
 
     target_date: date
     aoi: dict
+    cloud_threshold: float = Field(10.0, ge=0, le=100, allow_inf_nan=False)
 
 
 def validate_sentinel2_aoi(value):
@@ -628,7 +630,12 @@ def create_job(body: JobCreate, user=Depends(current_user)):
             except ValidationError:
                 raise err(400, "Tham số Sentinel-2 không hợp lệ.") from None
             aoi = validate_sentinel2_aoi(target.aoi)
-            pair = _select_sentinel2_pair(target.target_date, aoi, user["id"])
+            pair = _select_sentinel2_pair(
+                target.target_date,
+                aoi,
+                user["id"],
+                cloud_threshold=target.cloud_threshold,
+            )
             try:
                 s2 = Sentinel2Params.model_validate(
                     {
@@ -639,6 +646,7 @@ def create_job(body: JobCreate, user=Depends(current_user)):
                         "aoi": aoi,
                         "target_date": target.target_date,
                         "scene_pair": pair,
+                        "cloud_threshold": target.cloud_threshold,
                     }
                 )
             except (KeyError, TypeError, ValidationError):
@@ -804,16 +812,27 @@ def read_sentinel2_scenes(
     return {"items": sentinel2_scenes(date, geometry, limit, user_id=user["id"])}
 
 
-def _select_sentinel2_pair(target_date: date, geometry: dict, user_id: str) -> dict:
+def _select_sentinel2_pair(
+    target_date: date,
+    geometry: dict,
+    user_id: str,
+    cloud_threshold: float = 10.0,
+) -> dict:
     from cds.sentinel2.chon_canh import ScenePairUnavailable, TideDataUnavailable, select_scene_pair
     from cds.sentinel2.errors import EARTH_ENGINE_NOT_CONFIGURED_MESSAGE, EarthEngineNotConfigured
 
     try:
         credentials = cds_secrets.get_user_ee_credentials(user_id)
         if credentials is None:
-            return select_scene_pair(target_date, geometry)
+            return select_scene_pair(target_date, geometry, cloud_threshold=cloud_threshold)
         credentials_info, project = credentials
-        return select_scene_pair(target_date, geometry, credentials_info=credentials_info, project=project)
+        return select_scene_pair(
+            target_date,
+            geometry,
+            credentials_info=credentials_info,
+            project=project,
+            cloud_threshold=cloud_threshold,
+        )
     except EarthEngineNotConfigured as exc:
         log.warning("Sentinel-2 pair lookup failed (%s).", type(exc).__name__)
         raise err(503, EARTH_ENGINE_NOT_CONFIGURED_MESSAGE) from exc
@@ -832,6 +851,7 @@ def _select_sentinel2_pair(target_date: date, geometry: dict, user_id: str) -> d
 def read_sentinel2_pair(
     date: date,
     aoi: str = Query(..., max_length=200_000),
+    cloud_threshold: float = Query(10.0, ge=0, le=100, allow_inf_nan=False),
     user=Depends(current_user),
 ):
     import json
@@ -841,7 +861,7 @@ def read_sentinel2_pair(
     except json.JSONDecodeError:
         raise err(400, "AOI phải là GeoJSON hợp lệ.") from None
     geometry = validate_sentinel2_aoi(geometry)
-    return _select_sentinel2_pair(date, geometry, user["id"])
+    return _select_sentinel2_pair(date, geometry, user["id"], cloud_threshold)
 
 
 @api.get("/jobs")
