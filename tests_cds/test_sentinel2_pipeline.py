@@ -2,6 +2,8 @@ import sys
 from datetime import datetime, timezone
 from types import ModuleType, SimpleNamespace
 
+import pytest
+
 from cds.sentinel2 import pipeline
 
 
@@ -173,6 +175,7 @@ class _Image:
         return self
 
     def lt(self, *_args):
+        self.ee.thresholds.append(_args[0])
         return self
 
     def And(self, *_args):
@@ -428,6 +431,65 @@ def test_classify_uses_fourteen_feature_bands_and_cloud_score_mask(monkeypatch):
     assert len(pipeline.FEATURE_BANDS) == 14
     assert ee.thresholds == [pipeline.CLOUD_SCORE_THRESHOLD]
     assert ee.used_classifiers == ["classifier-v2"]
+
+
+def test_classifier_mode_rejects_unknown_value(monkeypatch):
+    monkeypatch.delenv(pipeline.CLASSIFIER_MODE_ENV, raising=False)
+    assert pipeline._classifier_mode() == pipeline.CLASSIFIER_MODE_TEACHER
+    monkeypatch.setenv(pipeline.CLASSIFIER_MODE_ENV, "unknown")
+    with pytest.raises(ValueError, match="CDS_S2_CLASSIFIER_MODE must be 'teacher' or 'provisional'"):
+        pipeline._classifier_mode()
+
+
+def test_classify_provisional_uses_rules_without_classifier():
+    ee = _FakeEE()
+    image = _Image(ee, "scene", "2026-01-01")
+    cloud_scores = _Collection(ee, pipeline.CLOUD_SCORE_COLLECTION)
+
+    result = pipeline._classify_provisional(ee, image, cloud_scores, "aoi")
+
+    assert isinstance(result, _Image)
+    assert ee.used_classifiers == []
+    assert list(pipeline.REFLECTANCE_BANDS) in ee.selected_bands
+    assert pipeline.PROVISIONAL_EVI2_THRESHOLD in ee.thresholds
+    assert pipeline.PROVISIONAL_WATER_EVI2_MAX in ee.thresholds
+    assert pipeline.PROVISIONAL_MUD_EVI2_MAX in ee.thresholds
+    assert pipeline.PROVISIONAL_MUD_NDRE_MAX in ee.thresholds
+
+
+def test_run_sentinel2_uses_provisional_classifier_rules(monkeypatch, tmp_path):
+    ee = _FakeEE()
+    _use_fake(monkeypatch, ee)
+    monkeypatch.setenv(pipeline.CLASSIFIER_MODE_ENV, pipeline.CLASSIFIER_MODE_PROVISIONAL)
+    monkeypatch.setattr(
+        pipeline,
+        "_classify_provisional",
+        lambda _ee, image, _cloud, _geometry: _Image(_ee, image.scene_id, image.day),
+    )
+    monkeypatch.setattr(pipeline, "_download_preview", lambda *_args: None)
+    monkeypatch.setattr(pipeline, "_write_change_vectors", lambda *_args: {"feature_count": 0})
+    monkeypatch.setattr(
+        ee.Classifier,
+        "load",
+        lambda _asset: (_ for _ in ()).throw(AssertionError("teacher model loaded")),
+    )
+
+    result = pipeline.run_sentinel2(
+        {
+            "before_date": "2026-01-01",
+            "after_date": "2026-02-01",
+            "before_scene_id": "before-scene",
+            "after_scene_id": "after-scene",
+            "aoi": AOI,
+        },
+        str(tmp_path),
+        lambda *_args: None,
+    )
+
+    assert result["classification"] == "provisional"
+    assert result["model_asset"] is None
+    assert result["classification_thresholds"]["order"] == pipeline.PROVISIONAL_CLASS_ORDER
+    assert "awaiting teacher classifier confirmation" in result["classification_notice"]
 
 
 def test_run_sentinel2_writes_previews_and_statistics(monkeypatch, tmp_path):
