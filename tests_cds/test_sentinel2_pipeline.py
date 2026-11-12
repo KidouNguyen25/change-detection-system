@@ -112,6 +112,7 @@ class _Image:
         return self
 
     def updateMask(self, *_args):
+        self.ee.mask_updates.extend(_args)
         return self
 
     def unmask(self, *args):
@@ -244,6 +245,7 @@ class _FakeEE:
         self.thresholds = []
         self.used_classifiers = []
         self.unmask_calls = []
+        self.mask_updates = []
         self.Image = _ImageFactory(self)
         self.ImageCollection = lambda asset: _Collection(self, asset)
         self.Number = _Number
@@ -380,6 +382,18 @@ def test_list_scene_candidates_returns_quality_metrics_from_one_reduction(monkey
     assert abs(scenes[0]["aoi_cloud_pct"] - 5.0) < 1e-9
     assert scenes[0]["coverage_pct"] == 99.5
     assert scenes[0]["b4_median"] == 0.02
+    assert ee.unmask_calls == [(0, False), (0, False)]
+
+
+def test_list_scene_candidates_applies_closed_forest_mask_to_b4_only(monkeypatch):
+    ee = _FakeEE()
+    _use_fake(monkeypatch, ee)
+    closed_forest_mask = object()
+
+    scenes = pipeline.list_scene_candidates("2026-01-01", "2026-01-10", AOI, closed_forest_mask=closed_forest_mask)
+
+    assert len(scenes) == 1
+    assert ee.mask_updates.count(closed_forest_mask) == 1
     assert ee.unmask_calls == [(0, False), (0, False)]
 
 
