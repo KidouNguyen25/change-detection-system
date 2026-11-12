@@ -48,3 +48,7 @@ def test_pipeline_rejects_missing_earth_engine_configuration(monkeypatch, tmp_pa
         monkeypatch.setenv("GOOGLE_APPLICATION_CREDENTIALS", credentials)
         with pytest.raises(EarthEngineNotConfigured):
             pipeline._earth_engine()
+
+
+def test_pipeline_uses_current_study_boundary_asset():
+    assert pipeline.BOUNDARY_ASSET.endswith("/Ranh_RNM_TB")

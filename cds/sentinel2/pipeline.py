@@ -20,7 +20,7 @@ from cds.sentinel2.errors import EarthEngineNotConfigured
 S2_COLLECTION = "COPERNICUS/S2_SR_HARMONIZED"
 CLOUD_SCORE_COLLECTION = "GOOGLE/CLOUD_SCORE_PLUS/V1/S2_HARMONIZED"
 CLASSIFIER_ASSET = "projects/mimetic-gravity-459606-a5/assets/RNM_TB_UAV2026/rf_rnm_S2_20260114_trieuthap_v2"
-BOUNDARY_ASSET = "projects/mimetic-gravity-459606-a5/assets/RNM_TB_UAV2026/RanhNM_32648"
+BOUNDARY_ASSET = "projects/mimetic-gravity-459606-a5/assets/RNM_TB_UAV2026/Ranh_RNM_TB"
 
 REFLECTANCE_BANDS = (
     "B2",
