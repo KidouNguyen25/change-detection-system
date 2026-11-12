@@ -116,6 +116,17 @@ def _candidate(scene_id, capture_time, cloud=5.0, coverage=99.5, b4=0.02):
     }
 
 
+def test_quality_candidates_keeps_valid_scene_across_calendar_year():
+    scene = _candidate("december-scene", datetime(2025, 12, 31, 3, 30, tzinfo=timezone.utc))
+    selected = chon_canh._quality_candidates(
+        [scene],
+        date(2025, 12, 1),
+        date(2026, 3, 1),
+    )
+
+    assert [item["date"] for item in selected] == ["2025-12-31"]
+
+
 def _fake_tides(start_text, end_text):
     start = date.fromisoformat(start_text)
     end = date.fromisoformat(end_text)

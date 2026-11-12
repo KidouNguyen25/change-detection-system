@@ -276,7 +276,6 @@ def _finite_number(value: Any) -> float | None:
 
 def _quality_candidates(
     scenes: list[dict[str, Any]],
-    anchor: date,
     start: date,
     end: date,
 ) -> list[dict[str, Any]]:
@@ -289,7 +288,7 @@ def _quality_candidates(
         if capture_time is None:
             continue
         local_date = capture_time.astimezone(VIETNAM_TIMEZONE).date()
-        if not start <= local_date <= end or local_date.year != anchor.year:
+        if not start <= local_date <= end:
             continue
 
         cloud_pct = _finite_number(scene.get("aoi_cloud_pct"))
@@ -378,7 +377,7 @@ def select_scene_pair(
     if tide_loader is None:
         tide_loader = get_tide_series
 
-    def load_year(anchor: date, start: date, end: date) -> list[dict[str, Any]]:
+    def load_year(start: date, end: date) -> list[dict[str, Any]]:
         scenes = scene_loader(
             start.isoformat(),
             end.isoformat(),
@@ -388,10 +387,10 @@ def select_scene_pair(
         )
         if not isinstance(scenes, list):
             raise ScenePairUnavailable("Earth Engine returned invalid scene candidates.")
-        return _quality_candidates(scenes, anchor, start, end)
+        return _quality_candidates(scenes, start, end)
 
-    current_candidates = load_year(target, current_start, current_end)
-    previous_candidates = load_year(previous_target, previous_start, previous_end)
+    current_candidates = load_year(current_start, current_end)
+    previous_candidates = load_year(previous_start, previous_end)
     if not current_candidates:
         raise ScenePairUnavailable("No current-year scene meets cloud, coverage, and B4 thresholds within ±45 days.")
     if not previous_candidates:
