@@ -1,5 +1,7 @@
+import importlib.util
 import logging
 import os
+from pathlib import Path
 import queue
 import subprocess
 import sys
@@ -34,6 +36,21 @@ def _context_for(message):
             return FakeProcess()
 
     return FakeContext()
+
+
+def test_worker_configures_rasterio_data_paths(monkeypatch):
+    spec = importlib.util.find_spec("rasterio")
+    assert spec is not None and spec.origin is not None
+    package_dir = Path(spec.origin).resolve().parent
+
+    for name in ("PROJ_LIB", "PROJ_DATA", "GDAL_DATA"):
+        monkeypatch.setenv(name, "C:\\invalid\\proj-data")
+
+    worker._configure_rasterio_paths()
+
+    assert Path(os.environ["PROJ_LIB"]).resolve() == package_dir / "proj_data"
+    assert Path(os.environ["PROJ_DATA"]).resolve() == package_dir / "proj_data"
+    assert Path(os.environ["GDAL_DATA"]).resolve() == package_dir / "gdal_data"
 
 
 def test_unexpected_child_error_is_logged_with_traceback(tmp_path, monkeypatch, caplog):
