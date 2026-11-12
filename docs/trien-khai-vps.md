@@ -177,6 +177,8 @@ Cách đặt trên VPS:
 
 HTTPS — bắt buộc trước khi mở tính năng này cho người dùng qua mạng:
 
+Thử Docker cục bộ có thể đặt `CDS_ALLOW_INSECURE_SECRETS=1` để cho phép tải khóa qua HTTP. Chỉ dùng khi thử cục bộ; không đặt biến này trên VPS hoặc HTTP công khai. Khi không đặt biến, API giữ chặn HTTP ngoài loopback.
+
 Máy hiện chạy **HTTP trần**; khóa JSON gõ vào web sẽ đi không mã hóa trên đường truyền. Đề xuất (Boss duyệt):
 
 1. Server từ chối `PUT /api/profile/earth-engine` (và mọi thao tác khóa) khi request không phải HTTPS, trừ `localhost`/`127.0.0.1` để dev. (Nhóm tự cài vào API.)
