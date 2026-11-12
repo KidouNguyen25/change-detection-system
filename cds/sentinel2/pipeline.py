@@ -40,6 +40,8 @@ CLASS_PALETTE = ["26734d", "3478a8", "b08a55", "a3a841"]
 CHANGE_PALETTE = ["38a66a", "cf5148", "d2c68d"]
 
 CLOUD_SCORE_THRESHOLD = 0.60
+PROVISIONAL_EVI2_THRESHOLD = 0.40
+PROVISIONAL_CLOSED_FOREST_MASK = object()
 EE_DEADLINE_MS = 60_000
 DOWNLOAD_TIMEOUT_SECONDS = 90
 MAX_PREVIEW_BYTES = 8 * 1024 * 1024
@@ -202,6 +204,18 @@ def list_scenes(
         return result
 
 
+def _provisional_closed_forest_mask(linked_image):
+    reflectance = linked_image.select(["B3", "B4", "B8", "B11"]).divide(10_000)
+    red = reflectance.select("B4")
+    green = reflectance.select("B3")
+    nir = reflectance.select("B8")
+    swir1 = reflectance.select("B11")
+    mndwi = _normalized_difference(green, swir1)
+    evi2 = nir.subtract(red).multiply(2.5).divide(nir.add(red.multiply(2.4)).add(1))
+    clear = linked_image.select("cs").gte(CLOUD_SCORE_THRESHOLD)
+    return clear.And(mndwi.lt(0)).And(evi2.gte(PROVISIONAL_EVI2_THRESHOLD))
+
+
 def list_scene_candidates(
     start_day: str,
     end_day: str,
@@ -257,7 +271,9 @@ def list_scene_candidates(
             coverage = image.select("B4").mask().unmask(0, False).rename("coverage")
             clear = clear_mask.unmask(0, False).rename("clear")
             b4 = image.select("B4").divide(10_000).updateMask(clear_mask).rename("b4")
-            if closed_forest_mask is not None:
+            if closed_forest_mask is PROVISIONAL_CLOSED_FOREST_MASK:
+                b4 = b4.updateMask(_provisional_closed_forest_mask(linked))
+            elif closed_forest_mask is not None:
                 b4 = b4.updateMask(closed_forest_mask)
             metrics = (
                 coverage.addBands(clear)
