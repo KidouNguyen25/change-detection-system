@@ -1,0 +1,5 @@
+services:
+  app:
+    environment:
+      CDS_SECRETS_KEY: ${CDS_SECRETS_KEY:?set CDS_SECRETS_KEY}
+      CDS_ALLOW_INSECURE_SECRETS: "1"
