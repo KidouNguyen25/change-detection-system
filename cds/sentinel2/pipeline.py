@@ -287,14 +287,20 @@ def list_scene_candidates(
             clear = clear_mask.unmask(0, False).rename("clear")
             if closed_forest_mask is TEACHER_CLOSED_FOREST_SAMPLES:
                 b4_median = _forest_training_b4_median(ee, image, training_samples)
-                metrics = coverage.rename("coverage_mean").addBands(clear.rename("clear_mean")).reduceRegion(
-                    reducer=ee.Reducer.mean(),
-                    geometry=geometry,
-                    scale=SCALE_METERS,
-                    crs=CRS,
-                    maxPixels=MAX_PIXELS,
-                    tileScale=4,
-                ).getInfo() or {}
+                metrics = (
+                    coverage.rename("coverage_mean")
+                    .addBands(clear.rename("clear_mean"))
+                    .reduceRegion(
+                        reducer=ee.Reducer.mean(),
+                        geometry=geometry,
+                        scale=SCALE_METERS,
+                        crs=CRS,
+                        maxPixels=MAX_PIXELS,
+                        tileScale=4,
+                    )
+                    .getInfo()
+                    or {}
+                )
             else:
                 b4 = image.select("B4").divide(10_000).updateMask(clear_mask).rename("b4")
                 if closed_forest_mask is PROVISIONAL_CLOSED_FOREST_MASK:
@@ -388,8 +394,10 @@ def _training_samples_payload_from_disk() -> dict[str, Any]:
                 payload = json.load(file)
         except (OSError, json.JSONDecodeError) as exc:
             raise RuntimeError("Sentinel-2 training samples are unavailable.") from exc
-        if not isinstance(payload, dict) or payload.get("type") != "FeatureCollection" or not isinstance(
-            payload.get("features"), list
+        if (
+            not isinstance(payload, dict)
+            or payload.get("type") != "FeatureCollection"
+            or not isinstance(payload.get("features"), list)
         ):
             raise RuntimeError("Sentinel-2 training samples are invalid.")
         _training_samples_payload = payload
@@ -495,12 +503,7 @@ def _classify_provisional(ee, image, cloud_scores, geometry):
 
     forest = cloud_mask.And(mndwi.lt(0)).And(evi2.gte(PROVISIONAL_EVI2_THRESHOLD))
     water = cloud_mask.And(mndwi.gte(0)).And(evi2.lt(PROVISIONAL_WATER_EVI2_MAX))
-    mud = (
-        cloud_mask
-        .And(mndwi.lt(0))
-        .And(evi2.lt(PROVISIONAL_MUD_EVI2_MAX))
-        .And(ndre.lt(PROVISIONAL_MUD_NDRE_MAX))
-    )
+    mud = cloud_mask.And(mndwi.lt(0)).And(evi2.lt(PROVISIONAL_MUD_EVI2_MAX)).And(ndre.lt(PROVISIONAL_MUD_NDRE_MAX))
     classes = ee.Image.constant(3).updateMask(cloud_mask).rename("class")
     classes = classes.where(forest, 0)
     classes = classes.where(water.And(classes.eq(3)), 1)
@@ -704,7 +707,9 @@ def run_sentinel2(
             "bag_fraction": 0.5,
             "features": list(FEATURE_BANDS),
         }
-        warnings = ["Original teacher Earth Engine classifier asset was deleted; model was retrained from permitted samples."]
+        warnings = [
+            "Original teacher Earth Engine classifier asset was deleted; model was retrained from permitted samples."
+        ]
     else:
         classification_notice = "Provisional EVI2/MNDWI/NDRE rules; awaiting teacher classifier confirmation."
         classification_thresholds = {
