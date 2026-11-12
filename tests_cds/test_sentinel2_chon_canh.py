@@ -200,6 +200,7 @@ def test_select_scene_pair_uses_custom_cloud_threshold_and_includes_limit():
 
     assert result["cloud_threshold_used"] == 20.0
     assert result["after"]["scene_id"] == "current-at-threshold"
+    assert result["b4_core"] == "provisional"
 
 
 def test_select_scene_pair_forwards_closed_forest_mask():
