@@ -435,10 +435,17 @@ def test_classify_uses_fourteen_feature_bands_and_cloud_score_mask(monkeypatch):
 
 def test_classifier_mode_rejects_unknown_value(monkeypatch):
     monkeypatch.delenv(pipeline.CLASSIFIER_MODE_ENV, raising=False)
-    assert pipeline._classifier_mode() == pipeline.CLASSIFIER_MODE_TEACHER
+    assert pipeline._classifier_mode() == pipeline.CLASSIFIER_MODE_RETRAINED
     monkeypatch.setenv(pipeline.CLASSIFIER_MODE_ENV, "unknown")
-    with pytest.raises(ValueError, match="CDS_S2_CLASSIFIER_MODE must be 'teacher' or 'provisional'"):
+    with pytest.raises(ValueError, match="CDS_S2_CLASSIFIER_MODE must be 'teacher', 'retrained', or 'provisional'"):
         pipeline._classifier_mode()
+
+
+def test_training_samples_payload_matches_teacher_classes():
+    payload = pipeline._training_samples_payload_from_disk()
+    classes = [feature["properties"]["class"] for feature in payload["features"]]
+    assert len(classes) == 572
+    assert {value: classes.count(value) for value in set(classes)} == {0: 400, 1: 91, 2: 80, 3: 1}
 
 
 def test_classify_provisional_uses_rules_without_classifier():
@@ -492,9 +499,48 @@ def test_run_sentinel2_uses_provisional_classifier_rules(monkeypatch, tmp_path):
     assert "awaiting teacher classifier confirmation" in result["classification_notice"]
 
 
+def test_run_sentinel2_uses_retrained_classifier(monkeypatch, tmp_path):
+    ee = _FakeEE()
+    _use_fake(monkeypatch, ee)
+    monkeypatch.setenv(pipeline.CLASSIFIER_MODE_ENV, pipeline.CLASSIFIER_MODE_RETRAINED)
+    retrained = object()
+    calls = []
+    monkeypatch.setattr(
+        pipeline,
+        "_retrained_classifier",
+        lambda *_args: calls.append(_args) or retrained,
+    )
+    monkeypatch.setattr(
+        pipeline,
+        "_classify",
+        lambda _ee, image, _cloud, _geometry, _classifier: _Image(_ee, image.scene_id, image.day),
+    )
+    monkeypatch.setattr(pipeline, "_download_preview", lambda *_args: None)
+    monkeypatch.setattr(pipeline, "_write_change_vectors", lambda *_args: {"feature_count": 0})
+
+    result = pipeline.run_sentinel2(
+        {
+            "before_date": "2026-01-01",
+            "after_date": "2026-02-01",
+            "before_scene_id": "before-scene",
+            "after_scene_id": "after-scene",
+            "aoi": AOI,
+        },
+        str(tmp_path),
+        lambda *_args: None,
+    )
+
+    assert len(calls) == 1
+    assert result["classification"] == "retrained_from_teacher_samples"
+    assert result["classification_thresholds"]["trees"] == 500
+    assert result["classification_thresholds"]["seed"] == 42
+    assert "retrained" in result["classification_notice"]
+
+
 def test_run_sentinel2_writes_previews_and_statistics(monkeypatch, tmp_path):
     ee = _FakeEE()
     _use_fake(monkeypatch, ee)
+    monkeypatch.setenv(pipeline.CLASSIFIER_MODE_ENV, pipeline.CLASSIFIER_MODE_TEACHER)
     monkeypatch.setattr(
         pipeline,
         "_classify",
@@ -605,6 +651,7 @@ class _PixelBands:
 def test_run_sentinel2_counts_change_matrix_and_excludes_masked_pixels(monkeypatch, tmp_path):
     ee = _FakeEE()
     _use_fake(monkeypatch, ee)
+    monkeypatch.setenv(pipeline.CLASSIFIER_MODE_ENV, pipeline.CLASSIFIER_MODE_TEACHER)
     before = _PixelRaster([1, 0, 1, 0, 0], [True, True, True, True, False])
     after = _PixelRaster([0, 1, 0, 0, 1], [True, True, False, True, True])
     previews = []
