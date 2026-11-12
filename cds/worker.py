@@ -1,11 +1,14 @@
+import importlib.util
 import json
 import logging
 import multiprocessing
+import os
 import queue
 import shutil
 import threading
 import time
 import traceback
+from pathlib import Path
 
 from psycopg.types.json import Jsonb
 
@@ -18,8 +21,32 @@ JOB_TIMEOUT_SECONDS = 120 * 60
 log = logging.getLogger("cds.worker")
 
 
+def _configure_rasterio_paths():
+    spec = importlib.util.find_spec("rasterio")
+    if spec is None or spec.origin is None:
+        return
+
+    package_dir = Path(spec.origin).resolve().parent
+    data_dirs = {
+        "PROJ_LIB": package_dir / "proj_data",
+        "PROJ_DATA": package_dir / "proj_data",
+        "GDAL_DATA": package_dir / "gdal_data",
+    }
+    for name, path in data_dirs.items():
+        if not path.is_dir():
+            continue
+        current = os.environ.get(name)
+        try:
+            current_path = Path(current).resolve() if current else None
+        except OSError:
+            current_path = None
+        if current_path != path:
+            os.environ[name] = str(path)
+
+
 def _child(before, after, out_dir, min_area_m2, q):
     # Chạy trong tiến trình con để lỗi nặng không làm sập máy chủ.
+    _configure_rasterio_paths()
     try:
         from cds.algorithm import DataError, compute
     except Exception:
