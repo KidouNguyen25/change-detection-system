@@ -405,7 +405,8 @@ def upsert_ee_secret(body: EESecretCreate, request: Request, user=Depends(sessio
     except ValueError:
         is_loopback = False
     is_localhost = (request.url.hostname or "").lower() in {"localhost", "127.0.0.1", "::1"}
-    if request.url.scheme != "https" and not (is_loopback and is_localhost):
+    allow_insecure_secrets = os.environ.get("CDS_ALLOW_INSECURE_SECRETS") == "1"
+    if not allow_insecure_secrets and request.url.scheme != "https" and not (is_loopback and is_localhost):
         raise err(400, "Khóa Earth Engine chỉ được gửi qua kết nối HTTPS.")
 
     if not cds_secrets.has_master_key():
