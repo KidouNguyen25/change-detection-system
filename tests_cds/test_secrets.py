@@ -87,7 +87,8 @@ def put_secret(client, sa_json, project="fake-project-id"):
     )
 
 
-def test_put_rejected_over_remote_http():
+def test_put_rejected_over_remote_http(monkeypatch):
+    monkeypatch.delenv("CDS_ALLOW_INSECURE_SECRETS", raising=False)
     name = make_user()
     with TestClient(create_app(), **HTTP_REMOTE) as c:
         assert login(c, name).status_code == 200
@@ -103,6 +104,14 @@ def test_put_rejected_over_remote_http():
             (user_id(name),),
         ).fetchone()
     assert row is None
+
+
+def test_put_allowed_over_remote_http_when_insecure_flag_enabled(monkeypatch):
+    monkeypatch.setenv("CDS_ALLOW_INSECURE_SECRETS", "1")
+    name = make_user()
+    with TestClient(create_app(), **HTTP_REMOTE) as c:
+        assert login(c, name).status_code == 200
+        assert put_secret(c, fake_sa()).status_code == 200
 
 
 def test_put_ok_loopback_and_get_status_only(loopback_client):
