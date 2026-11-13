@@ -166,11 +166,11 @@ def test_sentinel2_pair_api_uses_default_and_custom_cloud_threshold(client, monk
     )
 
     assert default_response.status_code == 200
-    assert default_response.json()["cloud_threshold_used"] == 10.0
+    assert default_response.json()["cloud_threshold_used"] == 20.0
     assert custom_response.status_code == 200
     assert custom_response.json()["cloud_threshold_used"] == 32.5
     assert invalid_response.status_code == 400
-    assert [call[3] for call in calls] == [10.0, 32.5]
+    assert [call[3] for call in calls] == [20.0, 32.5]
 
 
 def test_delete_permission(client):
