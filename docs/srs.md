@@ -13,6 +13,7 @@
 | Toan Nguyen | 2026-11-09 | Chốt phạm vi bản đầu: tài khoản riêng, liên kết TBU, subdomain, PostGIS, flycam, Sentinel-2 | 0.3 |
 | Toan Nguyen | 2026-11-09 | Bổ sung yêu cầu bảo mật NFR-19 đến NFR-28 theo tài liệu Security | 0.4 |
 | Nhóm phát triển | 2026-11-10 | Cập nhật theo mã: UAV, flycam, API, khóa API và tài khoản; loại tích hợp TBU, Sentinel-2 và danh mục địa giới khỏi phạm vi | 0.5 |
+| Aegis | 2026-11-12 | Bổ sung Sentinel-2 vào phạm vi: chọn cảnh tùy chỉnh ngưỡng mây, khóa EE từng người dùng, xuất vector SHP/CSV/TXT/KML-KMZ, yêu cầu bảo mật | 0.6 |
 
 ## Mục lục (Table of Contents)
 
@@ -60,9 +61,9 @@ TBU, Sentinel-2 và danh mục tỉnh, huyện không thuộc phạm vi bản n�
 
 Hệ thống nhận ảnh UAV hoặc flycam, xử lý thành việc nền và cung cấp kết quả qua web hoặc API.
 
-**Trong phạm vi:** phân tích UAV và flycam, tải ảnh trực tiếp, theo dõi/xóa việc, xuất và tải kết quả, tài khoản riêng, đổi mật khẩu, giới hạn tốc độ đăng nhập, khóa API, API client và worker.
+**Trong phạm vi:** phân tích UAV và flycam, tải ảnh trực tiếp, theo dõi/xóa việc, xuất và tải kết quả, tài khoản riêng, đổi mật khẩu, giới hạn tốc độ đăng nhập, khóa API, API client và worker; **Sentinel-2: chọn cặp cảnh theo ngày mục tiêu, ngưỡng mây AOI do người dùng chỉnh (mặc định 10%, giới hạn 0–100%), ranh giới AOI Thai Thuy, khóa Earth Engine mã hóa theo người dùng, xuất SHP/CSV/TXT/KML-KMZ biến động rừng**.
 
-**Ngoài phạm vi bản này:** tích hợp hoặc xác thực với TBU; Sentinel-2/Earth Engine; danh mục tỉnh, huyện, khu vực và ranh giới; tự đăng ký tài khoản; webhook/đẩy kết quả; nghiệm thu độ chính xác trên dữ liệu thật.
+**Ngoài phạm vi bản này:** tích hợp hoặc xác thực với TBU; danh mục tỉnh, huyện, khu vực và ranh giới; tự đăng ký tài khoản; webhook/đẩy kết quả; nghiệm thu độ chính xác trên dữ liệu thật.
 
 ### 1.5 Tài liệu tham khảo (References)
 
@@ -86,6 +87,7 @@ Hệ thống là dịch vụ độc lập gồm API FastAPI, web tĩnh, worker, 
 - Xếp hàng, tính toán, báo tiến độ.
 - Xem bản đồ, tải kết quả và xóa việc trên web.
 - Tạo tài khoản bằng CLI, đăng nhập/đăng xuất, đổi mật khẩu và quản lý khóa API.
+- **Sentinel-2: chọn cặp cảnh năm hiện tại và năm trước theo ngày mục tiêu, lọc mây AOI ≤ ngưỡng, phủ ≥99%, B4 ≤0.025, triều xuống hoặc mực triều ≤ P30 theo mùa; người dùng chỉnh ngưỡng mây 0–100%; khóa Earth Engine mỗi người dùng; xuất vector biến động SHP/CSV/TXT/KML-KMZ**.
 
 ### 2.3 Nhóm người dùng (User Classes and Characteristics)
 
@@ -230,13 +232,41 @@ Trường chính của việc gồm `job_id`, `job_type`, `name`, `source`, `sta
 | REQ-FLY-4 | Ngưỡng bỏ vùng nhỏ tính theo pixel, đặt trong cấu hình | Đã chốt |
 | REQ-FLY-5 | Đầu ra gồm bản đồ PNG và thống kê JSON, không có SHP | Đã chốt |
 
-### 4.3 Xuất kết quả
+### 4.3 Phân tích biến động rừng Sentinel-2
 
-**4.3.1 Mô tả và độ ưu tiên.** Tạo toàn bộ sản phẩm kết quả vào một thư mục. Độ ưu tiên: Cao.
+**4.3.1 Mô tả và độ ưu tiên.** Chọn cặp cảnh Sentinel-2 (năm hiện tại và năm liền trước) theo ngày mục tiêu do người dùng nhập, áp dụng ngưỡng mây AOI do người dùng chỉnh (mặc định 10%, giới hạn 0–100%), yêu cầu phủ AOI ≥99%, B4 median ≤0.025, và điều kiện triều: "triều xuống" (tốc độ rút ≤ −0.02 m/giờ) hoặc mực triều ≤ phân vị 30 của mùa. Chạy phân loại 4 lớp bằng bộ phân loại Random Forest của thầy trên Earth Engine, xuất vector vùng biến động dưới định dạng SHP, CSV, TXT, KML, KMZ. Độ ưu tiên: Cao.
 
-**4.3.2 Chuỗi kích thích/phản hồi.** Tính toán xong, hệ thống ghi các tệp, gói `ket_qua.zip` và chuyển việc sang `done`.
+**4.3.2 Chuỗi kích thích/phản hồi.**
+
+1. Người dùng nhập ngày mục tiêu, AOI (GeoJSON Polygon/MultiPolygon trong ranh Thái Thuy), và ngưỡng mây AOI (0–100%).
+2. Hệ thống truy vấn Earth Engine bằng khóa EE của người dùng (hoặc fallback `.env`), tìm cảnh năm hiện tại trong ±45 ngày đạt tiêu chuẩn mây/phủ/B4.
+3. Tìm cảnh năm trước trong cùng cửa sổ đạt tiêu chuẩn và điều kiện triều.
+4. Nếu không có cặp đủ điều kiện: trả lỗi 422 kèm lý do cụ thể (thiếu mây/phủ/B4, hoặc thiếu triều) và liệt kê vài cảnh gần nhất kèm số liệu thực.
+5. Chạy phân loại 2 cảnh, tính vector vùng tăng/giảm, xuất các tệp kết quả.
+6. Trả về job `done` với bản đồ PNG, thống kê JSON/CSV, và vector SHP/KML/KMZ.
 
 **4.3.3 Yêu cầu chức năng.**
+
+| Mã | Yêu cầu | Trạng thái |
+| --- | --- | --- |
+| REQ-S2-1 | Chọn cặp cảnh Sentinel-2 theo ngày mục tiêu ±45 ngày | Đã chốt |
+| REQ-S2-2 | Lọc mây AOI ≤ ngưỡng (mặc định 10%, người dùng chỉnh 0–100%) | Đã chốt |
+| REQ-S2-3 | Yêu cầu phủ AOI ≥99% và B4 median ≤0.025 | Đã chốt |
+| REQ-S2-4 | Điều kiện triều: triều xuống (tốc độ ≤ −0.02 m/giờ) hoặc mực ≤ P30 mùa | Đã chốt |
+| REQ-S2-5 | Không có cặp cảnh: trả 422 kèm lý do và cảnh gần nhất | Đã chốt |
+| REQ-S2-6 | Phân loại 4 lớp (rừng, nước, bùn, thực vật khác) bằng Random Forest huấn luyện lại từ mẫu của thầy (500 cây, seed 42); nhãn lớp, chưa có xác suất 0–1 | Đã chốt |
+| REQ-S2-7 | Xuất vector biến động: SHP, CSV, TXT, KML, KMZ (lọc <0.1 ha) | Đã chốt |
+| REQ-S2-8 | Khóa EE mã hóa theo người dùng (HKDF), chỉ lưu ciphertext | Đã chốt |
+| REQ-S2-9 | GET `/api/profile/earth-engine` chỉ trả `configured`, `fingerprint`, `project` | Đã chốt |
+| REQ-S2-10 | PUT `/api/profile/earth-engine` bắt buộc HTTPS (trừ loopback localhost) | Đã chốt |
+
+### 4.5 Xuất kết quả
+
+**4.5.1 Mô tả và độ ưu tiên.** Tạo toàn bộ sản phẩm kết quả vào một thư mục. Độ ưu tiên: Cao.
+
+**4.5.2 Chuỗi kích thích/phản hồi.** Tính toán xong, hệ thống ghi các tệp, gói `ket_qua.zip` và chuyển việc sang `done`.
+
+**4.5.3 Yêu cầu chức năng.**
 
 | Mã | Yêu cầu | Trạng thái |
 | --- | --- | --- |
@@ -256,17 +286,17 @@ Trường chính của việc gồm `job_id`, `job_type`, `name`, `source`, `sta
 | `ket_qua.zip` | Gói các tệp trên |
 | `xem_anh_truoc.jpg`, `xem_anh_sau.jpg`, `xem_lop_phu.png` | Ảnh nền và lớp phủ cho web |
 
-### 4.4 Nhận ảnh và xử lý việc
+### 4.6 Nhận ảnh và xử lý việc
 
-**4.4.1 Mô tả và độ ưu tiên.** Nhận ảnh trực tiếp qua API, lưu trạng thái việc trong PostgreSQL và tính toán bằng worker. Độ ưu tiên: Cao.
+**4.6.1 Mô tả và độ ưu tiên.** Nhận ảnh trực tiếp qua API, lưu trạng thái việc trong PostgreSQL và tính toán bằng worker. Độ ưu tiên: Cao.
 
-**4.4.2 Chuỗi kích thích/phản hồi.**
+**4.6.2 Chuỗi kích thích/phản hồi.**
 
 1. Tạo việc UAV/flycam qua API.
 2. Tải ảnh lên; UAV cần ảnh `before` và `after`, flycam nhận ảnh đánh số.
 3. Gọi `submit`; worker xử lý mỗi việc trong tiến trình con.
 
-**4.4.3 Yêu cầu chức năng.**
+**4.6.3 Yêu cầu chức năng.**
 
 | Mã | Yêu cầu | Trạng thái |
 | --- | --- | --- |
@@ -277,17 +307,17 @@ Trường chính của việc gồm `job_id`, `job_type`, `name`, `source`, `sta
 | REQ-JOB-5 | Việc chờ được lưu trong PostgreSQL; khi worker khởi động lại, việc `running` được đưa về `queued` | Chưa kiểm chứng |
 | REQ-JOB-6 | Mỗi việc chạy trong tiến trình con; quá 120 phút thì dừng và chuyển `failed` | Có mã |
 
-### 4.5 Theo dõi và xem kết quả
+### 4.7 Theo dõi và xem kết quả
 
-**4.5.1 Mô tả và độ ưu tiên.** Cho người dùng xem tiến độ, bản đồ và tải kết quả. Độ ưu tiên: Cao.
+**4.7.1 Mô tả và độ ưu tiên.** Cho người dùng xem tiến độ, bản đồ và tải kết quả. Độ ưu tiên: Cao.
 
-**4.5.2 Chuỗi kích thích/phản hồi.**
+**4.7.2 Chuỗi kích thích/phản hồi.**
 
 1. Người dùng mở danh sách. Hệ thống trả các việc trong phạm vi được xem.
 2. Người dùng mở một việc. Hệ thống trả trạng thái và tiến độ.
 3. Việc `done`: web hiện bản đồ, bảng diện tích và danh sách tệp tải về.
 
-**4.5.3 Yêu cầu chức năng.**
+**4.7.3 Yêu cầu chức năng.**
 
 | Mã | Yêu cầu | Trạng thái |
 | --- | --- | --- |
@@ -296,17 +326,17 @@ Trường chính của việc gồm `job_id`, `job_type`, `name`, `source`, `sta
 | REQ-VIEW-3 | Báo tiến độ theo `status`, `progress`, `step` | Đề xuất, giữ theo code |
 | REQ-VIEW-4 | Danh sách hỗ trợ `limit` (1–200), `offset` và `total` | Có mã |
 
-### 4.6 Quản lý và xóa dữ liệu
+### 4.8 Quản lý và xóa dữ liệu
 
-**4.6.1 Mô tả và độ ưu tiên.** Giữ kết quả đến khi người dùng xóa việc; xóa ảnh gốc ngay sau khi việc hoàn tất thành công. Độ ưu tiên: Cao.
+**4.8.1 Mô tả và độ ưu tiên.** Giữ kết quả đến khi người dùng xóa việc; xóa ảnh gốc ngay sau khi việc hoàn tất thành công. Độ ưu tiên: Cao.
 
-**4.6.2 Chuỗi kích thích/phản hồi.**
+**4.8.2 Chuỗi kích thích/phản hồi.**
 
 1. Người tạo hoặc quản trị bấm xóa việc và xác nhận. Hệ thống kiểm tra quyền và trạng thái.
 2. Việc đang `running`: hệ thống từ chối và báo lý do.
 3. Hợp lệ: hệ thống xóa bản ghi và tệp kết quả.
 
-**4.6.3 Yêu cầu chức năng.**
+**4.8.3 Yêu cầu chức năng.**
 
 | Mã | Yêu cầu | Trạng thái |
 | --- | --- | --- |
@@ -318,7 +348,7 @@ Trường chính của việc gồm `job_id`, `job_type`, `name`, `source`, `sta
 | REQ-DATA-6 | Xóa job sẽ xóa bản ghi và thư mục dữ liệu của job | Có mã |
 | REQ-DATA-7 | Không tự động xóa kết quả cũ | Chưa kiểm chứng |
 
-### 4.7 Tài khoản, đổi mật khẩu và khóa API
+### 4.9 Tài khoản, đổi mật khẩu và khóa API
 
 Quản trị tạo tài khoản bằng `cds create-user`. Người dùng đăng nhập bằng tài khoản riêng. Đổi mật khẩu yêu cầu mật khẩu hiện tại; mật khẩu mới từ 12 đến 128 ký tự, khác mật khẩu cũ. Sau khi đổi, mọi phiên cũ bị hủy. Khóa API tạo được qua API hoặc CLI, chỉ hiển thị bí mật một lần và có thể thu hồi.
 
@@ -332,7 +362,7 @@ Quản trị tạo tài khoản bằng `cds create-user`. Người dùng đăng 
 | REQ-AUTH-6 | Khóa Bearer xác thực API theo quyền của tài khoản; không được dùng để quản lý khóa |
 | REQ-AUTH-7 | Web có trang đổi mật khẩu; yêu cầu kiểm chứng trình duyệt được ghi ở `test-cases.md` |
 
-### 4.8 Metadata và lưu trữ việc
+### 4.10 Metadata và lưu trữ việc
 
 | Mã | Yêu cầu |
 | --- | --- |
@@ -370,6 +400,12 @@ Không có cam kết thời gian hoàn thành ngoài giới hạn dừng job. Ng
 | NFR-11 | Từ chối yêu cầu trình duyệt có `Origin` khác host | Có mã |
 | NFR-12 | Cấu hình kết nối CSDL và thư mục dữ liệu qua môi trường; không đưa thông tin xác thực vào tài liệu | Có mã |
 | NFR-19 | Sau 5 lần đăng nhập sai trong 15 phút theo tài khoản và IP, trả `429` | Có mã |
+| NFR-20 | Khóa Earth Engine mã hóa theo người dùng (HKDF per user_id); chỉ lưu ciphertext trong DB | Có mã |
+| NFR-21 | GET `/api/profile/earth-engine` chỉ trả `configured`, `fingerprint`, `project`; không trả khóa | Có mã |
+| NFR-22 | PUT `/api/profile/earth-engine` bắt buộc HTTPS (trừ loopback localhost) | Có mã |
+| NFR-23 | Ngưỡng mây AOI giới hạn 0–100%, giá trị ngoài phạm vi trả 400 | Có mã |
+| NFR-24 | AOI Sentinel-2 kiểm tra GeoJSON hợp lệ, ranh giới Thai Thuy, đỉnh ≤2000, không tự giao | Có mã |
+| NFR-25 | Tải tệp kết quả Sentinel-2 chỉ cho phép danh sách trắng tên tệp | Có mã |
 
 ### 5.4 Thuộc tính chất lượng (Software Quality Attributes)
 
