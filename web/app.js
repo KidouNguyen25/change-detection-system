@@ -402,7 +402,7 @@ function newSentinel2Page() {
   const field = (id, label, type = 'text', extra = '') => `<div><label for="${id}">${label}</label><input id="${id}" type="${type}" ${extra}></div>`;
 
   app.innerHTML = `<div class="page">${BG}<div class="layout">
-    ${sidebar('new', `<div class="side-body"><h2>Lưu ý mô hình</h2><p style="font-size:12px;line-height:1.5;margin:0">Hệ thống tự động lựa chọn cặp cảnh Sentinel-2 đạt chuẩn: mây trong ranh &lt; 10%, phủ ranh &ge; 99% và đối chiếu với năm trước ở cùng mùa (±45 ngày) có mực triều tương đồng (Open-Meteo Marine). Độ phân giải không gian 10 m.</p></div>`)}
+    ${sidebar('new', `<div class="side-body"><h2>Lưu ý mô hình</h2><p style="font-size:12px;line-height:1.5;margin:0">Hệ thống tự động lựa chọn cặp cảnh Sentinel-2 đạt chuẩn: mây trong ranh &le; 20%, phủ ranh &ge; 99%, &ge; 95% điểm mẫu sạch, mực triều thuộc 30% thấp nhất trong ±12 giờ (Open-Meteo Marine); tìm trong ±60 ngày quanh ngày chọn và cùng ngày năm trước. Hai cảnh xét riêng, không cần bằng nhau. Độ phân giải không gian 10 m.</p></div>`)}
     <main class="panel new"><form id="f" novalidate>
       <div class="new-head"><h1>Phân tích mới</h1><nav class="tabs" role="tablist" aria-label="Loại phân tích"><a href="#/new" role="tab" aria-selected="false">UAV, có tọa độ</a><a href="#/new/flycam" role="tab" aria-selected="false">Flycam, không tọa độ</a><span role="tab" aria-selected="true" aria-current="page">Sentinel-2 (Vệ tinh)</span></nav></div>
       <div class="info"><h2>Thông tin & Vùng nghiên cứu</h2>
@@ -421,12 +421,12 @@ function newSentinel2Page() {
           </div>
           <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px">
             <label for="cloud-threshold-number" style="margin:0">Ngưỡng mây (%)</label>
-            <input id="cloud-threshold-number" type="number" min="0" max="100" step="1" value="10" style="max-width:90px">
-            <input id="cloud-threshold-range" type="range" min="0" max="100" step="1" value="10" style="max-width:220px">
-            <span style="font-size:12px;color:var(--muted)">Ngưỡng mây tối đa trong ranh giới (mặc định 10%, quy trình của thầy)</span>
+            <input id="cloud-threshold-number" type="number" min="0" max="100" step="1" value="20" style="max-width:90px">
+            <input id="cloud-threshold-range" type="range" min="0" max="100" step="1" value="20" style="max-width:220px">
+            <span style="font-size:12px;color:var(--muted)">Ngưỡng mây tối đa trong ranh giới (mặc định 20%, quy trình của thầy)</span>
           </div>
           <div id="pair-result-box" style="margin-top:12px" aria-live="polite" role="status">
-            <span style="font-size:12px;color:var(--muted)">Chọn ngày và nhấn "Tìm cặp cảnh tối ưu" để hệ thống tự động lọc cảnh ít mây (&lt;10%) và cùng ngưỡng triều Open-Meteo năm trước.</span>
+            <span style="font-size:12px;color:var(--muted)">Chọn ngày và nhấn "Tìm cặp cảnh tối ưu" để hệ thống tự động lọc cảnh ít mây (&le;20%), triều thấp theo Open-Meteo, hiện cả cảnh năm trước.</span>
           </div>
         </div>
         ${field('nguoi', 'Người thực hiện', 'text', `value="${esc(user.display_name || '')}"`)}${field('donvi', 'Đơn vị')}
@@ -524,7 +524,7 @@ function newSentinel2Page() {
           <div style="display:flex;flex-direction:column;gap:4px;font-size:12px">
             <div style="font-weight:600;color:var(--accent)">Ảnh năm trước (Trước): Ngày ${esc(b.date)}</div>
             <div class="mono" style="font-size:11px;color:var(--text);word-break:break-all">${esc(b.scene_id)}</div>
-            <div>Mây trong ranh: <b>${fmt(b.aoi_cloud_pct, 1)}%</b> · Phủ ranh: <b>${fmt(b.coverage_pct, 1)}%</b></div>
+            <div>Mây trong ranh: <b>${fmt(b.aoi_cloud_pct, 1)}%</b> · Phủ ranh: <b>${fmt(b.coverage_pct, 1)}%</b> · Điểm mẫu sạch: <b>${fmt(b.sample_clean_pct, 1)}%</b></div>
             <div>Mực triều: <b>${b.tide_level_m} m</b>${b.tide_rate_m_per_hour != null ? ` (${b.tide_rate_m_per_hour > 0 ? '+' : ''}${b.tide_rate_m_per_hour} m/h)` : ''}</div>
             <div class="s2-scene-preview" data-scene="before" style="min-height:48px"><small style="color:var(--muted)">Đang tải ảnh xem trước...</small></div>
             <div><button type="button" class="btn small" data-dl="before">Tải ảnh cảnh (GeoTIFF: B2, B3, B4, B8)</button></div>
@@ -532,13 +532,13 @@ function newSentinel2Page() {
           <div style="display:flex;flex-direction:column;gap:4px;font-size:12px">
             <div style="font-weight:600;color:var(--ok)">Ảnh năm nay (Sau): Ngày ${esc(a.date)}</div>
             <div class="mono" style="font-size:11px;color:var(--text);word-break:break-all">${esc(a.scene_id)}</div>
-            <div>Mây trong ranh: <b>${fmt(a.aoi_cloud_pct, 1)}%</b> · Phủ ranh: <b>${fmt(a.coverage_pct, 1)}%</b></div>
+            <div>Mây trong ranh: <b>${fmt(a.aoi_cloud_pct, 1)}%</b> · Phủ ranh: <b>${fmt(a.coverage_pct, 1)}%</b> · Điểm mẫu sạch: <b>${fmt(a.sample_clean_pct, 1)}%</b></div>
             <div>Mực triều: <b>${a.tide_level_m} m</b>${a.tide_rate_m_per_hour != null ? ` (${a.tide_rate_m_per_hour > 0 ? '+' : ''}${a.tide_rate_m_per_hour} m/h)` : ''}</div>
             <div class="s2-scene-preview" data-scene="after" style="min-height:48px"><small style="color:var(--muted)">Đang tải ảnh xem trước...</small></div>
             <div><button type="button" class="btn small" data-dl="after">Tải ảnh cảnh (GeoTIFF: B2, B3, B4, B8)</button></div>
           </div>
           <div style="grid-column:1/-1;border-top:1px solid var(--border);padding-top:8px;display:flex;flex-direction:column;gap:4px;font-size:12px">
-            <div>Chênh lệch mực triều: <b>${pair.tide_delta_m} m</b> (ngưỡng tối đa: ${pair.max_tide_delta_m} m) · Nguồn triều: <i>${esc(pair.tide_source || 'Open-Meteo Marine')}</i></div>
+            <div>Chênh lệch mực triều: <b>${pair.tide_delta_m} m</b> · Nguồn triều: <i>${esc(pair.tide_source || 'Open-Meteo Marine')}</i></div>
             ${pair.warnings && pair.warnings.length ? `<div style="color:var(--c3)">Cảnh báo: ${pair.warnings.map(esc).join('; ')}</div>` : ''}
             ${pair.tide_notice ? `<small style="color:var(--muted)">${esc(pair.tide_notice)}</small>` : ''}
             <div>Ngưỡng mây đã dùng: <b>${fmt(pair.cloud_threshold_used ?? cloudThreshold, 0)}%</b></div>
