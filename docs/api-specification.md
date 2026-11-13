@@ -226,6 +226,28 @@ Các tệp có thể có: `bien_dong.shp` và các tệp thành phần, `lop_bie
 
 `areas` là `null`. `result.images` liệt kê ảnh đã phân tích, tệp PNG/JSON, số liệu theo pixel và lỗi từng ảnh nếu có. Có thể có `thong_ke.json`. Ảnh lỗi riêng lẻ không ngăn các ảnh khác chạy; nếu tất cả ảnh lỗi, job `failed`. Không có đầu ra SHP hoặc diện tích thực địa.
 
+## 5b. Sentinel-2 và khóa Earth Engine
+
+Mọi route cần đăng nhập (cookie phiên) trừ khi ghi khác. Lỗi trả JSON `{"error": "..."}`.
+
+### `GET /api/sentinel2/scenes`
+Tham số: `date` (YYYY-MM-DD), `aoi` (GeoJSON Polygon/MultiPolygon, kinh độ 106–107, vĩ độ 20–21, diện tích ≤ 0,05 độ², ≤ 2000 đỉnh, nằm trong ranh giới nghiên cứu), `limit`. Trả `items`: các cảnh ứng viên quanh ngày, kèm mây trong ranh, độ phủ, B4. Không lọc theo ngưỡng.
+
+### `GET /api/sentinel2/pair`
+Tham số: `date`, `aoi`, `cloud_threshold` (0–100, mặc định 10). Chọn cặp cảnh năm hiện tại và năm trước theo ngày gần nhất trong ±45 ngày, mây AOI ≤ ngưỡng, phủ ≥ 99%, B4 ≤ 0,025 và điều kiện triều (triều xuống hoặc ≤ P30 mùa, Open-Meteo Marine).
+- 200: `before`, `after` (ngày, `scene_id`, mây, phủ, `b4_median`, `tide_level_m`, `tide_rate_m_per_hour`), `cloud_threshold_used`, `b4_core`.
+- 400: tham số sai, ngưỡng ngoài 0–100, AOI sai hoặc nằm ngoài ranh giới.
+- 422: không có cặp đủ điều kiện; lỗi nêu tiêu chí và các cảnh gần nhất kèm số liệu.
+- 503: Earth Engine chưa cấu hình, hoặc không có dữ liệu triều.
+
+### `POST /api/jobs` với `job_type = "sentinel2"`
+`params`: `aoi`, `target_date`, `cloud_threshold` (hoặc cặp cảnh đã chọn). Việc chạy bằng Earth Engine; phân loại bằng Random Forest huấn luyện lại từ mẫu của thầy (500 cây, seed 42), đầu ra là nhãn lớp, không phải xác suất. Tải tệp `GET /api/jobs/{id}/files/{name}`, `name` chỉ thuộc danh sách cho phép: `s2_truoc.png`, `s2_sau.png`, `s2_bien_dong.png`, `s2_thong_ke.json`, `s2_thong_ke.csv`, `s2_bien_dong.geojson`, `s2_vung_bien_dong.{csv,txt,shp,shx,dbf,prj,cpg,kml,kmz}`. Tên khác trả 400 hoặc 404.
+
+### Khóa Earth Engine của người dùng
+- `PUT /api/profile/earth-engine`: thân `{project, service_account_json}` (≤ 64 KB). Server mã hóa (Fernet, khóa riêng từng người dùng dẫn xuất bằng HKDF từ `CDS_SECRETS_KEY`) rồi lưu bản mã. Chỉ nhận qua HTTPS hoặc loopback; khác thì 400 (trừ khi đặt `CDS_ALLOW_INSECURE_SECRETS=1`, chỉ dùng thử cục bộ).
+- `GET /api/profile/earth-engine`: chỉ trả `configured`, `fingerprint`, `project`; không bao giờ trả khóa.
+- `DELETE /api/profile/earth-engine`: xóa khóa đã lưu.
+
 ## 6. Route ngoài phạm vi
 
 Các route `/api/library`, `/api/regions/*`, `/api/sentinel2/*`, `/api/auth/tbu/*` và route đồng bộ TBU không tồn tại trong phiên bản này. Không dùng các trường metadata địa giới để suy ra có danh mục hoặc xác thực tỉnh/huyện.
