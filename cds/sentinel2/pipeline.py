@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import json
+import math
 import os
 import re
 import threading
@@ -533,6 +534,82 @@ def _download_preview(image, palette: list[str], minimum: int, maximum: int, geo
     except Exception as exc:
         raise RuntimeError(f"Earth Engine preview is invalid ({type(exc).__name__}).") from None
     output.write_bytes(data)
+
+
+SCENE_DOWNLOAD_MAX_BYTES = 30 * 1024 * 1024
+SCENE_GEOTIFF_BANDS = ("B2", "B3", "B4", "B8")
+SCENE_TRUE_COLOR_BANDS = ("B4", "B3", "B2")
+SCENE_SCALES_METERS = (10, 20, 30, 60)
+
+
+def _download_bytes(url: str, limit: int) -> bytes:
+    try:
+        request = Request(url, headers={"User-Agent": "CDS Sentinel-2"})
+        with urlopen(request, timeout=DOWNLOAD_TIMEOUT_SECONDS) as response:
+            data = response.read(limit + 1)
+    except Exception as exc:
+        raise RuntimeError(f"Earth Engine download failed ({type(exc).__name__}).") from None
+    if not data or len(data) > limit:
+        raise RuntimeError("Earth Engine download has invalid size.")
+    return data
+
+
+def scene_image(
+    scene_id: str,
+    scene_date: str,
+    aoi: dict[str, Any],
+    kind: str,
+    credentials_info: dict[str, Any] | None = None,
+    project: str | None = None,
+) -> tuple[bytes, str, str]:
+    """Return (data, media_type, extension) of a selected scene clipped to the AOI.
+
+    kind "preview" is a true-colour PNG; kind "geotiff" is an Int16 GeoTIFF of B2, B3, B4 and B8.
+    """
+    if kind not in ("preview", "geotiff"):
+        raise ValueError("Unsupported scene image kind.")
+
+    with _initialization_lock:
+        ee = _earth_engine(credentials_info, project)
+        geometry = _geometry(ee, aoi)
+        image, _info = _select_scene(ee, ee.ImageCollection(S2_COLLECTION), scene_id, scene_date, geometry)
+        if kind == "preview":
+            visual = image.select(list(SCENE_TRUE_COLOR_BANDS)).clip(geometry).visualize(min=0, max=3000, gamma=1.2)
+            url = visual.getThumbURL({"region": geometry, "dimensions": 1024, "format": "png"})
+            data = _download_bytes(url, MAX_PREVIEW_BYTES)
+            try:
+                with Image.open(BytesIO(data)) as preview:
+                    if preview.format != "PNG":
+                        raise RuntimeError("Earth Engine preview is not a PNG.")
+                    preview.verify()
+            except Exception as exc:
+                raise RuntimeError(f"Earth Engine preview is invalid ({type(exc).__name__}).") from None
+            return data, "image/png", "png"
+
+        west, south, east, north = _bounds_degrees(geometry.bounds().getInfo())
+        width_m = (east - west) * 111_320 * math.cos(math.radians((north + south) / 2))
+        height_m = (north - south) * 110_540
+        bytes_per_pixel = 2 * len(SCENE_GEOTIFF_BANDS)
+        scale = next(
+            (
+                candidate
+                for candidate in SCENE_SCALES_METERS
+                if (width_m / candidate) * (height_m / candidate) * bytes_per_pixel <= SCENE_DOWNLOAD_MAX_BYTES * 0.8
+            ),
+            None,
+        )
+        if scale is None:
+            raise ValueError("AOI is too large to download as GeoTIFF; choose a smaller area.")
+        bands = image.select(list(SCENE_GEOTIFF_BANDS)).clip(geometry).toInt16()
+        url = bands.getDownloadURL({"region": geometry, "scale": scale, "crs": CRS, "format": "GEO_TIFF"})
+        return _download_bytes(url, SCENE_DOWNLOAD_MAX_BYTES), "image/tiff", f"{scale}m.tif"
+
+
+def _bounds_degrees(bounds: dict[str, Any]) -> tuple[float, float, float, float]:
+    ring = bounds["coordinates"][0]
+    lons = [float(point[0]) for point in ring]
+    lats = [float(point[1]) for point in ring]
+    return min(lons), min(lats), max(lons), max(lats)
 
 
 def _number(value: Any) -> float:
