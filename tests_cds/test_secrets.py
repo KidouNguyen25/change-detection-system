@@ -123,8 +123,9 @@ def test_put_ok_loopback_and_get_status_only(loopback_client):
     r = loopback_client.get("/api/profile/earth-engine")
     assert r.status_code == 200
     body = r.json()
-    assert set(body) <= {"configured", "fingerprint", "project"}
+    assert set(body) <= {"configured", "fingerprint", "project", "unreadable"}
     assert body["configured"] is True
+    assert body["unreadable"] is False
     assert body["project"] == "fake-project-id"
     assert re.fullmatch(r"[0-9a-f]{16}", body["fingerprint"])
     assert "PRIVATE KEY" not in r.text
@@ -237,3 +238,42 @@ def test_scenes_without_key_does_not_500(monkeypatch, loopback_client):
     )
     r = loopback_client.get("/api/sentinel2/scenes", params={"date": "2026-01-14", "aoi": aoi})
     assert r.status_code != 500
+
+
+def test_unreadable_stored_credentials_marks_profile_and_raises(loopback_client, monkeypatch):
+    name = make_user()
+    assert login(loopback_client, name).status_code == 200
+    assert put_secret(loopback_client, fake_sa()).status_code == 200
+
+    new_master_key = Fernet.generate_key().decode()
+    monkeypatch.setenv("CDS_SECRETS_KEY", new_master_key)
+
+    r = loopback_client.get("/api/profile/earth-engine")
+    assert r.status_code == 200
+    data = r.json()
+    assert data["configured"] is False
+    assert data["unreadable"] is True
+    assert data["project"] == "fake-project-id"
+    assert "PRIVATE KEY" not in r.text
+
+    uid = user_id(name)
+    with pytest.raises(cds_secrets.UnreadableSecretError) as exc_info:
+        cds_secrets.get_user_ee_credentials(uid)
+    assert "không còn đọc được" in str(exc_info.value)
+    assert "PRIVATE KEY" not in str(exc_info.value)
+
+
+def test_corrupted_ciphertext_marks_profile_unreadable(loopback_client):
+    name = make_user()
+    assert login(loopback_client, name).status_code == 200
+    assert put_secret(loopback_client, fake_sa()).status_code == 200
+
+    uid = user_id(name)
+    with connect() as conn:
+        conn.execute("UPDATE user_secrets SET ciphertext = 'corrupted-data' WHERE user_id = %s", (uid,))
+
+    r = loopback_client.get("/api/profile/earth-engine")
+    assert r.status_code == 200
+    data = r.json()
+    assert data["configured"] is False
+    assert data["unreadable"] is True
