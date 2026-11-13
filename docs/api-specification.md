@@ -234,10 +234,11 @@ Mọi route cần đăng nhập (cookie phiên) trừ khi ghi khác. Lỗi trả
 Tham số: `date` (YYYY-MM-DD), `aoi` (GeoJSON Polygon/MultiPolygon, kinh độ 106–107, vĩ độ 20–21, diện tích ≤ 0,05 độ², ≤ 2000 đỉnh, nằm trong ranh giới nghiên cứu), `limit`. Trả `items`: các cảnh ứng viên quanh ngày, kèm mây trong ranh, độ phủ, B4. Không lọc theo ngưỡng.
 
 ### `GET /api/sentinel2/pair`
-Tham số: `date`, `aoi`, `cloud_threshold` (0–100, mặc định 10). Chọn cặp cảnh năm hiện tại và năm trước theo ngày gần nhất trong ±45 ngày, mây AOI ≤ ngưỡng, phủ ≥ 99%, B4 ≤ 0,025 và điều kiện triều (triều xuống hoặc ≤ P30 mùa, Open-Meteo Marine).
-- 200: `before`, `after` (ngày, `scene_id`, mây, phủ, `b4_median`, `tide_level_m`, `tide_rate_m_per_hour`), `cloud_threshold_used`, `b4_core`.
+Tham số: `date`, `aoi`, `cloud_threshold` (0–100, mặc định 20). Chọn cặp cảnh năm hiện tại và năm trước theo ngày gần nhất trong ±60 ngày, mây AOI ≤ ngưỡng, phủ ≥ 99%, ≥ 95% điểm mẫu sạch và điều kiện triều (mực triều thuộc 30% thấp nhất trong ±60 ngày, Open-Meteo Marine).
+- 200: `before`, `after` (ngày, `scene_id`, mây, phủ, `sample_clean_pct`, `tide_level_m`, `tide_rate_m_per_hour`, `tide_percentile`), `cloud_threshold_used`, `tide_delta_m`, `tide_source`, `tide_notice`, `tide_rule_met` (boolean), `fallback` (boolean), `warnings` (mảng chuỗi). Khi cả hai cảnh đạt triều thấp thì `tide_rule_met: true`, `fallback: false`, `warnings: []`. Khi không có cặp đạt điều kiện triều, chọn cặp gần nhất chỉ bỏ điều kiện triều và trả 200 kèm `tide_rule_met: false`, `fallback: true` và `warnings` nêu rõ cảnh báo triều không thấp kèm phân vị triều của từng cảnh.
 - 400: tham số sai, ngưỡng ngoài 0–100, AOI sai hoặc nằm ngoài ranh giới.
-- 422: không có cặp đủ điều kiện; lỗi nêu tiêu chí và các cảnh gần nhất kèm số liệu.
+- 409: khóa Earth Engine đã lưu không còn đọc được (vào Hồ sơ và tải lại tệp JSON khóa).
+- 422: không có cảnh nào đạt tiêu chí chất lượng ảnh (mây, phủ, điểm mẫu sạch); lỗi nêu tiêu chí và các cảnh gần nhất kèm số liệu.
 - 503: Earth Engine chưa cấu hình, hoặc không có dữ liệu triều.
 
 ### `POST /api/jobs` với `job_type = "sentinel2"`
