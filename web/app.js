@@ -423,7 +423,7 @@ function newSentinel2Page() {
             <label for="cloud-threshold-number" style="margin:0">Ngưỡng mây (%)</label>
             <input id="cloud-threshold-number" type="number" min="0" max="100" step="1" value="20" style="max-width:90px">
             <input id="cloud-threshold-range" type="range" min="0" max="100" step="1" value="20" style="max-width:220px">
-            <span style="font-size:12px;color:var(--muted)">Ngưỡng mây tối đa trong ranh giới (mặc định 20%, quy trình của thầy)</span>
+            <span style="font-size:12px;color:var(--muted)">Ngưỡng mây tối đa trong ranh giới</span>
           </div>
           <div id="pair-result-box" style="margin-top:12px" aria-live="polite" role="status">
             <span style="font-size:12px;color:var(--muted)">Chọn ngày và nhấn "Tìm cặp cảnh tối ưu" để hệ thống tự động lọc cảnh ít mây (&le;20%), triều thấp theo Open-Meteo, hiện cả cảnh năm trước.</span>
