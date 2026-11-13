@@ -426,6 +426,10 @@ function newSentinel2Page() {
             <textarea id="aoi" rows="5" spellcheck="false" class="mono" aria-describedby="aoi-hint">${esc(DEFAULT_S2_AOI)}</textarea>
             <small id="aoi-hint" style="color:var(--muted)">Định dạng GeoJSON Polygon hoặc MultiPolygon, tọa độ [Kinh độ, Vĩ độ]</small>
           </div>
+          <div class="aoi-preview-wrap" id="aoi-preview-wrap">
+            <div id="aoi-preview-map" class="aoi-preview-map" aria-label="Bản đồ xem trước vùng nghiên cứu"></div>
+            <div id="aoi-preview-meta" class="aoi-preview-meta" aria-live="polite"></div>
+          </div>
         </div>
         <div class="full glass-box">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px">
@@ -459,10 +463,79 @@ function newSentinel2Page() {
     });
     $('#aoi-panel-file').hidden = mode !== 'file';
     $('#aoi-panel-paste').hidden = mode !== 'paste';
+    if (aoiMap) aoiMap.invalidateSize();
   };
   document.querySelectorAll('[data-aoi-mode]').forEach((btn) => {
     btn.onclick = () => setAoiMode(btn.dataset.aoiMode);
   });
+
+  let aoiMap = null;
+  let aoiLayer = null;
+  let aoiSourceName = 'Mặc định (Thái Thụy)';
+
+  const ringAreaM2 = (ring) => {
+    if (!Array.isArray(ring) || ring.length < 3) return 0;
+    const rad = Math.PI / 180;
+    const r = 6378137;
+    let sum = 0;
+    for (let i = 0; i < ring.length - 1; i++) {
+      const [lng1, lat1] = ring[i];
+      const [lng2, lat2] = ring[i + 1];
+      sum += (lng2 - lng1) * rad * (2 + Math.sin(lat1 * rad) + Math.sin(lat2 * rad));
+    }
+    return Math.abs(sum) * r * r / 2;
+  };
+
+  const ringVertices = (ring) => {
+    if (!Array.isArray(ring) || ring.length === 0) return 0;
+    const first = ring[0];
+    const last = ring[ring.length - 1];
+    const closed = ring.length > 1 && first[0] === last[0] && first[1] === last[1];
+    return closed ? ring.length - 1 : ring.length;
+  };
+
+  const computeAoiMetrics = (geom) => {
+    const polys = geom.type === 'Polygon' ? [geom.coordinates] : geom.coordinates;
+    let vertices = 0;
+    let areaM2 = 0;
+    for (const poly of polys) {
+      if (!Array.isArray(poly) || poly.length === 0) continue;
+      vertices += ringVertices(poly[0]);
+      areaM2 += ringAreaM2(poly[0]);
+      for (let i = 1; i < poly.length; i++) {
+        vertices += ringVertices(poly[i]);
+        areaM2 -= ringAreaM2(poly[i]);
+      }
+    }
+    return { vertices, areaHa: Math.max(0, areaM2) / 10000 };
+  };
+
+  const updateAoiPreview = (geom) => {
+    const meta = $('#aoi-preview-meta');
+    const mapHost = $('#aoi-preview-map');
+    if (!geom) {
+      meta.innerHTML = `<span class="err">AOI không hợp lệ, chưa thể vẽ xem trước.</span>`;
+      if (aoiLayer && aoiMap) { aoiMap.removeLayer(aoiLayer); aoiLayer = null; }
+      return;
+    }
+    const { vertices, areaHa } = computeAoiMetrics(geom);
+    meta.innerHTML = `<span>Nguồn: <b>${esc(aoiSourceName)}</b></span><span>Số đỉnh: <b>${fmt(vertices, 0)}</b></span><span>Diện tích: <b>${fmt(areaHa, 2)} ha</b></span>`;
+    const leaflet = window.L;
+    if (!leaflet || !mapHost) return;
+    if (!aoiMap) {
+      aoiMap = leaflet.map(mapHost, { attributionControl: false }).setView([20.54, 106.57], 11);
+      leaflet.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+        { maxZoom: 20 },
+      ).addTo(aoiMap);
+    }
+    if (aoiLayer) aoiMap.removeLayer(aoiLayer);
+    aoiLayer = leaflet.geoJSON(geom, {
+      style: { color: '#22D3EE', weight: 2, fillColor: '#22D3EE', fillOpacity: 0.16 },
+    }).addTo(aoiMap);
+    const bounds = aoiLayer.getBounds();
+    if (bounds && bounds.isValid()) aoiMap.fitBounds(bounds, { padding: [16, 16] });
+  };
 
   $('#aoi-file').addEventListener('change', async (event) => {
     const file = event.target.files && event.target.files[0];
@@ -473,6 +546,8 @@ function newSentinel2Page() {
     try {
       const data = await api.uploadAoiFile(file);
       $('#aoi').value = JSON.stringify(data.aoi);
+      aoiSourceName = file.name;
+      updateAoiPreview(data.aoi);
       status.textContent = `Đã nạp vùng từ tệp ${file.name}.`;
     } catch (err) {
       status.style.color = 'var(--danger)';
@@ -480,6 +555,23 @@ function newSentinel2Page() {
       event.target.value = '';
     }
   });
+
+  $('#aoi').addEventListener('input', () => {
+    aoiSourceName = 'Dán GeoJSON';
+    try {
+      const parsed = JSON.parse($('#aoi').value);
+      if (parsed && ['Polygon', 'MultiPolygon'].includes(parsed.type)) updateAoiPreview(parsed);
+      else updateAoiPreview(null);
+    } catch {
+      updateAoiPreview(null);
+    }
+  });
+
+  try {
+    updateAoiPreview(JSON.parse($('#aoi').value));
+  } catch {
+    updateAoiPreview(null);
+  }
 
   const parseAoi = () => {
     try {

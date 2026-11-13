@@ -232,6 +232,10 @@ dd{margin:0;color:var(--text)}
 .mono{font-variant-numeric:tabular-nums}
 .btn.dl{height:36px}
 .s2-loading{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:var(--r-ctrl);border:1px solid var(--border);background:var(--card)}
+.aoi-preview-wrap{margin-top:12px;display:flex;flex-direction:column;gap:8px}
+.aoi-preview-map{height:220px;border-radius:var(--r-ctrl);border:1px solid var(--border);overflow:hidden;background:rgba(6,10,16,.45)}
+.aoi-preview-meta{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.aoi-preview-meta b{color:var(--text)}
 .s2-loading-row{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:500;color:var(--text)}
 .s2-spinner{width:14px;height:14px;border-radius:50%;border:2px solid var(--border);border-top-color:var(--accent);animation:s2Spin .8s linear infinite;flex:0 0 auto}
 .s2-progress-track{height:4px;border-radius:999px;background:rgba(255,255,255,.12);overflow:hidden}
