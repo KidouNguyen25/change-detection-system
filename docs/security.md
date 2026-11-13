@@ -67,6 +67,10 @@ Hệ thống xử lý dữ liệu cá nhân ở mức tên đăng nhập, ngư�
 | T-20 | Từ chối dịch vụ | Dùng hết hạn mức Earth Engine | Trung bình | Giới hạn vùng, cảnh báo 50 tile |
 | T-21 | Leo thang | Người dùng xóa job của người khác | Cao | SEC-09 |
 | T-22 | Leo thang | Tệp ảnh độc khai thác lỗ hổng thư viện đọc ảnh | Trung bình | SEC-14, SEC-16, SEC-19, SEC-23 |
+| T-23 | Lộ thông tin | Khóa EE lộ qua lỗi API hoặc log | Cao | SEC-24 |
+| T-24 | Sửa đổi | AOI độc hại (đỉnh >2000, tự giao, ngoài ranh) gây lỗi hoặc truy cập vùng cấm | Cao | SEC-25 |
+| T-25 | Sửa đổi | Tải tệp không trong whitelist Sentinel-2 (path traversal) | Cao | SEC-26 |
+| T-26 | Leo thang | Người dùng giải mã khóa EE của người dùng khác | Cao | SEC-27 |
 
 ## 5. Biện pháp kiểm soát
 
@@ -97,6 +101,11 @@ Các ca `TC-SEC` được định nghĩa ở mục 6. Các ca khác nằm trong 
 | SEC-21 | Ghi nhật ký đăng nhập, liên kết, xóa job: ai, khi nào, kết quả | NFR-27 | TC-SEC-11 |
 | SEC-22 | Chỉ dùng truy vấn có tham số qua SQLAlchemy | NFR-28 | TC-SEC-12 |
 | SEC-23 | CI chạy `pip-audit`, `gitleaks`; cập nhật thư viện đọc ảnh khi có lỗ hổng | NFR-13 | [CI](ci.md) job `security` |
+| SEC-24 | Khóa EE mã hóa Fernet per-user (HKDF từ `CDS_SECRETS_KEY`); chỉ lưu ciphertext; GET chỉ trả `configured`, `fingerprint`, `project`; PUT bắt buộc HTTPS (trừ loopback); lỗi không phản chiếu khóa | NFR-20, NFR-21, NFR-22 | TC-S2-08, TC-S2-09, TC-S2-10, TC-SEC-02 |
+| SEC-25 | Ngưỡng mây AOI giới hạn 0–100%; ngoài phạm vi trả 400 | NFR-23 | TC-S2-02, TC-S2-03, TC-S2-11 |
+| SEC-26 | AOI Sentinel-2 kiểm tra GeoJSON hợp lệ, ranh giới Thai Thuy, đỉnh ≤2000, không tự giao; sai trả 400 | NFR-24 | TC-S2-12 |
+| SEC-27 | Tải tệp kết quả Sentinel-2 chỉ cho phép whitelist tên tệp (`s2_*.png`, `.json`, `.csv`, `.geojson`, `.shp`, `.kml`, `.kmz`); khác trả 400 | NFR-25 | TC-S2-13, TC-S2-14 |
+| SEC-28 | Ciphertext EE cô lập per-user (khóa riêng HKDF); user A không giải mã được ciphertext user B | NFR-26 | TC-S2-08 |
 
 ## 6. Ca kiểm thử bảo mật bổ sung
 
@@ -114,6 +123,15 @@ Các ca `TC-SEC` được định nghĩa ở mục 6. Các ca khác nằm trong 
 | TC-SEC-10 | SEC-20 | I | Đăng nhập lại; đọc DB | Phiên mới khác phiên cũ; DB chỉ có SHA-256 |
 | TC-SEC-11 | SEC-21 | I | Đăng nhập, liên kết, xóa job | Có bản ghi nhật ký, không chứa bí mật |
 | TC-SEC-12 | SEC-22 | I | Gửi `' OR 1=1 --` vào tham số lọc | Không có truy vấn ngoài ý muốn |
+| TC-S2-02 | SEC-25 | U | Gọi `pair` với `cloud_threshold=-1` hoặc `101` | `400` |
+| TC-S2-03 | SEC-25 | U | Gọi `pair` với `cloud_threshold=NaN` | `400` |
+| TC-S2-11 | SEC-25 | U | Gọi `pair` với `cloud_threshold=150` | `400` |
+| TC-S2-12 | SEC-26 | U | Gọi `pair` với AOI GeoJSON sai (Point, đỉnh >2000, tự giao, ngoài ranh) | `400` |
+| TC-S2-13 | SEC-27 | I | Tải tệp không trong whitelist Sentinel-2 (`evil.exe`, `../etc/passwd`) | `400` |
+| TC-S2-14 | SEC-27 | I | Tải tệp trong whitelist (`.png`, `.json`, `.csv`, `.geojson`, `.shp`, `.kml`, `.kmz`) | Không `400` (có thể `404` nếu chưa có file) |
+| TC-S2-08 | SEC-28 | I | PUT EE key user A, GET user B credentials | User B `get_user_ee_credentials` trả `None` |
+| TC-S2-09 | SEC-24 | I | GET `/api/profile/earth-engine` sau khi PUT | Chỉ `configured`, `fingerprint`, `project`; không có khóa |
+| TC-S2-10 | SEC-24 | I | PUT EE key qua HTTP remote (không phải loopback) | `400` |
 
 ## 7. Quản lý bí mật
 
