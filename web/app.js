@@ -626,17 +626,9 @@ function profilePage() {
         <div id="ee-status" role="status" aria-live="polite"><p>Đang kiểm tra trạng thái...</p></div>
         <form class="keys-form" id="ee-form" novalidate style="display:flex;flex-direction:column;gap:12px;align-items:stretch">
           <div class="k-name">
-            <label for="ee-project">Google Cloud Project ID</label>
-            <input id="ee-project" type="text" autocomplete="off" spellcheck="false" placeholder="vd: ee-my-project" required aria-required="true">
-          </div>
-          <div class="k-name">
-            <label for="ee-client-email">Client email (Service Account)</label>
-            <input id="ee-client-email" type="email" autocomplete="off" spellcheck="false" placeholder="vd: my-sa@my-project.iam.gserviceaccount.com" required aria-required="true">
-          </div>
-          <div class="k-name" style="flex-direction:column;align-items:stretch">
-            <label for="ee-private-key">Private key</label>
-            <textarea id="ee-private-key" rows="6" placeholder="-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC...\n-----END PRIVATE KEY-----" spellcheck="false" style="font-family:monospace;font-size:12px" required aria-required="true" aria-describedby="ee-hint"></textarea>
-            <small id="ee-hint" style="color:var(--muted)">Dạng PKCS#8, bắt đầu bằng BEGIN PRIVATE KEY</small>
+            <label for="ee-file">Tệp khóa JSON của tài khoản dịch vụ Google (service account)</label>
+            <input id="ee-file" type="file" accept=".json,application/json" aria-describedby="ee-file-info">
+            <small id="ee-file-info" role="status" aria-live="polite" style="color:var(--muted)">Chọn tệp .json tải từ Google Cloud (Keys, Add key, JSON). Hệ thống tự đọc dự án và email trong tệp.</small>
           </div>
           <div style="font-size:12px;color:var(--muted);line-height:1.4">
             Khóa được mã hóa an toàn trên máy chủ và chỉ dùng khi phân tích Sentinel-2. Khóa không bao giờ hiển thị lại sau khi lưu. Khuyến nghị chỉ gửi qua kết nối bảo mật HTTPS.
@@ -793,9 +785,8 @@ function bindKeys() {
 function bindEarthEngine() {
   const statusEl = $('#ee-status');
   const formEl = $('#ee-form');
-  const projectEl = $('#ee-project');
-  const clientEmailEl = $('#ee-client-email');
-  const privateKeyEl = $('#ee-private-key');
+  const fileEl = $('#ee-file');
+  const fileInfoEl = $('#ee-file-info');
   const errEl = $('#ee-err');
   const msgEl = $('#ee-msg');
   const saveBtn = $('#btn-ee-save');
@@ -810,7 +801,7 @@ function bindEarthEngine() {
       </div>`;
     } else {
       const proj = currentSecret.project || currentSecret.ee_project || '(Chưa rõ)';
-      const fp = currentSecret.key_fingerprint || '(Không có)';
+      const fp = currentSecret.fingerprint || currentSecret.key_fingerprint || '(Không có)';
       statusEl.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;padding:12px;background:var(--card);border-radius:2px">
         <div style="display:flex;flex-direction:column;gap:4px;font-size:12px">
           <div style="display:flex;align-items:center;gap:8px">
@@ -849,63 +840,55 @@ function bindEarthEngine() {
     }
   };
 
-  const buildServiceAccountJson = () => {
-    const project = projectEl.value.trim();
-    const clientEmail = clientEmailEl.value.trim();
-    const privateKey = privateKeyEl.value.trim();
-    if (!project || !clientEmail || !privateKey) return null;
-    return JSON.stringify({
-      type: 'service_account',
-      project_id: project,
-      client_email: clientEmail,
-      private_key: privateKey,
-    });
+  let pending = null; // {project, json} đọc từ tệp, chỉ giữ trong bộ nhớ trang
+
+  const readKeyFile = async (file) => {
+    if (file.size > 64 * 1024) throw new Error('Tệp quá lớn (tối đa 64 KB), có vẻ không phải khóa service account.');
+    let data;
+    try { data = JSON.parse(await file.text()); }
+    catch { throw new Error('Tệp không phải JSON hợp lệ.'); }
+    if (!data || data.type !== 'service_account') throw new Error('Đây không phải tệp khóa service account (thiếu "type": "service_account").');
+    const missing = ['project_id', 'client_email', 'private_key'].filter((k) => typeof data[k] !== 'string' || !data[k].trim());
+    if (missing.length) throw new Error('Tệp thiếu trường: ' + missing.join(', ') + '.');
+    if (!data.private_key.includes('BEGIN PRIVATE KEY')) throw new Error('private_key không hợp lệ (thiếu BEGIN PRIVATE KEY).');
+    return { project: data.project_id.trim(), email: data.client_email.trim(), json: JSON.stringify(data) };
   };
 
-  const validateInputs = () => {
-    const project = projectEl.value.trim();
-    const clientEmail = clientEmailEl.value.trim();
-    const privateKey = privateKeyEl.value.trim();
-    if (!project) {
-      errEl.textContent = 'Vui lòng nhập Google Cloud Project ID.';
-      projectEl.focus();
-      return false;
+  fileEl.onchange = async () => {
+    errEl.textContent = '';
+    msgEl.textContent = '';
+    pending = null;
+    saveBtn.disabled = true;
+    const file = fileEl.files && fileEl.files[0];
+    if (!file) return;
+    try {
+      const key = await readKeyFile(file);
+      pending = key;
+      fileInfoEl.textContent = `Đã đọc tệp: dự án ${key.project}, tài khoản ${key.email}. Bấm Lưu để mã hóa và lưu.`;
+      saveBtn.disabled = false;
+    } catch (ex) {
+      fileEl.value = '';
+      fileInfoEl.textContent = 'Chọn tệp .json tải từ Google Cloud (Keys, Add key, JSON).';
+      errEl.textContent = ex.message;
     }
-    if (!clientEmail) {
-      errEl.textContent = 'Vui lòng nhập Client email (Service Account).';
-      clientEmailEl.focus();
-      return false;
-    }
-    if (!privateKey) {
-      errEl.textContent = 'Vui lòng nhập Private key.';
-      privateKeyEl.focus();
-      return false;
-    }
-    if (!privateKey.includes('BEGIN PRIVATE KEY')) {
-      errEl.textContent = 'Private key không hợp lệ (thiếu BEGIN PRIVATE KEY).';
-      privateKeyEl.focus();
-      return false;
-    }
-    return true;
   };
+  saveBtn.disabled = true;
 
   formEl.onsubmit = async (e) => {
     e.preventDefault();
     errEl.textContent = '';
     msgEl.textContent = '';
-    if (!validateInputs()) return;
-
-    const serviceAccountJson = buildServiceAccountJson();
+    if (!pending) { errEl.textContent = 'Vui lòng chọn tệp khóa JSON.'; return; }
     saveBtn.disabled = true;
     try {
-      await api.saveEarthEngineSecret(projectEl.value.trim(), serviceAccountJson);
+      await api.saveEarthEngineSecret(pending.project, pending.json);
       msgEl.textContent = 'Đã lưu khóa Earth Engine thành công.';
-      clientEmailEl.value = '';
-      privateKeyEl.value = '';
+      pending = null;
+      fileEl.value = '';
+      fileInfoEl.textContent = 'Chọn tệp .json tải từ Google Cloud (Keys, Add key, JSON).';
       await loadStatus();
     } catch (ex) {
       errEl.textContent = ex.message;
-    } finally {
       saveBtn.disabled = false;
     }
   };
