@@ -141,6 +141,12 @@ def get_tide_series(start_date: date | str, end_date: date | str) -> tuple[TideS
     if end < start:
         raise ValueError("Tide range end must not precede start.")
 
+    # Cap end date at today + 15 days to avoid Open-Meteo 503 for future dates
+    today = date.today()
+    max_end = today + timedelta(days=15)
+    if end > max_end.isoformat():
+        end = max_end.isoformat()
+
     key = (start, end)
     now = time.monotonic()
     with _CACHE_LOCK:
@@ -431,7 +437,10 @@ def _tide_qualified_candidates(
 
     qualified = []
     for scene in scenes:
-        context = tide_at_capture(samples, scene["_capture_datetime"])
+        try:
+            context = tide_at_capture(samples, scene["_capture_datetime"])
+        except TideDataUnavailable:
+            continue
         percentile = tide_percentile(samples, scene["_capture_datetime"], context.sea_level_m)
         if percentile is None or percentile > MAX_TIDE_PERCENTILE:
             continue
