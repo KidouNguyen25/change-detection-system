@@ -179,8 +179,9 @@ function newPage() {
       <div class="info"><h2>Thông tin việc</h2>
         <div class="full"><label for="ten">Tên việc</label><input id="ten" type="text"></div>
         <div class="full"><label for="khu">Khu vực</label><input id="khu" type="text"></div>
-        <div><label for="tinh">Tỉnh</label><select id="tinh"><option value="">Chọn tỉnh</option></select></div>
-        <div><label for="huyen">Huyện</label><select id="huyen"><option value="">Chọn huyện</option></select></div>
+        <div><label for="tinh">Tỉnh</label><select id="tinh"><option value="">Đang tải…</option></select></div>
+        <div><label for="huyen">Huyện</label><select id="huyen" disabled><option value="">Chọn huyện</option></select></div>
+        <small id="region-status" role="status" aria-live="polite" style="display:block;grid-column:1/-1;color:var(--muted)">Đang tải…</small>
         ${dateField('ngay-truoc', 'Ngày chụp ảnh trước')}${dateField('ngay-sau', 'Ngày chụp ảnh sau')}
         ${field('nguoi', 'Người thực hiện', 'text', `value="${esc(user.display_name || '')}"`)}${field('donvi', 'Đơn vị công tác')}
         <div class="full"><label for="ghichu">Ghi chú</label><textarea id="ghichu" rows="2" placeholder="Không bắt buộc"></textarea></div>
@@ -242,14 +243,37 @@ function newPage() {
   $('#ten').oninput = check;
 
   // tỉnh, huyện
+  const tinhEl = $('#tinh');
+  const huyenEl = $('#huyen');
+  const regionStatus = $('#region-status');
   api.provinces().then((list) => {
-    $('#tinh').innerHTML = '<option value="">Chọn tỉnh</option>' + list.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
-  }).catch(() => {});
-  $('#tinh').onchange = async () => {
-    const id = $('#tinh').value;
-    $('#huyen').innerHTML = '<option value="">Chọn huyện</option>';
-    if (!id) return;
-    try { $('#huyen').innerHTML += (await api.districts(id)).map((d) => `<option value="${d.id}">${esc(d.name)}</option>`).join(''); } catch { /* bỏ qua */ }
+    tinhEl.innerHTML = '<option value="">Chọn tỉnh</option>' + list.map((p) => `<option value="${esc(p.code ?? p.id)}">${esc(p.name)}</option>`).join('');
+    regionStatus.style.color = 'var(--muted)';
+    regionStatus.textContent = '';
+  }).catch(() => {
+    tinhEl.innerHTML = '<option value="">Chọn tỉnh</option>';
+    regionStatus.style.color = 'var(--danger)';
+    regionStatus.textContent = 'Không tải được danh sách tỉnh thành. Bạn vẫn có thể gửi việc mà không cần chọn tỉnh/huyện.';
+  });
+  tinhEl.onchange = async () => {
+    const code = tinhEl.value;
+    huyenEl.innerHTML = '<option value="">Chọn huyện</option>';
+    huyenEl.disabled = true;
+    regionStatus.style.color = 'var(--muted)';
+    regionStatus.textContent = '';
+    if (!code) return;
+    huyenEl.innerHTML = '<option value="">Đang tải…</option>';
+    regionStatus.textContent = 'Đang tải…';
+    try {
+      const list = await api.districts(code);
+      huyenEl.innerHTML = '<option value="">Chọn huyện</option>' + list.map((d) => `<option value="${esc(d.code ?? d.id)}">${esc(d.name)}</option>`).join('');
+      huyenEl.disabled = false;
+      regionStatus.textContent = '';
+    } catch {
+      huyenEl.innerHTML = '<option value="">Chọn huyện</option>';
+      regionStatus.style.color = 'var(--danger)';
+      regionStatus.textContent = 'Không tải được danh sách quận huyện. Bạn vẫn có thể gửi việc mà không cần chọn huyện.';
+    }
   };
 
   const validateUavDate = (id) => {
