@@ -27,12 +27,12 @@ MAX_AOI_CLOUD_PCT = 20.0
 MIN_AOI_COVERAGE_PCT = 99.0
 MIN_SAMPLE_CLEAN_PCT = 95.0
 MAX_TIDE_PERCENTILE = 30.0
-TIDE_WINDOW_HOURS = 12
 TIDE_SOURCE = "Open-Meteo Marine"
 TIDE_MODEL_NOTICE = "Số liệu triều là ước tính mô hình; độ chính xác khu vực ven bờ bị hạn chế."
 TIDE_CACHE_TTL_SECONDS = 6 * 60 * 60
 TIDE_REQUEST_TIMEOUT_SECONDS = 20
 TIDE_MAX_BRACKET_HOURS = 2
+TIDE_MAX_RETRIES = 2
 VIETNAM_TIMEZONE = timezone(timedelta(hours=7), "Asia/Ho_Chi_Minh")
 
 _CACHE_LOCK = threading.Lock()
@@ -157,10 +157,17 @@ def get_tide_series(start_date: date | str, end_date: date | str) -> tuple[TideS
         "timezone": TIDE_TIMEZONE,
         "cell_selection": TIDE_CELL_SELECTION,
     }
-    try:
-        samples = _parse_series(_request_json(params))
-    except TideDataUnavailable as exc:
-        raise TideDataUnavailable(f"Open-Meteo Marine tide data unavailable for {start} through {end}: {exc}") from exc
+    last_error = None
+    for attempt in range(TIDE_MAX_RETRIES + 1):
+        try:
+            samples = _parse_series(_request_json(params))
+            break
+        except TideDataUnavailable as exc:
+            last_error = exc
+            if attempt < TIDE_MAX_RETRIES:
+                time.sleep(1)
+                continue
+            raise TideDataUnavailable(f"Open-Meteo Marine tide data unavailable for {start} through {end}: {last_error}") from last_error
 
     with _CACHE_LOCK:
         _TIDE_CACHE[key] = (time.monotonic(), samples)
@@ -206,13 +213,11 @@ def tide_at_capture(samples: tuple[TideSample, ...] | list[TideSample], capture_
 def tide_percentile(
     samples: tuple[TideSample, ...] | list[TideSample], capture_time: datetime, level_m: float
 ) -> float | None:
-    """Percent of hourly samples within +-TIDE_WINDOW_HOURS of capture whose level is below level_m."""
-    center = capture_time.astimezone(VIETNAM_TIMEZONE)
-    half = timedelta(hours=TIDE_WINDOW_HOURS)
-    window = [float(s.sea_level_m) for s in samples if s.sea_level_m is not None and abs(s.time - center) <= half]
-    if not window:
+    """Percent of all hourly samples in the ±60-day tide series whose level is below level_m."""
+    valid = [float(s.sea_level_m) for s in samples if s.sea_level_m is not None]
+    if not valid:
         return None
-    return 100.0 * sum(1 for value in window if value < level_m) / len(window)
+    return 100.0 * sum(1 for value in valid if value < level_m) / len(valid)
 
 
 def seasonal_p30(values: list[float] | tuple[float, ...]) -> float:
@@ -434,7 +439,7 @@ def _tide_qualified_candidates(
                 "tide_level_m": round(context.sea_level_m, 3),
                 "tide_rate_m_per_hour": round(context.rate_m_per_hour, 4),
                 "tide_percentile": round(percentile, 1),
-                "tide_rule": "low_tide_percentile_30_in_24h",
+                "tide_rule": "low_tide_percentile_30_in_60d",
             }
         )
     return qualified
@@ -503,7 +508,7 @@ def select_scene_pair(
     if not current_with_tide:
         details = _nearest_scene_details(current_candidates, target, current_start, current_end, cloud_threshold)
         raise ScenePairUnavailable(
-            f"Không có cảnh năm hiện tại đủ điều kiện triều thấp (mực triều thuộc 30% thấp nhất trong ±12 giờ) "
+            f"Không có cảnh năm hiện tại đủ điều kiện triều thấp (mực triều thuộc 30% thấp nhất trong ±60 ngày) "
             f"(ngưỡng mây AOI đã dùng ≤{cloud_threshold:g}%). {details}"
         )
     if not previous_with_tide:
@@ -511,7 +516,7 @@ def select_scene_pair(
             previous_candidates, previous_target, previous_start, previous_end, cloud_threshold
         )
         raise ScenePairUnavailable(
-            f"Không có cảnh năm trước đủ điều kiện triều thấp (mực triều thuộc 30% thấp nhất trong ±12 giờ) "
+            f"Không có cảnh năm trước đủ điều kiện triều thấp (mực triều thuộc 30% thấp nhất trong ±60 ngày) "
             f"(ngưỡng mây AOI đã dùng ≤{cloud_threshold:g}%). {details}"
         )
 
