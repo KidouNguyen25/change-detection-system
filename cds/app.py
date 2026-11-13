@@ -544,6 +544,28 @@ def validate_sentinel2_aoi(value):
     return value
 
 
+@api.post("/sentinel2/aoi")
+async def upload_sentinel2_aoi(request: Request, user=Depends(session_user)):
+    """Đọc tệp vùng nghiên cứu (shapefile .zip, KML, KMZ, GeoJSON) và trả về GeoJSON WGS84."""
+    from cds.sentinel2.aoi_file import MAX_BYTES, AoiFileError, parse_aoi_file
+
+    length = request.headers.get("content-length")
+    if not length or not length.isdigit():
+        raise err(411, "Thiếu Content-Length.")
+    if int(length) > MAX_BYTES:
+        raise err(413, "Tệp vượt quá 10 MB.")
+    file_name = Path(unquote(request.headers.get("x-file-name", ""))).name
+    if not file_name:
+        raise err(400, "Thiếu tên tệp.")
+    data = await request.body()
+    try:
+        geometry = await run_in_threadpool(parse_aoi_file, file_name, data)
+    except AoiFileError as exc:
+        raise err(400, str(exc)) from None
+    geometry = validate_sentinel2_aoi(geometry)
+    return {"aoi": geometry, "file": file_name}
+
+
 def sentinel2_scenes(day, aoi, limit=100, user_id=None):
     from cds.sentinel2.errors import EARTH_ENGINE_NOT_CONFIGURED_MESSAGE, EarthEngineNotConfigured
     from cds.sentinel2.pipeline import list_scenes
