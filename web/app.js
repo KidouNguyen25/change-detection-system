@@ -438,6 +438,15 @@ const DEFAULT_S2_AOI = JSON.stringify({
 
 function showSentinel2Error(target, err) {
   target.textContent = err && err.message ? err.message : 'Lỗi không xác định.';
+  if (err && (err.status === 409 || /Khóa Earth Engine|Hồ sơ/i.test(err.message || ''))) {
+    const link = document.createElement('a');
+    link.className = 'btn small';
+    link.href = '#/profile';
+    link.textContent = 'Mở Hồ sơ để tải lại khóa';
+    link.style.marginTop = '8px';
+    target.append(document.createElement('br'), link);
+    return;
+  }
   if (!err || !err.serverReason || !(err.status === 503 || (err.status >= 400 && err.status < 500))) return;
   const hint = document.createElement('small');
   hint.className = 'err';
@@ -1047,7 +1056,17 @@ function bindEarthEngine() {
   let currentSecret = null;
 
   const renderStatus = () => {
-    if (!currentSecret || (!currentSecret.configured && !currentSecret.has_secret)) {
+    if (currentSecret && currentSecret.unreadable) {
+      statusEl.innerHTML = `<div class="glass-box" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;padding:12px;border-color:var(--danger)">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <span class="chip failed">Khóa không đọc được</span>
+          <span style="font-size:12px;color:var(--text)">Khóa Earth Engine đã lưu không còn đọc được. Vui lòng tải lại tệp JSON khóa ở bên dưới.</span>
+        </div>
+        <button type="button" class="btn small primary" id="btn-ee-reupload">Chọn tệp khóa mới</button>
+      </div>`;
+      const reupBtn = statusEl.querySelector('#btn-ee-reupload');
+      if (reupBtn) reupBtn.onclick = () => { fileEl.focus(); fileEl.click(); };
+    } else if (!currentSecret || (!currentSecret.configured && !currentSecret.has_secret)) {
       statusEl.innerHTML = `<div class="glass-box" style="display:flex;align-items:center;gap:10px;padding:12px">
         <span class="chip">Chưa cấu hình</span>
         <span style="font-size:12px;color:var(--muted)">Chưa có khóa riêng. Các tác vụ Sentinel-2 sẽ dùng cấu hình mặc định của hệ thống (nếu có).</span>
