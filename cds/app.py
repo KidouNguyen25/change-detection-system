@@ -419,6 +419,7 @@ class EESecretCreate(BaseModel):
 
 class EESecretResponse(BaseModel):
     configured: bool
+    unreadable: bool = False
     fingerprint: str | None = None
     project: str | None = None
 
@@ -470,16 +471,35 @@ def get_ee_secret(user=Depends(session_user)):
     """Return credential status only; never return encrypted or decrypted content."""
     with connect() as conn:
         row = conn.execute(
-            """SELECT key_fingerprint, ee_project FROM user_secrets
+            """SELECT ciphertext, key_fingerprint, ee_project FROM user_secrets
                WHERE user_id = %s AND kind = 'earth_engine'""",
             (user["id"],),
         ).fetchone()
 
     if not row:
-        return EESecretResponse(configured=False)
+        return EESecretResponse(configured=False, unreadable=False)
+
+    try:
+        plaintext = cds_secrets.decrypt_secret(row["ciphertext"], user["id"])
+        cds_secrets.validate_service_account_json(plaintext)
+    except (cds_secrets.UnreadableSecretError, ValueError):
+        return EESecretResponse(
+            configured=False,
+            unreadable=True,
+            fingerprint=row["key_fingerprint"],
+            project=row["ee_project"],
+        )
+    except cds_secrets.SecretStoreUnavailable:
+        return EESecretResponse(
+            configured=False,
+            unreadable=True,
+            fingerprint=row["key_fingerprint"],
+            project=row["ee_project"],
+        )
 
     return EESecretResponse(
         configured=True,
+        unreadable=False,
         fingerprint=row["key_fingerprint"],
         project=row["ee_project"],
     )
@@ -619,6 +639,9 @@ async def sentinel2_scene_image(body: Sentinel2SceneImage, user=Depends(session_
         )
     except EarthEngineNotConfigured as exc:
         raise err(503, EARTH_ENGINE_NOT_CONFIGURED_MESSAGE) from exc
+    except cds_secrets.UnreadableSecretError as exc:
+        log.warning("Sentinel-2 scene image failed: stored key unreadable.")
+        raise err(409, cds_secrets.UNREADABLE_EE_KEY_MESSAGE) from exc
     except cds_secrets.SecretStoreUnavailable as exc:
         raise err(503, str(exc)) from exc
     except ValueError as exc:
@@ -646,6 +669,9 @@ def sentinel2_scenes(day, aoi, limit=100, user_id=None):
     except EarthEngineNotConfigured as exc:
         log.warning("Sentinel-2 scene lookup failed (%s).", type(exc).__name__)
         raise err(503, EARTH_ENGINE_NOT_CONFIGURED_MESSAGE) from exc
+    except cds_secrets.UnreadableSecretError as exc:
+        log.warning("Sentinel-2 scene lookup failed: stored key unreadable.")
+        raise err(409, cds_secrets.UNREADABLE_EE_KEY_MESSAGE) from exc
     except cds_secrets.SecretStoreUnavailable as exc:
         log.warning("Sentinel-2 scene lookup failed (%s).", type(exc).__name__)
         raise err(503, str(exc)) from exc
@@ -1013,6 +1039,9 @@ def _select_sentinel2_pair(
     except EarthEngineNotConfigured as exc:
         log.warning("Sentinel-2 pair lookup failed (%s).", type(exc).__name__)
         raise err(503, EARTH_ENGINE_NOT_CONFIGURED_MESSAGE) from exc
+    except cds_secrets.UnreadableSecretError as exc:
+        log.warning("Sentinel-2 pair lookup failed: stored key unreadable.")
+        raise err(409, cds_secrets.UNREADABLE_EE_KEY_MESSAGE) from exc
     except cds_secrets.SecretStoreUnavailable as exc:
         log.warning("Sentinel-2 pair lookup failed (%s).", type(exc).__name__)
         raise err(503, str(exc)) from exc
