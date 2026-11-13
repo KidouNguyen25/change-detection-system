@@ -135,8 +135,8 @@ export const getJobFileJson = (id, name) => request('GET', fileUrl(id, name));
 
 const asList = (d) => (Array.isArray(d) ? d : d.items);
 export const provinces = async () => asList(await request('GET', '/api/regions/provinces'));
-export const districts = async (provinceId) =>
-  asList(await request('GET', '/api/regions/districts?province_id=' + encodeURIComponent(provinceId)));
+export const districts = async (provinceCode) =>
+  asList(await request('GET', `/api/regions/provinces/${encodeURIComponent(provinceCode)}/districts`));
 
 // PUT tệp thô, có tiến độ. onProgress nhận số từ 0 đến 1.
 export function uploadFile(url, file, onProgress, imageName) {
