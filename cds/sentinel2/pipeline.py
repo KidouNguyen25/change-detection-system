@@ -641,6 +641,40 @@ def _write_statistics(out_dir: Path, stats: dict[str, Any]) -> None:
         writer.writerows(rows)
 
 
+def _write_query_file(
+    out_dir: Path,
+    params: dict[str, Any],
+    before_info: dict[str, Any],
+    after_info: dict[str, Any],
+) -> None:
+    scene_pair = params.get("scene_pair") or {}
+    cloud_threshold = params.get("cloud_threshold") or scene_pair.get("cloud_threshold_used", 20.0)
+    query_info = {
+        "target_date": str(params.get("target_date") or params.get("after_date")),
+        "aoi": params.get("aoi"),
+        "cloud_threshold": cloud_threshold,
+        "cloud_threshold_used": cloud_threshold,
+        "before_date": before_info.get("date"),
+        "after_date": after_info.get("date"),
+        "before_scene_id": before_info.get("scene_id"),
+        "after_scene_id": after_info.get("scene_id"),
+        "before_cloud_pct": before_info.get("cloud_pct", before_info.get("cloud_percent")),
+        "after_cloud_pct": after_info.get("cloud_pct", after_info.get("cloud_percent")),
+        "before_clean_sample_points_pct": before_info.get("clean_sample_points_pct"),
+        "after_clean_sample_points_pct": after_info.get("clean_sample_points_pct"),
+        "before_tide": before_info.get("tide_m"),
+        "after_tide": after_info.get("tide_m"),
+        "before_tide_percentile": before_info.get("tide_percentile"),
+        "after_tide_percentile": after_info.get("tide_percentile"),
+        "before_scene": before_info,
+        "after_scene": after_info,
+        "scene_pair": scene_pair,
+    }
+    with (out_dir / "s2_truy_van.json").open("w", encoding="utf-8") as file:
+        json.dump(query_info, file, ensure_ascii=False, indent=2, allow_nan=False)
+        file.write("\n")
+
+
 def _write_change_vectors(ee, forest_change, geometry, output_dir: Path) -> dict[str, Any]:
     from cds.sentinel2.vector import MIN_PATCH_AREA_M2, write_change_exports
 
@@ -834,5 +868,6 @@ def run_sentinel2(
         "warnings": warnings,
     }
     _write_statistics(output_dir, stats)
+    _write_query_file(output_dir, params, before_info, after_info)
     progress(100, "Sentinel-2 analysis complete")
     return stats
