@@ -162,6 +162,15 @@ function newPage() {
   let busy = false;
 
   const field = (id, label, type = 'text', extra = '') => `<div><label for="${id}">${label}</label><input id="${id}" type="${type}" ${extra}></div>`;
+  const UAV_MIN_DATE = '1990-01-01';
+  const todayVn = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+  const dateField = (id, label) => `<div><label for="${id}">${label}</label><input id="${id}" type="date" min="${UAV_MIN_DATE}" max="${todayVn}" aria-describedby="${id}-err"><small id="${id}-err" class="err" role="alert" style="display:block;margin-top:4px"></small></div>`;
+
   app.innerHTML = `<div class="page">${BG}<div class="layout">
     ${sidebar('new', `<div class="side-body"><h2>Kiểm tra</h2><ul class="check" id="check" aria-live="polite"></ul></div>`)}
     <main class="panel new"><form id="f" novalidate>
@@ -172,7 +181,7 @@ function newPage() {
         <div class="full"><label for="khu">Khu vực</label><input id="khu" type="text"></div>
         <div><label for="tinh">Tỉnh</label><select id="tinh"><option value="">Chọn tỉnh</option></select></div>
         <div><label for="huyen">Huyện</label><select id="huyen"><option value="">Chọn huyện</option></select></div>
-        ${field('ngay-truoc', 'Ngày chụp ảnh trước', 'date')}${field('ngay-sau', 'Ngày chụp ảnh sau', 'date')}
+        ${dateField('ngay-truoc', 'Ngày chụp ảnh trước')}${dateField('ngay-sau', 'Ngày chụp ảnh sau')}
         ${field('nguoi', 'Người thực hiện', 'text', `value="${esc(user.display_name || '')}"`)}${field('donvi', 'Đơn vị công tác')}
         <div class="full"><label for="ghichu">Ghi chú</label><textarea id="ghichu" rows="2" placeholder="Không bắt buộc"></textarea></div>
         ${field('min', 'Diện tích tối thiểu (m²)', 'number', 'value="50" min="0" style="font-variant-numeric:tabular-nums"')}
@@ -243,12 +252,30 @@ function newPage() {
     try { $('#huyen').innerHTML += (await api.districts(id)).map((d) => `<option value="${d.id}">${esc(d.name)}</option>`).join(''); } catch { /* bỏ qua */ }
   };
 
+  const validateUavDate = (id) => {
+    const el = $('#' + id);
+    const errEl = $('#' + id + '-err');
+    const val = el.value;
+    if (!val) { errEl.textContent = ''; return true; }
+    const ok = /^\d{4}-\d{2}-\d{2}$/.test(val) && val >= UAV_MIN_DATE && val <= todayVn;
+    errEl.textContent = ok ? '' : 'Ngày phải nằm trong khoảng 01/01/1990 đến hôm nay';
+    return ok;
+  };
+  ['ngay-truoc', 'ngay-sau'].forEach((id) => {
+    $('#' + id).addEventListener('blur', () => validateUavDate(id));
+    $('#' + id).addEventListener('change', () => validateUavDate(id));
+  });
+
   $('#f').onsubmit = async (e) => {
     e.preventDefault();
     if (busy) return;
     const err = $('#e');
     err.textContent = '';
     if (!files.before || !files.after) { err.textContent = 'Cần chọn đủ ảnh trước và ảnh sau.'; return; }
+    if (!validateUavDate('ngay-truoc') || !validateUavDate('ngay-sau')) {
+      err.textContent = 'Ngày phải nằm trong khoảng 01/01/1990 đến hôm nay';
+      return;
+    }
     busy = true; $('#go').disabled = true;
     const v = (id) => $(id).value.trim();
     try {
