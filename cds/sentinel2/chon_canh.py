@@ -167,7 +167,9 @@ def get_tide_series(start_date: date | str, end_date: date | str) -> tuple[TideS
             if attempt < TIDE_MAX_RETRIES:
                 time.sleep(1)
                 continue
-            raise TideDataUnavailable(f"Open-Meteo Marine tide data unavailable for {start} through {end}: {last_error}") from last_error
+            raise TideDataUnavailable(
+                f"Open-Meteo Marine tide data unavailable for {start} through {end}: {last_error}"
+            ) from last_error
 
     with _CACHE_LOCK:
         _TIDE_CACHE[key] = (time.monotonic(), samples)
