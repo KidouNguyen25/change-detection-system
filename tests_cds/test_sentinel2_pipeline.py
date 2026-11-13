@@ -1,3 +1,4 @@
+import json
 import sys
 from datetime import datetime, timezone
 from types import ModuleType, SimpleNamespace
@@ -579,6 +580,11 @@ def test_run_sentinel2_writes_previews_and_statistics(monkeypatch, tmp_path):
     assert (tmp_path / "s2_bien_dong.png").is_file()
     assert (tmp_path / "s2_thong_ke.json").is_file()
     assert (tmp_path / "s2_thong_ke.csv").is_file()
+    assert (tmp_path / "s2_truy_van.json").is_file()
+    query_payload = json.loads((tmp_path / "s2_truy_van.json").read_text(encoding="utf-8"))
+    assert query_payload["before_scene_id"] == "before-scene"
+    assert query_payload["after_scene_id"] == "after-scene"
+    assert query_payload["cloud_threshold"] == 20.0
 
 
 class _PixelRaster:
