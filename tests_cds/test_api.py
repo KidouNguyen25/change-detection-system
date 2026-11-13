@@ -258,9 +258,21 @@ def test_flycam_upload_and_run(client, tmp_path):
     assert done["status"] == "done"
     assert done["areas"] is None
     assert [i["name"] for i in done["result"]["images"]] == ["dat_trong", "Rừng đước"]
-    assert {"dat_trong.png", "dat_trong.json", "Rung_duoc.png", "Rung_duoc.json", "thong_ke.json"} <= set(done["files"])
+    assert {
+        "dat_trong.png",
+        "dat_trong.json",
+        "Rung_duoc.png",
+        "Rung_duoc.json",
+        "thong_ke.json",
+        "flycam_khung_bao.csv",
+        "flycam_khung_bao.shp",
+        "flycam_khung_bao.zip",
+    } <= set(done["files"])
     f = client.get(f"/api/jobs/{job_id}/files/Rung_duoc.json")
     assert f.status_code == 200 and f.json()["name"] == "Rừng đước"
+    csv_resp = client.get(f"/api/jobs/{job_id}/files/flycam_khung_bao.csv?download=1")
+    assert csv_resp.status_code == 200
+    assert 'filename="flycam_khung_bao.csv"' in csv_resp.headers.get("content-disposition", "")
     assert client.get(f"/api/jobs/{job_id}/files/..%2Fx.json").status_code in (400, 404)
     assert client.get(f"/api/jobs/{job_id}/files/bao_cao.json").status_code == 404
 
