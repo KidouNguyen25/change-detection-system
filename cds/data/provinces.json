@@ -1,0 +1,4619 @@
+[
+  {
+    "code": "1",
+    "name": "Thành phố Hà Nội",
+    "id": "1",
+    "districts": [
+      {
+        "code": "1",
+        "name": "Quận Ba Đình",
+        "province_code": "1",
+        "id": "1"
+      },
+      {
+        "code": "2",
+        "name": "Quận Hoàn Kiếm",
+        "province_code": "1",
+        "id": "2"
+      },
+      {
+        "code": "3",
+        "name": "Quận Tây Hồ",
+        "province_code": "1",
+        "id": "3"
+      },
+      {
+        "code": "4",
+        "name": "Quận Long Biên",
+        "province_code": "1",
+        "id": "4"
+      },
+      {
+        "code": "5",
+        "name": "Quận Cầu Giấy",
+        "province_code": "1",
+        "id": "5"
+      },
+      {
+        "code": "6",
+        "name": "Quận Đống Đa",
+        "province_code": "1",
+        "id": "6"
+      },
+      {
+        "code": "7",
+        "name": "Quận Hai Bà Trưng",
+        "province_code": "1",
+        "id": "7"
+      },
+      {
+        "code": "8",
+        "name": "Quận Hoàng Mai",
+        "province_code": "1",
+        "id": "8"
+      },
+      {
+        "code": "9",
+        "name": "Quận Thanh Xuân",
+        "province_code": "1",
+        "id": "9"
+      },
+      {
+        "code": "16",
+        "name": "Huyện Sóc Sơn",
+        "province_code": "1",
+        "id": "16"
+      },
+      {
+        "code": "17",
+        "name": "Huyện Đông Anh",
+        "province_code": "1",
+        "id": "17"
+      },
+      {
+        "code": "18",
+        "name": "Huyện Gia Lâm",
+        "province_code": "1",
+        "id": "18"
+      },
+      {
+        "code": "19",
+        "name": "Quận Nam Từ Liêm",
+        "province_code": "1",
+        "id": "19"
+      },
+      {
+        "code": "20",
+        "name": "Huyện Thanh Trì",
+        "province_code": "1",
+        "id": "20"
+      },
+      {
+        "code": "21",
+        "name": "Quận Bắc Từ Liêm",
+        "province_code": "1",
+        "id": "21"
+      },
+      {
+        "code": "250",
+        "name": "Huyện Mê Linh",
+        "province_code": "1",
+        "id": "250"
+      },
+      {
+        "code": "268",
+        "name": "Quận Hà Đông",
+        "province_code": "1",
+        "id": "268"
+      },
+      {
+        "code": "269",
+        "name": "Thị xã Sơn Tây",
+        "province_code": "1",
+        "id": "269"
+      },
+      {
+        "code": "271",
+        "name": "Huyện Ba Vì",
+        "province_code": "1",
+        "id": "271"
+      },
+      {
+        "code": "272",
+        "name": "Huyện Phúc Thọ",
+        "province_code": "1",
+        "id": "272"
+      },
+      {
+        "code": "273",
+        "name": "Huyện Đan Phượng",
+        "province_code": "1",
+        "id": "273"
+      },
+      {
+        "code": "274",
+        "name": "Huyện Hoài Đức",
+        "province_code": "1",
+        "id": "274"
+      },
+      {
+        "code": "275",
+        "name": "Huyện Quốc Oai",
+        "province_code": "1",
+        "id": "275"
+      },
+      {
+        "code": "276",
+        "name": "Huyện Thạch Thất",
+        "province_code": "1",
+        "id": "276"
+      },
+      {
+        "code": "277",
+        "name": "Huyện Chương Mỹ",
+        "province_code": "1",
+        "id": "277"
+      },
+      {
+        "code": "278",
+        "name": "Huyện Thanh Oai",
+        "province_code": "1",
+        "id": "278"
+      },
+      {
+        "code": "279",
+        "name": "Huyện Thường Tín",
+        "province_code": "1",
+        "id": "279"
+      },
+      {
+        "code": "280",
+        "name": "Huyện Phú Xuyên",
+        "province_code": "1",
+        "id": "280"
+      },
+      {
+        "code": "281",
+        "name": "Huyện Ứng Hòa",
+        "province_code": "1",
+        "id": "281"
+      },
+      {
+        "code": "282",
+        "name": "Huyện Mỹ Đức",
+        "province_code": "1",
+        "id": "282"
+      }
+    ]
+  },
+  {
+    "code": "2",
+    "name": "Tỉnh Hà Giang",
+    "id": "2",
+    "districts": [
+      {
+        "code": "24",
+        "name": "Thành phố Hà Giang",
+        "province_code": "2",
+        "id": "24"
+      },
+      {
+        "code": "26",
+        "name": "Huyện Đồng Văn",
+        "province_code": "2",
+        "id": "26"
+      },
+      {
+        "code": "27",
+        "name": "Huyện Mèo Vạc",
+        "province_code": "2",
+        "id": "27"
+      },
+      {
+        "code": "28",
+        "name": "Huyện Yên Minh",
+        "province_code": "2",
+        "id": "28"
+      },
+      {
+        "code": "29",
+        "name": "Huyện Quản Bạ",
+        "province_code": "2",
+        "id": "29"
+      },
+      {
+        "code": "30",
+        "name": "Huyện Vị Xuyên",
+        "province_code": "2",
+        "id": "30"
+      },
+      {
+        "code": "31",
+        "name": "Huyện Bắc Mê",
+        "province_code": "2",
+        "id": "31"
+      },
+      {
+        "code": "32",
+        "name": "Huyện Hoàng Su Phì",
+        "province_code": "2",
+        "id": "32"
+      },
+      {
+        "code": "33",
+        "name": "Huyện Xín Mần",
+        "province_code": "2",
+        "id": "33"
+      },
+      {
+        "code": "34",
+        "name": "Huyện Bắc Quang",
+        "province_code": "2",
+        "id": "34"
+      },
+      {
+        "code": "35",
+        "name": "Huyện Quang Bình",
+        "province_code": "2",
+        "id": "35"
+      }
+    ]
+  },
+  {
+    "code": "4",
+    "name": "Tỉnh Cao Bằng",
+    "id": "4",
+    "districts": [
+      {
+        "code": "40",
+        "name": "Thành phố Cao Bằng",
+        "province_code": "4",
+        "id": "40"
+      },
+      {
+        "code": "42",
+        "name": "Huyện Bảo Lâm",
+        "province_code": "4",
+        "id": "42"
+      },
+      {
+        "code": "43",
+        "name": "Huyện Bảo Lạc",
+        "province_code": "4",
+        "id": "43"
+      },
+      {
+        "code": "45",
+        "name": "Huyện Hà Quảng",
+        "province_code": "4",
+        "id": "45"
+      },
+      {
+        "code": "47",
+        "name": "Huyện Trùng Khánh",
+        "province_code": "4",
+        "id": "47"
+      },
+      {
+        "code": "48",
+        "name": "Huyện Hạ Lang",
+        "province_code": "4",
+        "id": "48"
+      },
+      {
+        "code": "49",
+        "name": "Huyện Quảng Hòa",
+        "province_code": "4",
+        "id": "49"
+      },
+      {
+        "code": "51",
+        "name": "Huyện Hoà An",
+        "province_code": "4",
+        "id": "51"
+      },
+      {
+        "code": "52",
+        "name": "Huyện Nguyên Bình",
+        "province_code": "4",
+        "id": "52"
+      },
+      {
+        "code": "53",
+        "name": "Huyện Thạch An",
+        "province_code": "4",
+        "id": "53"
+      }
+    ]
+  },
+  {
+    "code": "6",
+    "name": "Tỉnh Bắc Kạn",
+    "id": "6",
+    "districts": [
+      {
+        "code": "58",
+        "name": "Thành Phố Bắc Kạn",
+        "province_code": "6",
+        "id": "58"
+      },
+      {
+        "code": "60",
+        "name": "Huyện Pác Nặm",
+        "province_code": "6",
+        "id": "60"
+      },
+      {
+        "code": "61",
+        "name": "Huyện Ba Bể",
+        "province_code": "6",
+        "id": "61"
+      },
+      {
+        "code": "62",
+        "name": "Huyện Ngân Sơn",
+        "province_code": "6",
+        "id": "62"
+      },
+      {
+        "code": "63",
+        "name": "Huyện Bạch Thông",
+        "province_code": "6",
+        "id": "63"
+      },
+      {
+        "code": "64",
+        "name": "Huyện Chợ Đồn",
+        "province_code": "6",
+        "id": "64"
+      },
+      {
+        "code": "65",
+        "name": "Huyện Chợ Mới",
+        "province_code": "6",
+        "id": "65"
+      },
+      {
+        "code": "66",
+        "name": "Huyện Na Rì",
+        "province_code": "6",
+        "id": "66"
+      }
+    ]
+  },
+  {
+    "code": "8",
+    "name": "Tỉnh Tuyên Quang",
+    "id": "8",
+    "districts": [
+      {
+        "code": "70",
+        "name": "Thành phố Tuyên Quang",
+        "province_code": "8",
+        "id": "70"
+      },
+      {
+        "code": "71",
+        "name": "Huyện Lâm Bình",
+        "province_code": "8",
+        "id": "71"
+      },
+      {
+        "code": "72",
+        "name": "Huyện Na Hang",
+        "province_code": "8",
+        "id": "72"
+      },
+      {
+        "code": "73",
+        "name": "Huyện Chiêm Hóa",
+        "province_code": "8",
+        "id": "73"
+      },
+      {
+        "code": "74",
+        "name": "Huyện Hàm Yên",
+        "province_code": "8",
+        "id": "74"
+      },
+      {
+        "code": "75",
+        "name": "Huyện Yên Sơn",
+        "province_code": "8",
+        "id": "75"
+      },
+      {
+        "code": "76",
+        "name": "Huyện Sơn Dương",
+        "province_code": "8",
+        "id": "76"
+      }
+    ]
+  },
+  {
+    "code": "10",
+    "name": "Tỉnh Lào Cai",
+    "id": "10",
+    "districts": [
+      {
+        "code": "80",
+        "name": "Thành phố Lào Cai",
+        "province_code": "10",
+        "id": "80"
+      },
+      {
+        "code": "82",
+        "name": "Huyện Bát Xát",
+        "province_code": "10",
+        "id": "82"
+      },
+      {
+        "code": "83",
+        "name": "Huyện Mường Khương",
+        "province_code": "10",
+        "id": "83"
+      },
+      {
+        "code": "84",
+        "name": "Huyện Si Ma Cai",
+        "province_code": "10",
+        "id": "84"
+      },
+      {
+        "code": "85",
+        "name": "Huyện Bắc Hà",
+        "province_code": "10",
+        "id": "85"
+      },
+      {
+        "code": "86",
+        "name": "Huyện Bảo Thắng",
+        "province_code": "10",
+        "id": "86"
+      },
+      {
+        "code": "87",
+        "name": "Huyện Bảo Yên",
+        "province_code": "10",
+        "id": "87"
+      },
+      {
+        "code": "88",
+        "name": "Thị xã Sa Pa",
+        "province_code": "10",
+        "id": "88"
+      },
+      {
+        "code": "89",
+        "name": "Huyện Văn Bàn",
+        "province_code": "10",
+        "id": "89"
+      }
+    ]
+  },
+  {
+    "code": "11",
+    "name": "Tỉnh Điện Biên",
+    "id": "11",
+    "districts": [
+      {
+        "code": "94",
+        "name": "Thành phố Điện Biên Phủ",
+        "province_code": "11",
+        "id": "94"
+      },
+      {
+        "code": "95",
+        "name": "Thị xã Mường Lay",
+        "province_code": "11",
+        "id": "95"
+      },
+      {
+        "code": "96",
+        "name": "Huyện Mường Nhé",
+        "province_code": "11",
+        "id": "96"
+      },
+      {
+        "code": "97",
+        "name": "Huyện Mường Chà",
+        "province_code": "11",
+        "id": "97"
+      },
+      {
+        "code": "98",
+        "name": "Huyện Tủa Chùa",
+        "province_code": "11",
+        "id": "98"
+      },
+      {
+        "code": "99",
+        "name": "Huyện Tuần Giáo",
+        "province_code": "11",
+        "id": "99"
+      },
+      {
+        "code": "100",
+        "name": "Huyện Điện Biên",
+        "province_code": "11",
+        "id": "100"
+      },
+      {
+        "code": "101",
+        "name": "Huyện Điện Biên Đông",
+        "province_code": "11",
+        "id": "101"
+      },
+      {
+        "code": "102",
+        "name": "Huyện Mường Ảng",
+        "province_code": "11",
+        "id": "102"
+      },
+      {
+        "code": "103",
+        "name": "Huyện Nậm Pồ",
+        "province_code": "11",
+        "id": "103"
+      }
+    ]
+  },
+  {
+    "code": "12",
+    "name": "Tỉnh Lai Châu",
+    "id": "12",
+    "districts": [
+      {
+        "code": "105",
+        "name": "Thành phố Lai Châu",
+        "province_code": "12",
+        "id": "105"
+      },
+      {
+        "code": "106",
+        "name": "Huyện Tam Đường",
+        "province_code": "12",
+        "id": "106"
+      },
+      {
+        "code": "107",
+        "name": "Huyện Mường Tè",
+        "province_code": "12",
+        "id": "107"
+      },
+      {
+        "code": "108",
+        "name": "Huyện Sìn Hồ",
+        "province_code": "12",
+        "id": "108"
+      },
+      {
+        "code": "109",
+        "name": "Huyện Phong Thổ",
+        "province_code": "12",
+        "id": "109"
+      },
+      {
+        "code": "110",
+        "name": "Huyện Than Uyên",
+        "province_code": "12",
+        "id": "110"
+      },
+      {
+        "code": "111",
+        "name": "Huyện Tân Uyên",
+        "province_code": "12",
+        "id": "111"
+      },
+      {
+        "code": "112",
+        "name": "Huyện Nậm Nhùn",
+        "province_code": "12",
+        "id": "112"
+      }
+    ]
+  },
+  {
+    "code": "14",
+    "name": "Tỉnh Sơn La",
+    "id": "14",
+    "districts": [
+      {
+        "code": "116",
+        "name": "Thành phố Sơn La",
+        "province_code": "14",
+        "id": "116"
+      },
+      {
+        "code": "118",
+        "name": "Huyện Quỳnh Nhai",
+        "province_code": "14",
+        "id": "118"
+      },
+      {
+        "code": "119",
+        "name": "Huyện Thuận Châu",
+        "province_code": "14",
+        "id": "119"
+      },
+      {
+        "code": "120",
+        "name": "Huyện Mường La",
+        "province_code": "14",
+        "id": "120"
+      },
+      {
+        "code": "121",
+        "name": "Huyện Bắc Yên",
+        "province_code": "14",
+        "id": "121"
+      },
+      {
+        "code": "122",
+        "name": "Huyện Phù Yên",
+        "province_code": "14",
+        "id": "122"
+      },
+      {
+        "code": "123",
+        "name": "Huyện Mộc Châu",
+        "province_code": "14",
+        "id": "123"
+      },
+      {
+        "code": "124",
+        "name": "Huyện Yên Châu",
+        "province_code": "14",
+        "id": "124"
+      },
+      {
+        "code": "125",
+        "name": "Huyện Mai Sơn",
+        "province_code": "14",
+        "id": "125"
+      },
+      {
+        "code": "126",
+        "name": "Huyện Sông Mã",
+        "province_code": "14",
+        "id": "126"
+      },
+      {
+        "code": "127",
+        "name": "Huyện Sốp Cộp",
+        "province_code": "14",
+        "id": "127"
+      },
+      {
+        "code": "128",
+        "name": "Huyện Vân Hồ",
+        "province_code": "14",
+        "id": "128"
+      }
+    ]
+  },
+  {
+    "code": "15",
+    "name": "Tỉnh Yên Bái",
+    "id": "15",
+    "districts": [
+      {
+        "code": "132",
+        "name": "Thành phố Yên Bái",
+        "province_code": "15",
+        "id": "132"
+      },
+      {
+        "code": "133",
+        "name": "Thị xã Nghĩa Lộ",
+        "province_code": "15",
+        "id": "133"
+      },
+      {
+        "code": "135",
+        "name": "Huyện Lục Yên",
+        "province_code": "15",
+        "id": "135"
+      },
+      {
+        "code": "136",
+        "name": "Huyện Văn Yên",
+        "province_code": "15",
+        "id": "136"
+      },
+      {
+        "code": "137",
+        "name": "Huyện Mù Căng Chải",
+        "province_code": "15",
+        "id": "137"
+      },
+      {
+        "code": "138",
+        "name": "Huyện Trấn Yên",
+        "province_code": "15",
+        "id": "138"
+      },
+      {
+        "code": "139",
+        "name": "Huyện Trạm Tấu",
+        "province_code": "15",
+        "id": "139"
+      },
+      {
+        "code": "140",
+        "name": "Huyện Văn Chấn",
+        "province_code": "15",
+        "id": "140"
+      },
+      {
+        "code": "141",
+        "name": "Huyện Yên Bình",
+        "province_code": "15",
+        "id": "141"
+      }
+    ]
+  },
+  {
+    "code": "17",
+    "name": "Tỉnh Hoà Bình",
+    "id": "17",
+    "districts": [
+      {
+        "code": "148",
+        "name": "Thành phố Hòa Bình",
+        "province_code": "17",
+        "id": "148"
+      },
+      {
+        "code": "150",
+        "name": "Huyện Đà Bắc",
+        "province_code": "17",
+        "id": "150"
+      },
+      {
+        "code": "152",
+        "name": "Huyện Lương Sơn",
+        "province_code": "17",
+        "id": "152"
+      },
+      {
+        "code": "153",
+        "name": "Huyện Kim Bôi",
+        "province_code": "17",
+        "id": "153"
+      },
+      {
+        "code": "154",
+        "name": "Huyện Cao Phong",
+        "province_code": "17",
+        "id": "154"
+      },
+      {
+        "code": "155",
+        "name": "Huyện Tân Lạc",
+        "province_code": "17",
+        "id": "155"
+      },
+      {
+        "code": "156",
+        "name": "Huyện Mai Châu",
+        "province_code": "17",
+        "id": "156"
+      },
+      {
+        "code": "157",
+        "name": "Huyện Lạc Sơn",
+        "province_code": "17",
+        "id": "157"
+      },
+      {
+        "code": "158",
+        "name": "Huyện Yên Thủy",
+        "province_code": "17",
+        "id": "158"
+      },
+      {
+        "code": "159",
+        "name": "Huyện Lạc Thủy",
+        "province_code": "17",
+        "id": "159"
+      }
+    ]
+  },
+  {
+    "code": "19",
+    "name": "Tỉnh Thái Nguyên",
+    "id": "19",
+    "districts": [
+      {
+        "code": "164",
+        "name": "Thành phố Thái Nguyên",
+        "province_code": "19",
+        "id": "164"
+      },
+      {
+        "code": "165",
+        "name": "Thành phố Sông Công",
+        "province_code": "19",
+        "id": "165"
+      },
+      {
+        "code": "167",
+        "name": "Huyện Định Hóa",
+        "province_code": "19",
+        "id": "167"
+      },
+      {
+        "code": "168",
+        "name": "Huyện Phú Lương",
+        "province_code": "19",
+        "id": "168"
+      },
+      {
+        "code": "169",
+        "name": "Huyện Đồng Hỷ",
+        "province_code": "19",
+        "id": "169"
+      },
+      {
+        "code": "170",
+        "name": "Huyện Võ Nhai",
+        "province_code": "19",
+        "id": "170"
+      },
+      {
+        "code": "171",
+        "name": "Huyện Đại Từ",
+        "province_code": "19",
+        "id": "171"
+      },
+      {
+        "code": "172",
+        "name": "Thành phố Phổ Yên",
+        "province_code": "19",
+        "id": "172"
+      },
+      {
+        "code": "173",
+        "name": "Huyện Phú Bình",
+        "province_code": "19",
+        "id": "173"
+      }
+    ]
+  },
+  {
+    "code": "20",
+    "name": "Tỉnh Lạng Sơn",
+    "id": "20",
+    "districts": [
+      {
+        "code": "178",
+        "name": "Thành phố Lạng Sơn",
+        "province_code": "20",
+        "id": "178"
+      },
+      {
+        "code": "180",
+        "name": "Huyện Tràng Định",
+        "province_code": "20",
+        "id": "180"
+      },
+      {
+        "code": "181",
+        "name": "Huyện Bình Gia",
+        "province_code": "20",
+        "id": "181"
+      },
+      {
+        "code": "182",
+        "name": "Huyện Văn Lãng",
+        "province_code": "20",
+        "id": "182"
+      },
+      {
+        "code": "183",
+        "name": "Huyện Cao Lộc",
+        "province_code": "20",
+        "id": "183"
+      },
+      {
+        "code": "184",
+        "name": "Huyện Văn Quan",
+        "province_code": "20",
+        "id": "184"
+      },
+      {
+        "code": "185",
+        "name": "Huyện Bắc Sơn",
+        "province_code": "20",
+        "id": "185"
+      },
+      {
+        "code": "186",
+        "name": "Huyện Hữu Lũng",
+        "province_code": "20",
+        "id": "186"
+      },
+      {
+        "code": "187",
+        "name": "Huyện Chi Lăng",
+        "province_code": "20",
+        "id": "187"
+      },
+      {
+        "code": "188",
+        "name": "Huyện Lộc Bình",
+        "province_code": "20",
+        "id": "188"
+      },
+      {
+        "code": "189",
+        "name": "Huyện Đình Lập",
+        "province_code": "20",
+        "id": "189"
+      }
+    ]
+  },
+  {
+    "code": "22",
+    "name": "Tỉnh Quảng Ninh",
+    "id": "22",
+    "districts": [
+      {
+        "code": "193",
+        "name": "Thành phố Hạ Long",
+        "province_code": "22",
+        "id": "193"
+      },
+      {
+        "code": "194",
+        "name": "Thành phố Móng Cái",
+        "province_code": "22",
+        "id": "194"
+      },
+      {
+        "code": "195",
+        "name": "Thành phố Cẩm Phả",
+        "province_code": "22",
+        "id": "195"
+      },
+      {
+        "code": "196",
+        "name": "Thành phố Uông Bí",
+        "province_code": "22",
+        "id": "196"
+      },
+      {
+        "code": "198",
+        "name": "Huyện Bình Liêu",
+        "province_code": "22",
+        "id": "198"
+      },
+      {
+        "code": "199",
+        "name": "Huyện Tiên Yên",
+        "province_code": "22",
+        "id": "199"
+      },
+      {
+        "code": "200",
+        "name": "Huyện Đầm Hà",
+        "province_code": "22",
+        "id": "200"
+      },
+      {
+        "code": "201",
+        "name": "Huyện Hải Hà",
+        "province_code": "22",
+        "id": "201"
+      },
+      {
+        "code": "202",
+        "name": "Huyện Ba Chẽ",
+        "province_code": "22",
+        "id": "202"
+      },
+      {
+        "code": "203",
+        "name": "Huyện Vân Đồn",
+        "province_code": "22",
+        "id": "203"
+      },
+      {
+        "code": "205",
+        "name": "Thành phố Đông Triều",
+        "province_code": "22",
+        "id": "205"
+      },
+      {
+        "code": "206",
+        "name": "Thị xã Quảng Yên",
+        "province_code": "22",
+        "id": "206"
+      },
+      {
+        "code": "207",
+        "name": "Huyện Cô Tô",
+        "province_code": "22",
+        "id": "207"
+      }
+    ]
+  },
+  {
+    "code": "24",
+    "name": "Tỉnh Bắc Giang",
+    "id": "24",
+    "districts": [
+      {
+        "code": "213",
+        "name": "Thành phố Bắc Giang",
+        "province_code": "24",
+        "id": "213"
+      },
+      {
+        "code": "215",
+        "name": "Huyện Yên Thế",
+        "province_code": "24",
+        "id": "215"
+      },
+      {
+        "code": "216",
+        "name": "Huyện Tân Yên",
+        "province_code": "24",
+        "id": "216"
+      },
+      {
+        "code": "217",
+        "name": "Huyện Lạng Giang",
+        "province_code": "24",
+        "id": "217"
+      },
+      {
+        "code": "218",
+        "name": "Huyện Lục Nam",
+        "province_code": "24",
+        "id": "218"
+      },
+      {
+        "code": "219",
+        "name": "Huyện Lục Ngạn",
+        "province_code": "24",
+        "id": "219"
+      },
+      {
+        "code": "220",
+        "name": "Huyện Sơn Động",
+        "province_code": "24",
+        "id": "220"
+      },
+      {
+        "code": "222",
+        "name": "Thị xã Việt Yên",
+        "province_code": "24",
+        "id": "222"
+      },
+      {
+        "code": "223",
+        "name": "Huyện Hiệp Hòa",
+        "province_code": "24",
+        "id": "223"
+      },
+      {
+        "code": "224",
+        "name": "Thị xã Chũ",
+        "province_code": "24",
+        "id": "224"
+      }
+    ]
+  },
+  {
+    "code": "25",
+    "name": "Tỉnh Phú Thọ",
+    "id": "25",
+    "districts": [
+      {
+        "code": "227",
+        "name": "Thành phố Việt Trì",
+        "province_code": "25",
+        "id": "227"
+      },
+      {
+        "code": "228",
+        "name": "Thị xã Phú Thọ",
+        "province_code": "25",
+        "id": "228"
+      },
+      {
+        "code": "230",
+        "name": "Huyện Đoan Hùng",
+        "province_code": "25",
+        "id": "230"
+      },
+      {
+        "code": "231",
+        "name": "Huyện Hạ Hoà",
+        "province_code": "25",
+        "id": "231"
+      },
+      {
+        "code": "232",
+        "name": "Huyện Thanh Ba",
+        "province_code": "25",
+        "id": "232"
+      },
+      {
+        "code": "233",
+        "name": "Huyện Phù Ninh",
+        "province_code": "25",
+        "id": "233"
+      },
+      {
+        "code": "234",
+        "name": "Huyện Yên Lập",
+        "province_code": "25",
+        "id": "234"
+      },
+      {
+        "code": "235",
+        "name": "Huyện Cẩm Khê",
+        "province_code": "25",
+        "id": "235"
+      },
+      {
+        "code": "236",
+        "name": "Huyện Tam Nông",
+        "province_code": "25",
+        "id": "236"
+      },
+      {
+        "code": "237",
+        "name": "Huyện Lâm Thao",
+        "province_code": "25",
+        "id": "237"
+      },
+      {
+        "code": "238",
+        "name": "Huyện Thanh Sơn",
+        "province_code": "25",
+        "id": "238"
+      },
+      {
+        "code": "239",
+        "name": "Huyện Thanh Thuỷ",
+        "province_code": "25",
+        "id": "239"
+      },
+      {
+        "code": "240",
+        "name": "Huyện Tân Sơn",
+        "province_code": "25",
+        "id": "240"
+      }
+    ]
+  },
+  {
+    "code": "26",
+    "name": "Tỉnh Vĩnh Phúc",
+    "id": "26",
+    "districts": [
+      {
+        "code": "243",
+        "name": "Thành phố Vĩnh Yên",
+        "province_code": "26",
+        "id": "243"
+      },
+      {
+        "code": "244",
+        "name": "Thành phố Phúc Yên",
+        "province_code": "26",
+        "id": "244"
+      },
+      {
+        "code": "246",
+        "name": "Huyện Lập Thạch",
+        "province_code": "26",
+        "id": "246"
+      },
+      {
+        "code": "247",
+        "name": "Huyện Tam Dương",
+        "province_code": "26",
+        "id": "247"
+      },
+      {
+        "code": "248",
+        "name": "Huyện Tam Đảo",
+        "province_code": "26",
+        "id": "248"
+      },
+      {
+        "code": "249",
+        "name": "Huyện Bình Xuyên",
+        "province_code": "26",
+        "id": "249"
+      },
+      {
+        "code": "251",
+        "name": "Huyện Yên Lạc",
+        "province_code": "26",
+        "id": "251"
+      },
+      {
+        "code": "252",
+        "name": "Huyện Vĩnh Tường",
+        "province_code": "26",
+        "id": "252"
+      },
+      {
+        "code": "253",
+        "name": "Huyện Sông Lô",
+        "province_code": "26",
+        "id": "253"
+      }
+    ]
+  },
+  {
+    "code": "27",
+    "name": "Tỉnh Bắc Ninh",
+    "id": "27",
+    "districts": [
+      {
+        "code": "256",
+        "name": "Thành phố Bắc Ninh",
+        "province_code": "27",
+        "id": "256"
+      },
+      {
+        "code": "258",
+        "name": "Huyện Yên Phong",
+        "province_code": "27",
+        "id": "258"
+      },
+      {
+        "code": "259",
+        "name": "Thị xã Quế Võ",
+        "province_code": "27",
+        "id": "259"
+      },
+      {
+        "code": "260",
+        "name": "Huyện Tiên Du",
+        "province_code": "27",
+        "id": "260"
+      },
+      {
+        "code": "261",
+        "name": "Thành phố Từ Sơn",
+        "province_code": "27",
+        "id": "261"
+      },
+      {
+        "code": "262",
+        "name": "Thị xã Thuận Thành",
+        "province_code": "27",
+        "id": "262"
+      },
+      {
+        "code": "263",
+        "name": "Huyện Gia Bình",
+        "province_code": "27",
+        "id": "263"
+      },
+      {
+        "code": "264",
+        "name": "Huyện Lương Tài",
+        "province_code": "27",
+        "id": "264"
+      }
+    ]
+  },
+  {
+    "code": "30",
+    "name": "Tỉnh Hải Dương",
+    "id": "30",
+    "districts": [
+      {
+        "code": "288",
+        "name": "Thành phố Hải Dương",
+        "province_code": "30",
+        "id": "288"
+      },
+      {
+        "code": "290",
+        "name": "Thành phố Chí Linh",
+        "province_code": "30",
+        "id": "290"
+      },
+      {
+        "code": "291",
+        "name": "Huyện Nam Sách",
+        "province_code": "30",
+        "id": "291"
+      },
+      {
+        "code": "292",
+        "name": "Thị xã Kinh Môn",
+        "province_code": "30",
+        "id": "292"
+      },
+      {
+        "code": "293",
+        "name": "Huyện Kim Thành",
+        "province_code": "30",
+        "id": "293"
+      },
+      {
+        "code": "294",
+        "name": "Huyện Thanh Hà",
+        "province_code": "30",
+        "id": "294"
+      },
+      {
+        "code": "295",
+        "name": "Huyện Cẩm Giàng",
+        "province_code": "30",
+        "id": "295"
+      },
+      {
+        "code": "296",
+        "name": "Huyện Bình Giang",
+        "province_code": "30",
+        "id": "296"
+      },
+      {
+        "code": "297",
+        "name": "Huyện Gia Lộc",
+        "province_code": "30",
+        "id": "297"
+      },
+      {
+        "code": "298",
+        "name": "Huyện Tứ Kỳ",
+        "province_code": "30",
+        "id": "298"
+      },
+      {
+        "code": "299",
+        "name": "Huyện Ninh Giang",
+        "province_code": "30",
+        "id": "299"
+      },
+      {
+        "code": "300",
+        "name": "Huyện Thanh Miện",
+        "province_code": "30",
+        "id": "300"
+      }
+    ]
+  },
+  {
+    "code": "31",
+    "name": "Thành phố Hải Phòng",
+    "id": "31",
+    "districts": [
+      {
+        "code": "303",
+        "name": "Quận Hồng Bàng",
+        "province_code": "31",
+        "id": "303"
+      },
+      {
+        "code": "304",
+        "name": "Quận Ngô Quyền",
+        "province_code": "31",
+        "id": "304"
+      },
+      {
+        "code": "305",
+        "name": "Quận Lê Chân",
+        "province_code": "31",
+        "id": "305"
+      },
+      {
+        "code": "306",
+        "name": "Quận Hải An",
+        "province_code": "31",
+        "id": "306"
+      },
+      {
+        "code": "307",
+        "name": "Quận Kiến An",
+        "province_code": "31",
+        "id": "307"
+      },
+      {
+        "code": "308",
+        "name": "Quận Đồ Sơn",
+        "province_code": "31",
+        "id": "308"
+      },
+      {
+        "code": "309",
+        "name": "Quận Dương Kinh",
+        "province_code": "31",
+        "id": "309"
+      },
+      {
+        "code": "311",
+        "name": "Thành phố Thuỷ Nguyên",
+        "province_code": "31",
+        "id": "311"
+      },
+      {
+        "code": "312",
+        "name": "Quận An Dương",
+        "province_code": "31",
+        "id": "312"
+      },
+      {
+        "code": "313",
+        "name": "Huyện An Lão",
+        "province_code": "31",
+        "id": "313"
+      },
+      {
+        "code": "314",
+        "name": "Huyện Kiến Thuỵ",
+        "province_code": "31",
+        "id": "314"
+      },
+      {
+        "code": "315",
+        "name": "Huyện Tiên Lãng",
+        "province_code": "31",
+        "id": "315"
+      },
+      {
+        "code": "316",
+        "name": "Huyện Vĩnh Bảo",
+        "province_code": "31",
+        "id": "316"
+      },
+      {
+        "code": "317",
+        "name": "Huyện Cát Hải",
+        "province_code": "31",
+        "id": "317"
+      },
+      {
+        "code": "318",
+        "name": "Huyện Bạch Long Vĩ",
+        "province_code": "31",
+        "id": "318"
+      }
+    ]
+  },
+  {
+    "code": "33",
+    "name": "Tỉnh Hưng Yên",
+    "id": "33",
+    "districts": [
+      {
+        "code": "323",
+        "name": "Thành phố Hưng Yên",
+        "province_code": "33",
+        "id": "323"
+      },
+      {
+        "code": "325",
+        "name": "Huyện Văn Lâm",
+        "province_code": "33",
+        "id": "325"
+      },
+      {
+        "code": "326",
+        "name": "Huyện Văn Giang",
+        "province_code": "33",
+        "id": "326"
+      },
+      {
+        "code": "327",
+        "name": "Huyện Yên Mỹ",
+        "province_code": "33",
+        "id": "327"
+      },
+      {
+        "code": "328",
+        "name": "Thị xã Mỹ Hào",
+        "province_code": "33",
+        "id": "328"
+      },
+      {
+        "code": "329",
+        "name": "Huyện Ân Thi",
+        "province_code": "33",
+        "id": "329"
+      },
+      {
+        "code": "330",
+        "name": "Huyện Khoái Châu",
+        "province_code": "33",
+        "id": "330"
+      },
+      {
+        "code": "331",
+        "name": "Huyện Kim Động",
+        "province_code": "33",
+        "id": "331"
+      },
+      {
+        "code": "332",
+        "name": "Huyện Tiên Lữ",
+        "province_code": "33",
+        "id": "332"
+      },
+      {
+        "code": "333",
+        "name": "Huyện Phù Cừ",
+        "province_code": "33",
+        "id": "333"
+      }
+    ]
+  },
+  {
+    "code": "34",
+    "name": "Tỉnh Thái Bình",
+    "id": "34",
+    "districts": [
+      {
+        "code": "336",
+        "name": "Thành phố Thái Bình",
+        "province_code": "34",
+        "id": "336"
+      },
+      {
+        "code": "338",
+        "name": "Huyện Quỳnh Phụ",
+        "province_code": "34",
+        "id": "338"
+      },
+      {
+        "code": "339",
+        "name": "Huyện Hưng Hà",
+        "province_code": "34",
+        "id": "339"
+      },
+      {
+        "code": "340",
+        "name": "Huyện Đông Hưng",
+        "province_code": "34",
+        "id": "340"
+      },
+      {
+        "code": "341",
+        "name": "Huyện Thái Thụy",
+        "province_code": "34",
+        "id": "341"
+      },
+      {
+        "code": "342",
+        "name": "Huyện Tiền Hải",
+        "province_code": "34",
+        "id": "342"
+      },
+      {
+        "code": "343",
+        "name": "Huyện Kiến Xương",
+        "province_code": "34",
+        "id": "343"
+      },
+      {
+        "code": "344",
+        "name": "Huyện Vũ Thư",
+        "province_code": "34",
+        "id": "344"
+      }
+    ]
+  },
+  {
+    "code": "35",
+    "name": "Tỉnh Hà Nam",
+    "id": "35",
+    "districts": [
+      {
+        "code": "347",
+        "name": "Thành phố Phủ Lý",
+        "province_code": "35",
+        "id": "347"
+      },
+      {
+        "code": "349",
+        "name": "Thị xã Duy Tiên",
+        "province_code": "35",
+        "id": "349"
+      },
+      {
+        "code": "350",
+        "name": "Thị xã Kim Bảng",
+        "province_code": "35",
+        "id": "350"
+      },
+      {
+        "code": "351",
+        "name": "Huyện Thanh Liêm",
+        "province_code": "35",
+        "id": "351"
+      },
+      {
+        "code": "352",
+        "name": "Huyện Bình Lục",
+        "province_code": "35",
+        "id": "352"
+      },
+      {
+        "code": "353",
+        "name": "Huyện Lý Nhân",
+        "province_code": "35",
+        "id": "353"
+      }
+    ]
+  },
+  {
+    "code": "36",
+    "name": "Tỉnh Nam Định",
+    "id": "36",
+    "districts": [
+      {
+        "code": "356",
+        "name": "Thành phố Nam Định",
+        "province_code": "36",
+        "id": "356"
+      },
+      {
+        "code": "359",
+        "name": "Huyện Vụ Bản",
+        "province_code": "36",
+        "id": "359"
+      },
+      {
+        "code": "360",
+        "name": "Huyện Ý Yên",
+        "province_code": "36",
+        "id": "360"
+      },
+      {
+        "code": "361",
+        "name": "Huyện Nghĩa Hưng",
+        "province_code": "36",
+        "id": "361"
+      },
+      {
+        "code": "362",
+        "name": "Huyện Nam Trực",
+        "province_code": "36",
+        "id": "362"
+      },
+      {
+        "code": "363",
+        "name": "Huyện Trực Ninh",
+        "province_code": "36",
+        "id": "363"
+      },
+      {
+        "code": "364",
+        "name": "Huyện Xuân Trường",
+        "province_code": "36",
+        "id": "364"
+      },
+      {
+        "code": "365",
+        "name": "Huyện Giao Thủy",
+        "province_code": "36",
+        "id": "365"
+      },
+      {
+        "code": "366",
+        "name": "Huyện Hải Hậu",
+        "province_code": "36",
+        "id": "366"
+      }
+    ]
+  },
+  {
+    "code": "37",
+    "name": "Tỉnh Ninh Bình",
+    "id": "37",
+    "districts": [
+      {
+        "code": "370",
+        "name": "Thành phố Tam Điệp",
+        "province_code": "37",
+        "id": "370"
+      },
+      {
+        "code": "372",
+        "name": "Huyện Nho Quan",
+        "province_code": "37",
+        "id": "372"
+      },
+      {
+        "code": "373",
+        "name": "Huyện Gia Viễn",
+        "province_code": "37",
+        "id": "373"
+      },
+      {
+        "code": "374",
+        "name": "Thành phố Hoa Lư",
+        "province_code": "37",
+        "id": "374"
+      },
+      {
+        "code": "375",
+        "name": "Huyện Yên Khánh",
+        "province_code": "37",
+        "id": "375"
+      },
+      {
+        "code": "376",
+        "name": "Huyện Kim Sơn",
+        "province_code": "37",
+        "id": "376"
+      },
+      {
+        "code": "377",
+        "name": "Huyện Yên Mô",
+        "province_code": "37",
+        "id": "377"
+      }
+    ]
+  },
+  {
+    "code": "38",
+    "name": "Tỉnh Thanh Hóa",
+    "id": "38",
+    "districts": [
+      {
+        "code": "380",
+        "name": "Thành phố Thanh Hóa",
+        "province_code": "38",
+        "id": "380"
+      },
+      {
+        "code": "381",
+        "name": "Thị xã Bỉm Sơn",
+        "province_code": "38",
+        "id": "381"
+      },
+      {
+        "code": "382",
+        "name": "Thành phố Sầm Sơn",
+        "province_code": "38",
+        "id": "382"
+      },
+      {
+        "code": "384",
+        "name": "Huyện Mường Lát",
+        "province_code": "38",
+        "id": "384"
+      },
+      {
+        "code": "385",
+        "name": "Huyện Quan Hóa",
+        "province_code": "38",
+        "id": "385"
+      },
+      {
+        "code": "386",
+        "name": "Huyện Bá Thước",
+        "province_code": "38",
+        "id": "386"
+      },
+      {
+        "code": "387",
+        "name": "Huyện Quan Sơn",
+        "province_code": "38",
+        "id": "387"
+      },
+      {
+        "code": "388",
+        "name": "Huyện Lang Chánh",
+        "province_code": "38",
+        "id": "388"
+      },
+      {
+        "code": "389",
+        "name": "Huyện Ngọc Lặc",
+        "province_code": "38",
+        "id": "389"
+      },
+      {
+        "code": "390",
+        "name": "Huyện Cẩm Thủy",
+        "province_code": "38",
+        "id": "390"
+      },
+      {
+        "code": "391",
+        "name": "Huyện Thạch Thành",
+        "province_code": "38",
+        "id": "391"
+      },
+      {
+        "code": "392",
+        "name": "Huyện Hà Trung",
+        "province_code": "38",
+        "id": "392"
+      },
+      {
+        "code": "393",
+        "name": "Huyện Vĩnh Lộc",
+        "province_code": "38",
+        "id": "393"
+      },
+      {
+        "code": "394",
+        "name": "Huyện Yên Định",
+        "province_code": "38",
+        "id": "394"
+      },
+      {
+        "code": "395",
+        "name": "Huyện Thọ Xuân",
+        "province_code": "38",
+        "id": "395"
+      },
+      {
+        "code": "396",
+        "name": "Huyện Thường Xuân",
+        "province_code": "38",
+        "id": "396"
+      },
+      {
+        "code": "397",
+        "name": "Huyện Triệu Sơn",
+        "province_code": "38",
+        "id": "397"
+      },
+      {
+        "code": "398",
+        "name": "Huyện Thiệu Hóa",
+        "province_code": "38",
+        "id": "398"
+      },
+      {
+        "code": "399",
+        "name": "Huyện Hoằng Hóa",
+        "province_code": "38",
+        "id": "399"
+      },
+      {
+        "code": "400",
+        "name": "Huyện Hậu Lộc",
+        "province_code": "38",
+        "id": "400"
+      },
+      {
+        "code": "401",
+        "name": "Huyện Nga Sơn",
+        "province_code": "38",
+        "id": "401"
+      },
+      {
+        "code": "402",
+        "name": "Huyện Như Xuân",
+        "province_code": "38",
+        "id": "402"
+      },
+      {
+        "code": "403",
+        "name": "Huyện Như Thanh",
+        "province_code": "38",
+        "id": "403"
+      },
+      {
+        "code": "404",
+        "name": "Huyện Nông Cống",
+        "province_code": "38",
+        "id": "404"
+      },
+      {
+        "code": "406",
+        "name": "Huyện Quảng Xương",
+        "province_code": "38",
+        "id": "406"
+      },
+      {
+        "code": "407",
+        "name": "Thị xã Nghi Sơn",
+        "province_code": "38",
+        "id": "407"
+      }
+    ]
+  },
+  {
+    "code": "40",
+    "name": "Tỉnh Nghệ An",
+    "id": "40",
+    "districts": [
+      {
+        "code": "412",
+        "name": "Thành phố Vinh",
+        "province_code": "40",
+        "id": "412"
+      },
+      {
+        "code": "414",
+        "name": "Thị xã Thái Hoà",
+        "province_code": "40",
+        "id": "414"
+      },
+      {
+        "code": "415",
+        "name": "Huyện Quế Phong",
+        "province_code": "40",
+        "id": "415"
+      },
+      {
+        "code": "416",
+        "name": "Huyện Quỳ Châu",
+        "province_code": "40",
+        "id": "416"
+      },
+      {
+        "code": "417",
+        "name": "Huyện Kỳ Sơn",
+        "province_code": "40",
+        "id": "417"
+      },
+      {
+        "code": "418",
+        "name": "Huyện Tương Dương",
+        "province_code": "40",
+        "id": "418"
+      },
+      {
+        "code": "419",
+        "name": "Huyện Nghĩa Đàn",
+        "province_code": "40",
+        "id": "419"
+      },
+      {
+        "code": "420",
+        "name": "Huyện Quỳ Hợp",
+        "province_code": "40",
+        "id": "420"
+      },
+      {
+        "code": "421",
+        "name": "Huyện Quỳnh Lưu",
+        "province_code": "40",
+        "id": "421"
+      },
+      {
+        "code": "422",
+        "name": "Huyện Con Cuông",
+        "province_code": "40",
+        "id": "422"
+      },
+      {
+        "code": "423",
+        "name": "Huyện Tân Kỳ",
+        "province_code": "40",
+        "id": "423"
+      },
+      {
+        "code": "424",
+        "name": "Huyện Anh Sơn",
+        "province_code": "40",
+        "id": "424"
+      },
+      {
+        "code": "425",
+        "name": "Huyện Diễn Châu",
+        "province_code": "40",
+        "id": "425"
+      },
+      {
+        "code": "426",
+        "name": "Huyện Yên Thành",
+        "province_code": "40",
+        "id": "426"
+      },
+      {
+        "code": "427",
+        "name": "Huyện Đô Lương",
+        "province_code": "40",
+        "id": "427"
+      },
+      {
+        "code": "428",
+        "name": "Huyện Thanh Chương",
+        "province_code": "40",
+        "id": "428"
+      },
+      {
+        "code": "429",
+        "name": "Huyện Nghi Lộc",
+        "province_code": "40",
+        "id": "429"
+      },
+      {
+        "code": "430",
+        "name": "Huyện Nam Đàn",
+        "province_code": "40",
+        "id": "430"
+      },
+      {
+        "code": "431",
+        "name": "Huyện Hưng Nguyên",
+        "province_code": "40",
+        "id": "431"
+      },
+      {
+        "code": "432",
+        "name": "Thị xã Hoàng Mai",
+        "province_code": "40",
+        "id": "432"
+      }
+    ]
+  },
+  {
+    "code": "42",
+    "name": "Tỉnh Hà Tĩnh",
+    "id": "42",
+    "districts": [
+      {
+        "code": "436",
+        "name": "Thành phố Hà Tĩnh",
+        "province_code": "42",
+        "id": "436"
+      },
+      {
+        "code": "437",
+        "name": "Thị xã Hồng Lĩnh",
+        "province_code": "42",
+        "id": "437"
+      },
+      {
+        "code": "439",
+        "name": "Huyện Hương Sơn",
+        "province_code": "42",
+        "id": "439"
+      },
+      {
+        "code": "440",
+        "name": "Huyện Đức Thọ",
+        "province_code": "42",
+        "id": "440"
+      },
+      {
+        "code": "441",
+        "name": "Huyện Vũ Quang",
+        "province_code": "42",
+        "id": "441"
+      },
+      {
+        "code": "442",
+        "name": "Huyện Nghi Xuân",
+        "province_code": "42",
+        "id": "442"
+      },
+      {
+        "code": "443",
+        "name": "Huyện Can Lộc",
+        "province_code": "42",
+        "id": "443"
+      },
+      {
+        "code": "444",
+        "name": "Huyện Hương Khê",
+        "province_code": "42",
+        "id": "444"
+      },
+      {
+        "code": "445",
+        "name": "Huyện Thạch Hà",
+        "province_code": "42",
+        "id": "445"
+      },
+      {
+        "code": "446",
+        "name": "Huyện Cẩm Xuyên",
+        "province_code": "42",
+        "id": "446"
+      },
+      {
+        "code": "447",
+        "name": "Huyện Kỳ Anh",
+        "province_code": "42",
+        "id": "447"
+      },
+      {
+        "code": "449",
+        "name": "Thị xã Kỳ Anh",
+        "province_code": "42",
+        "id": "449"
+      }
+    ]
+  },
+  {
+    "code": "44",
+    "name": "Tỉnh Quảng Bình",
+    "id": "44",
+    "districts": [
+      {
+        "code": "450",
+        "name": "Thành Phố Đồng Hới",
+        "province_code": "44",
+        "id": "450"
+      },
+      {
+        "code": "452",
+        "name": "Huyện Minh Hóa",
+        "province_code": "44",
+        "id": "452"
+      },
+      {
+        "code": "453",
+        "name": "Huyện Tuyên Hóa",
+        "province_code": "44",
+        "id": "453"
+      },
+      {
+        "code": "454",
+        "name": "Huyện Quảng Trạch",
+        "province_code": "44",
+        "id": "454"
+      },
+      {
+        "code": "455",
+        "name": "Huyện Bố Trạch",
+        "province_code": "44",
+        "id": "455"
+      },
+      {
+        "code": "456",
+        "name": "Huyện Quảng Ninh",
+        "province_code": "44",
+        "id": "456"
+      },
+      {
+        "code": "457",
+        "name": "Huyện Lệ Thủy",
+        "province_code": "44",
+        "id": "457"
+      },
+      {
+        "code": "458",
+        "name": "Thị xã Ba Đồn",
+        "province_code": "44",
+        "id": "458"
+      }
+    ]
+  },
+  {
+    "code": "45",
+    "name": "Tỉnh Quảng Trị",
+    "id": "45",
+    "districts": [
+      {
+        "code": "461",
+        "name": "Thành phố Đông Hà",
+        "province_code": "45",
+        "id": "461"
+      },
+      {
+        "code": "462",
+        "name": "Thị xã Quảng Trị",
+        "province_code": "45",
+        "id": "462"
+      },
+      {
+        "code": "464",
+        "name": "Huyện Vĩnh Linh",
+        "province_code": "45",
+        "id": "464"
+      },
+      {
+        "code": "465",
+        "name": "Huyện Hướng Hóa",
+        "province_code": "45",
+        "id": "465"
+      },
+      {
+        "code": "466",
+        "name": "Huyện Gio Linh",
+        "province_code": "45",
+        "id": "466"
+      },
+      {
+        "code": "467",
+        "name": "Huyện Đa Krông",
+        "province_code": "45",
+        "id": "467"
+      },
+      {
+        "code": "468",
+        "name": "Huyện Cam Lộ",
+        "province_code": "45",
+        "id": "468"
+      },
+      {
+        "code": "469",
+        "name": "Huyện Triệu Phong",
+        "province_code": "45",
+        "id": "469"
+      },
+      {
+        "code": "470",
+        "name": "Huyện Hải Lăng",
+        "province_code": "45",
+        "id": "470"
+      },
+      {
+        "code": "471",
+        "name": "Huyện Cồn Cỏ",
+        "province_code": "45",
+        "id": "471"
+      }
+    ]
+  },
+  {
+    "code": "46",
+    "name": "Thành phố Huế",
+    "id": "46",
+    "districts": [
+      {
+        "code": "474",
+        "name": "Quận Thuận Hóa",
+        "province_code": "46",
+        "id": "474"
+      },
+      {
+        "code": "475",
+        "name": "Quận Phú Xuân",
+        "province_code": "46",
+        "id": "475"
+      },
+      {
+        "code": "476",
+        "name": "Thị xã Phong Điền",
+        "province_code": "46",
+        "id": "476"
+      },
+      {
+        "code": "477",
+        "name": "Huyện Quảng Điền",
+        "province_code": "46",
+        "id": "477"
+      },
+      {
+        "code": "478",
+        "name": "Huyện Phú Vang",
+        "province_code": "46",
+        "id": "478"
+      },
+      {
+        "code": "479",
+        "name": "Thị xã Hương Thủy",
+        "province_code": "46",
+        "id": "479"
+      },
+      {
+        "code": "480",
+        "name": "Thị xã Hương Trà",
+        "province_code": "46",
+        "id": "480"
+      },
+      {
+        "code": "481",
+        "name": "Huyện A Lưới",
+        "province_code": "46",
+        "id": "481"
+      },
+      {
+        "code": "482",
+        "name": "Huyện Phú Lộc",
+        "province_code": "46",
+        "id": "482"
+      }
+    ]
+  },
+  {
+    "code": "48",
+    "name": "Thành phố Đà Nẵng",
+    "id": "48",
+    "districts": [
+      {
+        "code": "490",
+        "name": "Quận Liên Chiểu",
+        "province_code": "48",
+        "id": "490"
+      },
+      {
+        "code": "491",
+        "name": "Quận Thanh Khê",
+        "province_code": "48",
+        "id": "491"
+      },
+      {
+        "code": "492",
+        "name": "Quận Hải Châu",
+        "province_code": "48",
+        "id": "492"
+      },
+      {
+        "code": "493",
+        "name": "Quận Sơn Trà",
+        "province_code": "48",
+        "id": "493"
+      },
+      {
+        "code": "494",
+        "name": "Quận Ngũ Hành Sơn",
+        "province_code": "48",
+        "id": "494"
+      },
+      {
+        "code": "495",
+        "name": "Quận Cẩm Lệ",
+        "province_code": "48",
+        "id": "495"
+      },
+      {
+        "code": "497",
+        "name": "Huyện Hòa Vang",
+        "province_code": "48",
+        "id": "497"
+      },
+      {
+        "code": "498",
+        "name": "Huyện Hoàng Sa",
+        "province_code": "48",
+        "id": "498"
+      }
+    ]
+  },
+  {
+    "code": "49",
+    "name": "Tỉnh Quảng Nam",
+    "id": "49",
+    "districts": [
+      {
+        "code": "502",
+        "name": "Thành phố Tam Kỳ",
+        "province_code": "49",
+        "id": "502"
+      },
+      {
+        "code": "503",
+        "name": "Thành phố Hội An",
+        "province_code": "49",
+        "id": "503"
+      },
+      {
+        "code": "504",
+        "name": "Huyện Tây Giang",
+        "province_code": "49",
+        "id": "504"
+      },
+      {
+        "code": "505",
+        "name": "Huyện Đông Giang",
+        "province_code": "49",
+        "id": "505"
+      },
+      {
+        "code": "506",
+        "name": "Huyện Đại Lộc",
+        "province_code": "49",
+        "id": "506"
+      },
+      {
+        "code": "507",
+        "name": "Thị xã Điện Bàn",
+        "province_code": "49",
+        "id": "507"
+      },
+      {
+        "code": "508",
+        "name": "Huyện Duy Xuyên",
+        "province_code": "49",
+        "id": "508"
+      },
+      {
+        "code": "509",
+        "name": "Huyện Quế Sơn",
+        "province_code": "49",
+        "id": "509"
+      },
+      {
+        "code": "510",
+        "name": "Huyện Nam Giang",
+        "province_code": "49",
+        "id": "510"
+      },
+      {
+        "code": "511",
+        "name": "Huyện Phước Sơn",
+        "province_code": "49",
+        "id": "511"
+      },
+      {
+        "code": "512",
+        "name": "Huyện Hiệp Đức",
+        "province_code": "49",
+        "id": "512"
+      },
+      {
+        "code": "513",
+        "name": "Huyện Thăng Bình",
+        "province_code": "49",
+        "id": "513"
+      },
+      {
+        "code": "514",
+        "name": "Huyện Tiên Phước",
+        "province_code": "49",
+        "id": "514"
+      },
+      {
+        "code": "515",
+        "name": "Huyện Bắc Trà My",
+        "province_code": "49",
+        "id": "515"
+      },
+      {
+        "code": "516",
+        "name": "Huyện Nam Trà My",
+        "province_code": "49",
+        "id": "516"
+      },
+      {
+        "code": "517",
+        "name": "Huyện Núi Thành",
+        "province_code": "49",
+        "id": "517"
+      },
+      {
+        "code": "518",
+        "name": "Huyện Phú Ninh",
+        "province_code": "49",
+        "id": "518"
+      }
+    ]
+  },
+  {
+    "code": "51",
+    "name": "Tỉnh Quảng Ngãi",
+    "id": "51",
+    "districts": [
+      {
+        "code": "522",
+        "name": "Thành phố Quảng Ngãi",
+        "province_code": "51",
+        "id": "522"
+      },
+      {
+        "code": "524",
+        "name": "Huyện Bình Sơn",
+        "province_code": "51",
+        "id": "524"
+      },
+      {
+        "code": "525",
+        "name": "Huyện Trà Bồng",
+        "province_code": "51",
+        "id": "525"
+      },
+      {
+        "code": "527",
+        "name": "Huyện Sơn Tịnh",
+        "province_code": "51",
+        "id": "527"
+      },
+      {
+        "code": "528",
+        "name": "Huyện Tư Nghĩa",
+        "province_code": "51",
+        "id": "528"
+      },
+      {
+        "code": "529",
+        "name": "Huyện Sơn Hà",
+        "province_code": "51",
+        "id": "529"
+      },
+      {
+        "code": "530",
+        "name": "Huyện Sơn Tây",
+        "province_code": "51",
+        "id": "530"
+      },
+      {
+        "code": "531",
+        "name": "Huyện Minh Long",
+        "province_code": "51",
+        "id": "531"
+      },
+      {
+        "code": "532",
+        "name": "Huyện Nghĩa Hành",
+        "province_code": "51",
+        "id": "532"
+      },
+      {
+        "code": "533",
+        "name": "Huyện Mộ Đức",
+        "province_code": "51",
+        "id": "533"
+      },
+      {
+        "code": "534",
+        "name": "Thị xã Đức Phổ",
+        "province_code": "51",
+        "id": "534"
+      },
+      {
+        "code": "535",
+        "name": "Huyện Ba Tơ",
+        "province_code": "51",
+        "id": "535"
+      },
+      {
+        "code": "536",
+        "name": "Huyện Lý Sơn",
+        "province_code": "51",
+        "id": "536"
+      }
+    ]
+  },
+  {
+    "code": "52",
+    "name": "Tỉnh Bình Định",
+    "id": "52",
+    "districts": [
+      {
+        "code": "540",
+        "name": "Thành phố Quy Nhơn",
+        "province_code": "52",
+        "id": "540"
+      },
+      {
+        "code": "542",
+        "name": "Huyện An Lão",
+        "province_code": "52",
+        "id": "542"
+      },
+      {
+        "code": "543",
+        "name": "Thị xã Hoài Nhơn",
+        "province_code": "52",
+        "id": "543"
+      },
+      {
+        "code": "544",
+        "name": "Huyện Hoài Ân",
+        "province_code": "52",
+        "id": "544"
+      },
+      {
+        "code": "545",
+        "name": "Huyện Phù Mỹ",
+        "province_code": "52",
+        "id": "545"
+      },
+      {
+        "code": "546",
+        "name": "Huyện Vĩnh Thạnh",
+        "province_code": "52",
+        "id": "546"
+      },
+      {
+        "code": "547",
+        "name": "Huyện Tây Sơn",
+        "province_code": "52",
+        "id": "547"
+      },
+      {
+        "code": "548",
+        "name": "Huyện Phù Cát",
+        "province_code": "52",
+        "id": "548"
+      },
+      {
+        "code": "549",
+        "name": "Thị xã An Nhơn",
+        "province_code": "52",
+        "id": "549"
+      },
+      {
+        "code": "550",
+        "name": "Huyện Tuy Phước",
+        "province_code": "52",
+        "id": "550"
+      },
+      {
+        "code": "551",
+        "name": "Huyện Vân Canh",
+        "province_code": "52",
+        "id": "551"
+      }
+    ]
+  },
+  {
+    "code": "54",
+    "name": "Tỉnh Phú Yên",
+    "id": "54",
+    "districts": [
+      {
+        "code": "555",
+        "name": "Thành phố Tuy Hoà",
+        "province_code": "54",
+        "id": "555"
+      },
+      {
+        "code": "557",
+        "name": "Thị xã Sông Cầu",
+        "province_code": "54",
+        "id": "557"
+      },
+      {
+        "code": "558",
+        "name": "Huyện Đồng Xuân",
+        "province_code": "54",
+        "id": "558"
+      },
+      {
+        "code": "559",
+        "name": "Huyện Tuy An",
+        "province_code": "54",
+        "id": "559"
+      },
+      {
+        "code": "560",
+        "name": "Huyện Sơn Hòa",
+        "province_code": "54",
+        "id": "560"
+      },
+      {
+        "code": "561",
+        "name": "Huyện Sông Hinh",
+        "province_code": "54",
+        "id": "561"
+      },
+      {
+        "code": "562",
+        "name": "Huyện Tây Hoà",
+        "province_code": "54",
+        "id": "562"
+      },
+      {
+        "code": "563",
+        "name": "Huyện Phú Hoà",
+        "province_code": "54",
+        "id": "563"
+      },
+      {
+        "code": "564",
+        "name": "Thị xã Đông Hòa",
+        "province_code": "54",
+        "id": "564"
+      }
+    ]
+  },
+  {
+    "code": "56",
+    "name": "Tỉnh Khánh Hòa",
+    "id": "56",
+    "districts": [
+      {
+        "code": "568",
+        "name": "Thành phố Nha Trang",
+        "province_code": "56",
+        "id": "568"
+      },
+      {
+        "code": "569",
+        "name": "Thành phố Cam Ranh",
+        "province_code": "56",
+        "id": "569"
+      },
+      {
+        "code": "570",
+        "name": "Huyện Cam Lâm",
+        "province_code": "56",
+        "id": "570"
+      },
+      {
+        "code": "571",
+        "name": "Huyện Vạn Ninh",
+        "province_code": "56",
+        "id": "571"
+      },
+      {
+        "code": "572",
+        "name": "Thị xã Ninh Hòa",
+        "province_code": "56",
+        "id": "572"
+      },
+      {
+        "code": "573",
+        "name": "Huyện Khánh Vĩnh",
+        "province_code": "56",
+        "id": "573"
+      },
+      {
+        "code": "574",
+        "name": "Huyện Diên Khánh",
+        "province_code": "56",
+        "id": "574"
+      },
+      {
+        "code": "575",
+        "name": "Huyện Khánh Sơn",
+        "province_code": "56",
+        "id": "575"
+      },
+      {
+        "code": "576",
+        "name": "Huyện Trường Sa",
+        "province_code": "56",
+        "id": "576"
+      }
+    ]
+  },
+  {
+    "code": "58",
+    "name": "Tỉnh Ninh Thuận",
+    "id": "58",
+    "districts": [
+      {
+        "code": "582",
+        "name": "Thành phố Phan Rang - Tháp Chàm",
+        "province_code": "58",
+        "id": "582"
+      },
+      {
+        "code": "584",
+        "name": "Huyện Bác Ái",
+        "province_code": "58",
+        "id": "584"
+      },
+      {
+        "code": "585",
+        "name": "Huyện Ninh Sơn",
+        "province_code": "58",
+        "id": "585"
+      },
+      {
+        "code": "586",
+        "name": "Huyện Ninh Hải",
+        "province_code": "58",
+        "id": "586"
+      },
+      {
+        "code": "587",
+        "name": "Huyện Ninh Phước",
+        "province_code": "58",
+        "id": "587"
+      },
+      {
+        "code": "588",
+        "name": "Huyện Thuận Bắc",
+        "province_code": "58",
+        "id": "588"
+      },
+      {
+        "code": "589",
+        "name": "Huyện Thuận Nam",
+        "province_code": "58",
+        "id": "589"
+      }
+    ]
+  },
+  {
+    "code": "60",
+    "name": "Tỉnh Bình Thuận",
+    "id": "60",
+    "districts": [
+      {
+        "code": "593",
+        "name": "Thành phố Phan Thiết",
+        "province_code": "60",
+        "id": "593"
+      },
+      {
+        "code": "594",
+        "name": "Thị xã La Gi",
+        "province_code": "60",
+        "id": "594"
+      },
+      {
+        "code": "595",
+        "name": "Huyện Tuy Phong",
+        "province_code": "60",
+        "id": "595"
+      },
+      {
+        "code": "596",
+        "name": "Huyện Bắc Bình",
+        "province_code": "60",
+        "id": "596"
+      },
+      {
+        "code": "597",
+        "name": "Huyện Hàm Thuận Bắc",
+        "province_code": "60",
+        "id": "597"
+      },
+      {
+        "code": "598",
+        "name": "Huyện Hàm Thuận Nam",
+        "province_code": "60",
+        "id": "598"
+      },
+      {
+        "code": "599",
+        "name": "Huyện Tánh Linh",
+        "province_code": "60",
+        "id": "599"
+      },
+      {
+        "code": "600",
+        "name": "Huyện Đức Linh",
+        "province_code": "60",
+        "id": "600"
+      },
+      {
+        "code": "601",
+        "name": "Huyện Hàm Tân",
+        "province_code": "60",
+        "id": "601"
+      },
+      {
+        "code": "602",
+        "name": "Huyện Phú Quí",
+        "province_code": "60",
+        "id": "602"
+      }
+    ]
+  },
+  {
+    "code": "62",
+    "name": "Tỉnh Kon Tum",
+    "id": "62",
+    "districts": [
+      {
+        "code": "608",
+        "name": "Thành phố Kon Tum",
+        "province_code": "62",
+        "id": "608"
+      },
+      {
+        "code": "610",
+        "name": "Huyện Đắk Glei",
+        "province_code": "62",
+        "id": "610"
+      },
+      {
+        "code": "611",
+        "name": "Huyện Ngọc Hồi",
+        "province_code": "62",
+        "id": "611"
+      },
+      {
+        "code": "612",
+        "name": "Huyện Đắk Tô",
+        "province_code": "62",
+        "id": "612"
+      },
+      {
+        "code": "613",
+        "name": "Huyện Kon Plông",
+        "province_code": "62",
+        "id": "613"
+      },
+      {
+        "code": "614",
+        "name": "Huyện Kon Rẫy",
+        "province_code": "62",
+        "id": "614"
+      },
+      {
+        "code": "615",
+        "name": "Huyện Đắk Hà",
+        "province_code": "62",
+        "id": "615"
+      },
+      {
+        "code": "616",
+        "name": "Huyện Sa Thầy",
+        "province_code": "62",
+        "id": "616"
+      },
+      {
+        "code": "617",
+        "name": "Huyện Tu Mơ Rông",
+        "province_code": "62",
+        "id": "617"
+      },
+      {
+        "code": "618",
+        "name": "Huyện Ia H' Drai",
+        "province_code": "62",
+        "id": "618"
+      }
+    ]
+  },
+  {
+    "code": "64",
+    "name": "Tỉnh Gia Lai",
+    "id": "64",
+    "districts": [
+      {
+        "code": "622",
+        "name": "Thành phố Pleiku",
+        "province_code": "64",
+        "id": "622"
+      },
+      {
+        "code": "623",
+        "name": "Thị xã An Khê",
+        "province_code": "64",
+        "id": "623"
+      },
+      {
+        "code": "624",
+        "name": "Thị xã Ayun Pa",
+        "province_code": "64",
+        "id": "624"
+      },
+      {
+        "code": "625",
+        "name": "Huyện KBang",
+        "province_code": "64",
+        "id": "625"
+      },
+      {
+        "code": "626",
+        "name": "Huyện Đăk Đoa",
+        "province_code": "64",
+        "id": "626"
+      },
+      {
+        "code": "627",
+        "name": "Huyện Chư Păh",
+        "province_code": "64",
+        "id": "627"
+      },
+      {
+        "code": "628",
+        "name": "Huyện Ia Grai",
+        "province_code": "64",
+        "id": "628"
+      },
+      {
+        "code": "629",
+        "name": "Huyện Mang Yang",
+        "province_code": "64",
+        "id": "629"
+      },
+      {
+        "code": "630",
+        "name": "Huyện Kông Chro",
+        "province_code": "64",
+        "id": "630"
+      },
+      {
+        "code": "631",
+        "name": "Huyện Đức Cơ",
+        "province_code": "64",
+        "id": "631"
+      },
+      {
+        "code": "632",
+        "name": "Huyện Chư Prông",
+        "province_code": "64",
+        "id": "632"
+      },
+      {
+        "code": "633",
+        "name": "Huyện Chư Sê",
+        "province_code": "64",
+        "id": "633"
+      },
+      {
+        "code": "634",
+        "name": "Huyện Đăk Pơ",
+        "province_code": "64",
+        "id": "634"
+      },
+      {
+        "code": "635",
+        "name": "Huyện Ia Pa",
+        "province_code": "64",
+        "id": "635"
+      },
+      {
+        "code": "637",
+        "name": "Huyện Krông Pa",
+        "province_code": "64",
+        "id": "637"
+      },
+      {
+        "code": "638",
+        "name": "Huyện Phú Thiện",
+        "province_code": "64",
+        "id": "638"
+      },
+      {
+        "code": "639",
+        "name": "Huyện Chư Pưh",
+        "province_code": "64",
+        "id": "639"
+      }
+    ]
+  },
+  {
+    "code": "66",
+    "name": "Tỉnh Đắk Lắk",
+    "id": "66",
+    "districts": [
+      {
+        "code": "643",
+        "name": "Thành phố Buôn Ma Thuột",
+        "province_code": "66",
+        "id": "643"
+      },
+      {
+        "code": "644",
+        "name": "Thị xã Buôn Hồ",
+        "province_code": "66",
+        "id": "644"
+      },
+      {
+        "code": "645",
+        "name": "Huyện Ea H'leo",
+        "province_code": "66",
+        "id": "645"
+      },
+      {
+        "code": "646",
+        "name": "Huyện Ea Súp",
+        "province_code": "66",
+        "id": "646"
+      },
+      {
+        "code": "647",
+        "name": "Huyện Buôn Đôn",
+        "province_code": "66",
+        "id": "647"
+      },
+      {
+        "code": "648",
+        "name": "Huyện Cư M'gar",
+        "province_code": "66",
+        "id": "648"
+      },
+      {
+        "code": "649",
+        "name": "Huyện Krông Búk",
+        "province_code": "66",
+        "id": "649"
+      },
+      {
+        "code": "650",
+        "name": "Huyện Krông Năng",
+        "province_code": "66",
+        "id": "650"
+      },
+      {
+        "code": "651",
+        "name": "Huyện Ea Kar",
+        "province_code": "66",
+        "id": "651"
+      },
+      {
+        "code": "652",
+        "name": "Huyện M'Đrắk",
+        "province_code": "66",
+        "id": "652"
+      },
+      {
+        "code": "653",
+        "name": "Huyện Krông Bông",
+        "province_code": "66",
+        "id": "653"
+      },
+      {
+        "code": "654",
+        "name": "Huyện Krông Pắc",
+        "province_code": "66",
+        "id": "654"
+      },
+      {
+        "code": "655",
+        "name": "Huyện Krông A Na",
+        "province_code": "66",
+        "id": "655"
+      },
+      {
+        "code": "656",
+        "name": "Huyện Lắk",
+        "province_code": "66",
+        "id": "656"
+      },
+      {
+        "code": "657",
+        "name": "Huyện Cư Kuin",
+        "province_code": "66",
+        "id": "657"
+      }
+    ]
+  },
+  {
+    "code": "67",
+    "name": "Tỉnh Đắk Nông",
+    "id": "67",
+    "districts": [
+      {
+        "code": "660",
+        "name": "Thành phố Gia Nghĩa",
+        "province_code": "67",
+        "id": "660"
+      },
+      {
+        "code": "661",
+        "name": "Huyện Đăk Glong",
+        "province_code": "67",
+        "id": "661"
+      },
+      {
+        "code": "662",
+        "name": "Huyện Cư Jút",
+        "province_code": "67",
+        "id": "662"
+      },
+      {
+        "code": "663",
+        "name": "Huyện Đắk Mil",
+        "province_code": "67",
+        "id": "663"
+      },
+      {
+        "code": "664",
+        "name": "Huyện Krông Nô",
+        "province_code": "67",
+        "id": "664"
+      },
+      {
+        "code": "665",
+        "name": "Huyện Đắk Song",
+        "province_code": "67",
+        "id": "665"
+      },
+      {
+        "code": "666",
+        "name": "Huyện Đắk R'Lấp",
+        "province_code": "67",
+        "id": "666"
+      },
+      {
+        "code": "667",
+        "name": "Huyện Tuy Đức",
+        "province_code": "67",
+        "id": "667"
+      }
+    ]
+  },
+  {
+    "code": "68",
+    "name": "Tỉnh Lâm Đồng",
+    "id": "68",
+    "districts": [
+      {
+        "code": "672",
+        "name": "Thành phố Đà Lạt",
+        "province_code": "68",
+        "id": "672"
+      },
+      {
+        "code": "673",
+        "name": "Thành phố Bảo Lộc",
+        "province_code": "68",
+        "id": "673"
+      },
+      {
+        "code": "674",
+        "name": "Huyện Đam Rông",
+        "province_code": "68",
+        "id": "674"
+      },
+      {
+        "code": "675",
+        "name": "Huyện Lạc Dương",
+        "province_code": "68",
+        "id": "675"
+      },
+      {
+        "code": "676",
+        "name": "Huyện Lâm Hà",
+        "province_code": "68",
+        "id": "676"
+      },
+      {
+        "code": "677",
+        "name": "Huyện Đơn Dương",
+        "province_code": "68",
+        "id": "677"
+      },
+      {
+        "code": "678",
+        "name": "Huyện Đức Trọng",
+        "province_code": "68",
+        "id": "678"
+      },
+      {
+        "code": "679",
+        "name": "Huyện Di Linh",
+        "province_code": "68",
+        "id": "679"
+      },
+      {
+        "code": "680",
+        "name": "Huyện Bảo Lâm",
+        "province_code": "68",
+        "id": "680"
+      },
+      {
+        "code": "682",
+        "name": "Huyện Đạ Huoai",
+        "province_code": "68",
+        "id": "682"
+      }
+    ]
+  },
+  {
+    "code": "70",
+    "name": "Tỉnh Bình Phước",
+    "id": "70",
+    "districts": [
+      {
+        "code": "688",
+        "name": "Thị xã Phước Long",
+        "province_code": "70",
+        "id": "688"
+      },
+      {
+        "code": "689",
+        "name": "Thành phố Đồng Xoài",
+        "province_code": "70",
+        "id": "689"
+      },
+      {
+        "code": "690",
+        "name": "Thị xã Bình Long",
+        "province_code": "70",
+        "id": "690"
+      },
+      {
+        "code": "691",
+        "name": "Huyện Bù Gia Mập",
+        "province_code": "70",
+        "id": "691"
+      },
+      {
+        "code": "692",
+        "name": "Huyện Lộc Ninh",
+        "province_code": "70",
+        "id": "692"
+      },
+      {
+        "code": "693",
+        "name": "Huyện Bù Đốp",
+        "province_code": "70",
+        "id": "693"
+      },
+      {
+        "code": "694",
+        "name": "Huyện Hớn Quản",
+        "province_code": "70",
+        "id": "694"
+      },
+      {
+        "code": "695",
+        "name": "Huyện Đồng Phú",
+        "province_code": "70",
+        "id": "695"
+      },
+      {
+        "code": "696",
+        "name": "Huyện Bù Đăng",
+        "province_code": "70",
+        "id": "696"
+      },
+      {
+        "code": "697",
+        "name": "Thị xã Chơn Thành",
+        "province_code": "70",
+        "id": "697"
+      },
+      {
+        "code": "698",
+        "name": "Huyện Phú Riềng",
+        "province_code": "70",
+        "id": "698"
+      }
+    ]
+  },
+  {
+    "code": "72",
+    "name": "Tỉnh Tây Ninh",
+    "id": "72",
+    "districts": [
+      {
+        "code": "703",
+        "name": "Thành phố Tây Ninh",
+        "province_code": "72",
+        "id": "703"
+      },
+      {
+        "code": "705",
+        "name": "Huyện Tân Biên",
+        "province_code": "72",
+        "id": "705"
+      },
+      {
+        "code": "706",
+        "name": "Huyện Tân Châu",
+        "province_code": "72",
+        "id": "706"
+      },
+      {
+        "code": "707",
+        "name": "Huyện Dương Minh Châu",
+        "province_code": "72",
+        "id": "707"
+      },
+      {
+        "code": "708",
+        "name": "Huyện Châu Thành",
+        "province_code": "72",
+        "id": "708"
+      },
+      {
+        "code": "709",
+        "name": "Thị xã Hòa Thành",
+        "province_code": "72",
+        "id": "709"
+      },
+      {
+        "code": "710",
+        "name": "Huyện Gò Dầu",
+        "province_code": "72",
+        "id": "710"
+      },
+      {
+        "code": "711",
+        "name": "Huyện Bến Cầu",
+        "province_code": "72",
+        "id": "711"
+      },
+      {
+        "code": "712",
+        "name": "Thị xã Trảng Bàng",
+        "province_code": "72",
+        "id": "712"
+      }
+    ]
+  },
+  {
+    "code": "74",
+    "name": "Tỉnh Bình Dương",
+    "id": "74",
+    "districts": [
+      {
+        "code": "718",
+        "name": "Thành phố Thủ Dầu Một",
+        "province_code": "74",
+        "id": "718"
+      },
+      {
+        "code": "719",
+        "name": "Huyện Bàu Bàng",
+        "province_code": "74",
+        "id": "719"
+      },
+      {
+        "code": "720",
+        "name": "Huyện Dầu Tiếng",
+        "province_code": "74",
+        "id": "720"
+      },
+      {
+        "code": "721",
+        "name": "Thành phố Bến Cát",
+        "province_code": "74",
+        "id": "721"
+      },
+      {
+        "code": "722",
+        "name": "Huyện Phú Giáo",
+        "province_code": "74",
+        "id": "722"
+      },
+      {
+        "code": "723",
+        "name": "Thành phố Tân Uyên",
+        "province_code": "74",
+        "id": "723"
+      },
+      {
+        "code": "724",
+        "name": "Thành phố Dĩ An",
+        "province_code": "74",
+        "id": "724"
+      },
+      {
+        "code": "725",
+        "name": "Thành phố Thuận An",
+        "province_code": "74",
+        "id": "725"
+      },
+      {
+        "code": "726",
+        "name": "Huyện Bắc Tân Uyên",
+        "province_code": "74",
+        "id": "726"
+      }
+    ]
+  },
+  {
+    "code": "75",
+    "name": "Tỉnh Đồng Nai",
+    "id": "75",
+    "districts": [
+      {
+        "code": "731",
+        "name": "Thành phố Biên Hòa",
+        "province_code": "75",
+        "id": "731"
+      },
+      {
+        "code": "732",
+        "name": "Thành phố Long Khánh",
+        "province_code": "75",
+        "id": "732"
+      },
+      {
+        "code": "734",
+        "name": "Huyện Tân Phú",
+        "province_code": "75",
+        "id": "734"
+      },
+      {
+        "code": "735",
+        "name": "Huyện Vĩnh Cửu",
+        "province_code": "75",
+        "id": "735"
+      },
+      {
+        "code": "736",
+        "name": "Huyện Định Quán",
+        "province_code": "75",
+        "id": "736"
+      },
+      {
+        "code": "737",
+        "name": "Huyện Trảng Bom",
+        "province_code": "75",
+        "id": "737"
+      },
+      {
+        "code": "738",
+        "name": "Huyện Thống Nhất",
+        "province_code": "75",
+        "id": "738"
+      },
+      {
+        "code": "739",
+        "name": "Huyện Cẩm Mỹ",
+        "province_code": "75",
+        "id": "739"
+      },
+      {
+        "code": "740",
+        "name": "Huyện Long Thành",
+        "province_code": "75",
+        "id": "740"
+      },
+      {
+        "code": "741",
+        "name": "Huyện Xuân Lộc",
+        "province_code": "75",
+        "id": "741"
+      },
+      {
+        "code": "742",
+        "name": "Huyện Nhơn Trạch",
+        "province_code": "75",
+        "id": "742"
+      }
+    ]
+  },
+  {
+    "code": "77",
+    "name": "Tỉnh Bà Rịa - Vũng Tàu",
+    "id": "77",
+    "districts": [
+      {
+        "code": "747",
+        "name": "Thành phố Vũng Tàu",
+        "province_code": "77",
+        "id": "747"
+      },
+      {
+        "code": "748",
+        "name": "Thành phố Bà Rịa",
+        "province_code": "77",
+        "id": "748"
+      },
+      {
+        "code": "750",
+        "name": "Huyện Châu Đức",
+        "province_code": "77",
+        "id": "750"
+      },
+      {
+        "code": "751",
+        "name": "Huyện Xuyên Mộc",
+        "province_code": "77",
+        "id": "751"
+      },
+      {
+        "code": "753",
+        "name": "Huyện Long Đất",
+        "province_code": "77",
+        "id": "753"
+      },
+      {
+        "code": "754",
+        "name": "Thị xã Phú Mỹ",
+        "province_code": "77",
+        "id": "754"
+      },
+      {
+        "code": "755",
+        "name": "Huyện Côn Đảo",
+        "province_code": "77",
+        "id": "755"
+      }
+    ]
+  },
+  {
+    "code": "79",
+    "name": "Thành phố Hồ Chí Minh",
+    "id": "79",
+    "districts": [
+      {
+        "code": "760",
+        "name": "Quận 1",
+        "province_code": "79",
+        "id": "760"
+      },
+      {
+        "code": "761",
+        "name": "Quận 12",
+        "province_code": "79",
+        "id": "761"
+      },
+      {
+        "code": "764",
+        "name": "Quận Gò Vấp",
+        "province_code": "79",
+        "id": "764"
+      },
+      {
+        "code": "765",
+        "name": "Quận Bình Thạnh",
+        "province_code": "79",
+        "id": "765"
+      },
+      {
+        "code": "766",
+        "name": "Quận Tân Bình",
+        "province_code": "79",
+        "id": "766"
+      },
+      {
+        "code": "767",
+        "name": "Quận Tân Phú",
+        "province_code": "79",
+        "id": "767"
+      },
+      {
+        "code": "768",
+        "name": "Quận Phú Nhuận",
+        "province_code": "79",
+        "id": "768"
+      },
+      {
+        "code": "769",
+        "name": "Thành phố Thủ Đức",
+        "province_code": "79",
+        "id": "769"
+      },
+      {
+        "code": "770",
+        "name": "Quận 3",
+        "province_code": "79",
+        "id": "770"
+      },
+      {
+        "code": "771",
+        "name": "Quận 10",
+        "province_code": "79",
+        "id": "771"
+      },
+      {
+        "code": "772",
+        "name": "Quận 11",
+        "province_code": "79",
+        "id": "772"
+      },
+      {
+        "code": "773",
+        "name": "Quận 4",
+        "province_code": "79",
+        "id": "773"
+      },
+      {
+        "code": "774",
+        "name": "Quận 5",
+        "province_code": "79",
+        "id": "774"
+      },
+      {
+        "code": "775",
+        "name": "Quận 6",
+        "province_code": "79",
+        "id": "775"
+      },
+      {
+        "code": "776",
+        "name": "Quận 8",
+        "province_code": "79",
+        "id": "776"
+      },
+      {
+        "code": "777",
+        "name": "Quận Bình Tân",
+        "province_code": "79",
+        "id": "777"
+      },
+      {
+        "code": "778",
+        "name": "Quận 7",
+        "province_code": "79",
+        "id": "778"
+      },
+      {
+        "code": "783",
+        "name": "Huyện Củ Chi",
+        "province_code": "79",
+        "id": "783"
+      },
+      {
+        "code": "784",
+        "name": "Huyện Hóc Môn",
+        "province_code": "79",
+        "id": "784"
+      },
+      {
+        "code": "785",
+        "name": "Huyện Bình Chánh",
+        "province_code": "79",
+        "id": "785"
+      },
+      {
+        "code": "786",
+        "name": "Huyện Nhà Bè",
+        "province_code": "79",
+        "id": "786"
+      },
+      {
+        "code": "787",
+        "name": "Huyện Cần Giờ",
+        "province_code": "79",
+        "id": "787"
+      }
+    ]
+  },
+  {
+    "code": "80",
+    "name": "Tỉnh Long An",
+    "id": "80",
+    "districts": [
+      {
+        "code": "794",
+        "name": "Thành phố Tân An",
+        "province_code": "80",
+        "id": "794"
+      },
+      {
+        "code": "795",
+        "name": "Thị xã Kiến Tường",
+        "province_code": "80",
+        "id": "795"
+      },
+      {
+        "code": "796",
+        "name": "Huyện Tân Hưng",
+        "province_code": "80",
+        "id": "796"
+      },
+      {
+        "code": "797",
+        "name": "Huyện Vĩnh Hưng",
+        "province_code": "80",
+        "id": "797"
+      },
+      {
+        "code": "798",
+        "name": "Huyện Mộc Hóa",
+        "province_code": "80",
+        "id": "798"
+      },
+      {
+        "code": "799",
+        "name": "Huyện Tân Thạnh",
+        "province_code": "80",
+        "id": "799"
+      },
+      {
+        "code": "800",
+        "name": "Huyện Thạnh Hóa",
+        "province_code": "80",
+        "id": "800"
+      },
+      {
+        "code": "801",
+        "name": "Huyện Đức Huệ",
+        "province_code": "80",
+        "id": "801"
+      },
+      {
+        "code": "802",
+        "name": "Huyện Đức Hòa",
+        "province_code": "80",
+        "id": "802"
+      },
+      {
+        "code": "803",
+        "name": "Huyện Bến Lức",
+        "province_code": "80",
+        "id": "803"
+      },
+      {
+        "code": "804",
+        "name": "Huyện Thủ Thừa",
+        "province_code": "80",
+        "id": "804"
+      },
+      {
+        "code": "805",
+        "name": "Huyện Tân Trụ",
+        "province_code": "80",
+        "id": "805"
+      },
+      {
+        "code": "806",
+        "name": "Huyện Cần Đước",
+        "province_code": "80",
+        "id": "806"
+      },
+      {
+        "code": "807",
+        "name": "Huyện Cần Giuộc",
+        "province_code": "80",
+        "id": "807"
+      },
+      {
+        "code": "808",
+        "name": "Huyện Châu Thành",
+        "province_code": "80",
+        "id": "808"
+      }
+    ]
+  },
+  {
+    "code": "82",
+    "name": "Tỉnh Tiền Giang",
+    "id": "82",
+    "districts": [
+      {
+        "code": "815",
+        "name": "Thành phố Mỹ Tho",
+        "province_code": "82",
+        "id": "815"
+      },
+      {
+        "code": "816",
+        "name": "Thành phố Gò Công",
+        "province_code": "82",
+        "id": "816"
+      },
+      {
+        "code": "817",
+        "name": "Thị xã Cai Lậy",
+        "province_code": "82",
+        "id": "817"
+      },
+      {
+        "code": "818",
+        "name": "Huyện Tân Phước",
+        "province_code": "82",
+        "id": "818"
+      },
+      {
+        "code": "819",
+        "name": "Huyện Cái Bè",
+        "province_code": "82",
+        "id": "819"
+      },
+      {
+        "code": "820",
+        "name": "Huyện Cai Lậy",
+        "province_code": "82",
+        "id": "820"
+      },
+      {
+        "code": "821",
+        "name": "Huyện Châu Thành",
+        "province_code": "82",
+        "id": "821"
+      },
+      {
+        "code": "822",
+        "name": "Huyện Chợ Gạo",
+        "province_code": "82",
+        "id": "822"
+      },
+      {
+        "code": "823",
+        "name": "Huyện Gò Công Tây",
+        "province_code": "82",
+        "id": "823"
+      },
+      {
+        "code": "824",
+        "name": "Huyện Gò Công Đông",
+        "province_code": "82",
+        "id": "824"
+      },
+      {
+        "code": "825",
+        "name": "Huyện Tân Phú Đông",
+        "province_code": "82",
+        "id": "825"
+      }
+    ]
+  },
+  {
+    "code": "83",
+    "name": "Tỉnh Bến Tre",
+    "id": "83",
+    "districts": [
+      {
+        "code": "829",
+        "name": "Thành phố Bến Tre",
+        "province_code": "83",
+        "id": "829"
+      },
+      {
+        "code": "831",
+        "name": "Huyện Châu Thành",
+        "province_code": "83",
+        "id": "831"
+      },
+      {
+        "code": "832",
+        "name": "Huyện Chợ Lách",
+        "province_code": "83",
+        "id": "832"
+      },
+      {
+        "code": "833",
+        "name": "Huyện Mỏ Cày Nam",
+        "province_code": "83",
+        "id": "833"
+      },
+      {
+        "code": "834",
+        "name": "Huyện Giồng Trôm",
+        "province_code": "83",
+        "id": "834"
+      },
+      {
+        "code": "835",
+        "name": "Huyện Bình Đại",
+        "province_code": "83",
+        "id": "835"
+      },
+      {
+        "code": "836",
+        "name": "Huyện Ba Tri",
+        "province_code": "83",
+        "id": "836"
+      },
+      {
+        "code": "837",
+        "name": "Huyện Thạnh Phú",
+        "province_code": "83",
+        "id": "837"
+      },
+      {
+        "code": "838",
+        "name": "Huyện Mỏ Cày Bắc",
+        "province_code": "83",
+        "id": "838"
+      }
+    ]
+  },
+  {
+    "code": "84",
+    "name": "Tỉnh Trà Vinh",
+    "id": "84",
+    "districts": [
+      {
+        "code": "842",
+        "name": "Thành phố Trà Vinh",
+        "province_code": "84",
+        "id": "842"
+      },
+      {
+        "code": "844",
+        "name": "Huyện Càng Long",
+        "province_code": "84",
+        "id": "844"
+      },
+      {
+        "code": "845",
+        "name": "Huyện Cầu Kè",
+        "province_code": "84",
+        "id": "845"
+      },
+      {
+        "code": "846",
+        "name": "Huyện Tiểu Cần",
+        "province_code": "84",
+        "id": "846"
+      },
+      {
+        "code": "847",
+        "name": "Huyện Châu Thành",
+        "province_code": "84",
+        "id": "847"
+      },
+      {
+        "code": "848",
+        "name": "Huyện Cầu Ngang",
+        "province_code": "84",
+        "id": "848"
+      },
+      {
+        "code": "849",
+        "name": "Huyện Trà Cú",
+        "province_code": "84",
+        "id": "849"
+      },
+      {
+        "code": "850",
+        "name": "Huyện Duyên Hải",
+        "province_code": "84",
+        "id": "850"
+      },
+      {
+        "code": "851",
+        "name": "Thị xã Duyên Hải",
+        "province_code": "84",
+        "id": "851"
+      }
+    ]
+  },
+  {
+    "code": "86",
+    "name": "Tỉnh Vĩnh Long",
+    "id": "86",
+    "districts": [
+      {
+        "code": "855",
+        "name": "Thành phố Vĩnh Long",
+        "province_code": "86",
+        "id": "855"
+      },
+      {
+        "code": "857",
+        "name": "Huyện Long Hồ",
+        "province_code": "86",
+        "id": "857"
+      },
+      {
+        "code": "858",
+        "name": "Huyện Mang Thít",
+        "province_code": "86",
+        "id": "858"
+      },
+      {
+        "code": "859",
+        "name": "Huyện Vũng Liêm",
+        "province_code": "86",
+        "id": "859"
+      },
+      {
+        "code": "860",
+        "name": "Huyện Tam Bình",
+        "province_code": "86",
+        "id": "860"
+      },
+      {
+        "code": "861",
+        "name": "Thị xã Bình Minh",
+        "province_code": "86",
+        "id": "861"
+      },
+      {
+        "code": "862",
+        "name": "Huyện Trà Ôn",
+        "province_code": "86",
+        "id": "862"
+      },
+      {
+        "code": "863",
+        "name": "Huyện Bình Tân",
+        "province_code": "86",
+        "id": "863"
+      }
+    ]
+  },
+  {
+    "code": "87",
+    "name": "Tỉnh Đồng Tháp",
+    "id": "87",
+    "districts": [
+      {
+        "code": "866",
+        "name": "Thành phố Cao Lãnh",
+        "province_code": "87",
+        "id": "866"
+      },
+      {
+        "code": "867",
+        "name": "Thành phố Sa Đéc",
+        "province_code": "87",
+        "id": "867"
+      },
+      {
+        "code": "868",
+        "name": "Thành phố Hồng Ngự",
+        "province_code": "87",
+        "id": "868"
+      },
+      {
+        "code": "869",
+        "name": "Huyện Tân Hồng",
+        "province_code": "87",
+        "id": "869"
+      },
+      {
+        "code": "870",
+        "name": "Huyện Hồng Ngự",
+        "province_code": "87",
+        "id": "870"
+      },
+      {
+        "code": "871",
+        "name": "Huyện Tam Nông",
+        "province_code": "87",
+        "id": "871"
+      },
+      {
+        "code": "872",
+        "name": "Huyện Tháp Mười",
+        "province_code": "87",
+        "id": "872"
+      },
+      {
+        "code": "873",
+        "name": "Huyện Cao Lãnh",
+        "province_code": "87",
+        "id": "873"
+      },
+      {
+        "code": "874",
+        "name": "Huyện Thanh Bình",
+        "province_code": "87",
+        "id": "874"
+      },
+      {
+        "code": "875",
+        "name": "Huyện Lấp Vò",
+        "province_code": "87",
+        "id": "875"
+      },
+      {
+        "code": "876",
+        "name": "Huyện Lai Vung",
+        "province_code": "87",
+        "id": "876"
+      },
+      {
+        "code": "877",
+        "name": "Huyện Châu Thành",
+        "province_code": "87",
+        "id": "877"
+      }
+    ]
+  },
+  {
+    "code": "89",
+    "name": "Tỉnh An Giang",
+    "id": "89",
+    "districts": [
+      {
+        "code": "883",
+        "name": "Thành phố Long Xuyên",
+        "province_code": "89",
+        "id": "883"
+      },
+      {
+        "code": "884",
+        "name": "Thành phố Châu Đốc",
+        "province_code": "89",
+        "id": "884"
+      },
+      {
+        "code": "886",
+        "name": "Huyện An Phú",
+        "province_code": "89",
+        "id": "886"
+      },
+      {
+        "code": "887",
+        "name": "Thị xã Tân Châu",
+        "province_code": "89",
+        "id": "887"
+      },
+      {
+        "code": "888",
+        "name": "Huyện Phú Tân",
+        "province_code": "89",
+        "id": "888"
+      },
+      {
+        "code": "889",
+        "name": "Huyện Châu Phú",
+        "province_code": "89",
+        "id": "889"
+      },
+      {
+        "code": "890",
+        "name": "Thị xã Tịnh Biên",
+        "province_code": "89",
+        "id": "890"
+      },
+      {
+        "code": "891",
+        "name": "Huyện Tri Tôn",
+        "province_code": "89",
+        "id": "891"
+      },
+      {
+        "code": "892",
+        "name": "Huyện Châu Thành",
+        "province_code": "89",
+        "id": "892"
+      },
+      {
+        "code": "893",
+        "name": "Huyện Chợ Mới",
+        "province_code": "89",
+        "id": "893"
+      },
+      {
+        "code": "894",
+        "name": "Huyện Thoại Sơn",
+        "province_code": "89",
+        "id": "894"
+      }
+    ]
+  },
+  {
+    "code": "91",
+    "name": "Tỉnh Kiên Giang",
+    "id": "91",
+    "districts": [
+      {
+        "code": "899",
+        "name": "Thành phố Rạch Giá",
+        "province_code": "91",
+        "id": "899"
+      },
+      {
+        "code": "900",
+        "name": "Thành phố Hà Tiên",
+        "province_code": "91",
+        "id": "900"
+      },
+      {
+        "code": "902",
+        "name": "Huyện Kiên Lương",
+        "province_code": "91",
+        "id": "902"
+      },
+      {
+        "code": "903",
+        "name": "Huyện Hòn Đất",
+        "province_code": "91",
+        "id": "903"
+      },
+      {
+        "code": "904",
+        "name": "Huyện Tân Hiệp",
+        "province_code": "91",
+        "id": "904"
+      },
+      {
+        "code": "905",
+        "name": "Huyện Châu Thành",
+        "province_code": "91",
+        "id": "905"
+      },
+      {
+        "code": "906",
+        "name": "Huyện Giồng Riềng",
+        "province_code": "91",
+        "id": "906"
+      },
+      {
+        "code": "907",
+        "name": "Huyện Gò Quao",
+        "province_code": "91",
+        "id": "907"
+      },
+      {
+        "code": "908",
+        "name": "Huyện An Biên",
+        "province_code": "91",
+        "id": "908"
+      },
+      {
+        "code": "909",
+        "name": "Huyện An Minh",
+        "province_code": "91",
+        "id": "909"
+      },
+      {
+        "code": "910",
+        "name": "Huyện Vĩnh Thuận",
+        "province_code": "91",
+        "id": "910"
+      },
+      {
+        "code": "911",
+        "name": "Thành phố Phú Quốc",
+        "province_code": "91",
+        "id": "911"
+      },
+      {
+        "code": "912",
+        "name": "Huyện Kiên Hải",
+        "province_code": "91",
+        "id": "912"
+      },
+      {
+        "code": "913",
+        "name": "Huyện U Minh Thượng",
+        "province_code": "91",
+        "id": "913"
+      },
+      {
+        "code": "914",
+        "name": "Huyện Giang Thành",
+        "province_code": "91",
+        "id": "914"
+      }
+    ]
+  },
+  {
+    "code": "92",
+    "name": "Thành phố Cần Thơ",
+    "id": "92",
+    "districts": [
+      {
+        "code": "916",
+        "name": "Quận Ninh Kiều",
+        "province_code": "92",
+        "id": "916"
+      },
+      {
+        "code": "917",
+        "name": "Quận Ô Môn",
+        "province_code": "92",
+        "id": "917"
+      },
+      {
+        "code": "918",
+        "name": "Quận Bình Thuỷ",
+        "province_code": "92",
+        "id": "918"
+      },
+      {
+        "code": "919",
+        "name": "Quận Cái Răng",
+        "province_code": "92",
+        "id": "919"
+      },
+      {
+        "code": "923",
+        "name": "Quận Thốt Nốt",
+        "province_code": "92",
+        "id": "923"
+      },
+      {
+        "code": "924",
+        "name": "Huyện Vĩnh Thạnh",
+        "province_code": "92",
+        "id": "924"
+      },
+      {
+        "code": "925",
+        "name": "Huyện Cờ Đỏ",
+        "province_code": "92",
+        "id": "925"
+      },
+      {
+        "code": "926",
+        "name": "Huyện Phong Điền",
+        "province_code": "92",
+        "id": "926"
+      },
+      {
+        "code": "927",
+        "name": "Huyện Thới Lai",
+        "province_code": "92",
+        "id": "927"
+      }
+    ]
+  },
+  {
+    "code": "93",
+    "name": "Tỉnh Hậu Giang",
+    "id": "93",
+    "districts": [
+      {
+        "code": "930",
+        "name": "Thành phố Vị Thanh",
+        "province_code": "93",
+        "id": "930"
+      },
+      {
+        "code": "931",
+        "name": "Thành phố Ngã Bảy",
+        "province_code": "93",
+        "id": "931"
+      },
+      {
+        "code": "932",
+        "name": "Huyện Châu Thành A",
+        "province_code": "93",
+        "id": "932"
+      },
+      {
+        "code": "933",
+        "name": "Huyện Châu Thành",
+        "province_code": "93",
+        "id": "933"
+      },
+      {
+        "code": "934",
+        "name": "Huyện Phụng Hiệp",
+        "province_code": "93",
+        "id": "934"
+      },
+      {
+        "code": "935",
+        "name": "Huyện Vị Thuỷ",
+        "province_code": "93",
+        "id": "935"
+      },
+      {
+        "code": "936",
+        "name": "Huyện Long Mỹ",
+        "province_code": "93",
+        "id": "936"
+      },
+      {
+        "code": "937",
+        "name": "Thị xã Long Mỹ",
+        "province_code": "93",
+        "id": "937"
+      }
+    ]
+  },
+  {
+    "code": "94",
+    "name": "Tỉnh Sóc Trăng",
+    "id": "94",
+    "districts": [
+      {
+        "code": "941",
+        "name": "Thành phố Sóc Trăng",
+        "province_code": "94",
+        "id": "941"
+      },
+      {
+        "code": "942",
+        "name": "Huyện Châu Thành",
+        "province_code": "94",
+        "id": "942"
+      },
+      {
+        "code": "943",
+        "name": "Huyện Kế Sách",
+        "province_code": "94",
+        "id": "943"
+      },
+      {
+        "code": "944",
+        "name": "Huyện Mỹ Tú",
+        "province_code": "94",
+        "id": "944"
+      },
+      {
+        "code": "945",
+        "name": "Huyện Cù Lao Dung",
+        "province_code": "94",
+        "id": "945"
+      },
+      {
+        "code": "946",
+        "name": "Huyện Long Phú",
+        "province_code": "94",
+        "id": "946"
+      },
+      {
+        "code": "947",
+        "name": "Huyện Mỹ Xuyên",
+        "province_code": "94",
+        "id": "947"
+      },
+      {
+        "code": "948",
+        "name": "Thị xã Ngã Năm",
+        "province_code": "94",
+        "id": "948"
+      },
+      {
+        "code": "949",
+        "name": "Huyện Thạnh Trị",
+        "province_code": "94",
+        "id": "949"
+      },
+      {
+        "code": "950",
+        "name": "Thị xã Vĩnh Châu",
+        "province_code": "94",
+        "id": "950"
+      },
+      {
+        "code": "951",
+        "name": "Huyện Trần Đề",
+        "province_code": "94",
+        "id": "951"
+      }
+    ]
+  },
+  {
+    "code": "95",
+    "name": "Tỉnh Bạc Liêu",
+    "id": "95",
+    "districts": [
+      {
+        "code": "954",
+        "name": "Thành phố Bạc Liêu",
+        "province_code": "95",
+        "id": "954"
+      },
+      {
+        "code": "956",
+        "name": "Huyện Hồng Dân",
+        "province_code": "95",
+        "id": "956"
+      },
+      {
+        "code": "957",
+        "name": "Huyện Phước Long",
+        "province_code": "95",
+        "id": "957"
+      },
+      {
+        "code": "958",
+        "name": "Huyện Vĩnh Lợi",
+        "province_code": "95",
+        "id": "958"
+      },
+      {
+        "code": "959",
+        "name": "Thị xã Giá Rai",
+        "province_code": "95",
+        "id": "959"
+      },
+      {
+        "code": "960",
+        "name": "Huyện Đông Hải",
+        "province_code": "95",
+        "id": "960"
+      },
+      {
+        "code": "961",
+        "name": "Huyện Hoà Bình",
+        "province_code": "95",
+        "id": "961"
+      }
+    ]
+  },
+  {
+    "code": "96",
+    "name": "Tỉnh Cà Mau",
+    "id": "96",
+    "districts": [
+      {
+        "code": "964",
+        "name": "Thành phố Cà Mau",
+        "province_code": "96",
+        "id": "964"
+      },
+      {
+        "code": "966",
+        "name": "Huyện U Minh",
+        "province_code": "96",
+        "id": "966"
+      },
+      {
+        "code": "967",
+        "name": "Huyện Thới Bình",
+        "province_code": "96",
+        "id": "967"
+      },
+      {
+        "code": "968",
+        "name": "Huyện Trần Văn Thời",
+        "province_code": "96",
+        "id": "968"
+      },
+      {
+        "code": "969",
+        "name": "Huyện Cái Nước",
+        "province_code": "96",
+        "id": "969"
+      },
+      {
+        "code": "970",
+        "name": "Huyện Đầm Dơi",
+        "province_code": "96",
+        "id": "970"
+      },
+      {
+        "code": "971",
+        "name": "Huyện Năm Căn",
+        "province_code": "96",
+        "id": "971"
+      },
+      {
+        "code": "972",
+        "name": "Huyện Phú Tân",
+        "province_code": "96",
+        "id": "972"
+      },
+      {
+        "code": "973",
+        "name": "Huyện Ngọc Hiển",
+        "province_code": "96",
+        "id": "973"
+      }
+    ]
+  }
+]
