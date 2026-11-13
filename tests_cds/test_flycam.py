@@ -67,6 +67,10 @@ def test_analyze_many_names_and_errors(tmp_path):
     assert res["failed"] == 1 and res["images"][2]["error"]
     assert (tmp_path / "out" / "Rung_duoc.png").is_file()
     assert (tmp_path / "out" / "Rung_duoc_2.json").is_file()
+    assert (tmp_path / "out" / "thong_ke.json").is_file()
+    assert (tmp_path / "out" / "flycam_khung_bao.csv").is_file()
+    assert (tmp_path / "out" / "flycam_khung_bao.shp").is_file()
+    assert (tmp_path / "out" / "flycam_khung_bao.zip").is_file()
     assert json.loads((tmp_path / "out" / "thong_ke.json").read_text(encoding="utf-8"))["failed"] == 1
     assert steps == sorted(steps) and steps[-1] == 100
 
