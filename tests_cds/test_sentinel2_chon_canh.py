@@ -274,6 +274,8 @@ def test_select_scene_pair_filters_quality_and_matches_tide_before_date(monkeypa
     assert result["tide_delta_m"] == pytest.approx(0.01)
     assert result["tide_source"] == "Open-Meteo Marine"
     assert result["cloud_threshold_used"] == 20.0
+    assert result["tide_rule_met"] is True
+    assert result["fallback"] is False
     assert result["warnings"] == []
     assert all(call[3]["type"] == "service_account" for call in calls)
     assert len(calls) == 2
@@ -395,8 +397,8 @@ def test_select_scene_pair_rejects_candidates_missing_quality_metrics():
         )
 
 
-def test_select_scene_pair_reports_when_nearest_scenes_are_not_at_low_tide(monkeypatch):
-    """Test that ScenePairUnavailable is raised with correct message when scenes don't meet tide condition."""
+def test_select_scene_pair_fallback_when_scenes_not_at_low_tide(monkeypatch):
+    """When candidates don't meet tide rule (30th percentile), fallback to nearest scenes with warning."""
     target_date = date(2026, 11, 11).isoformat()
 
     candidates = [
@@ -404,32 +406,82 @@ def test_select_scene_pair_reports_when_nearest_scenes_are_not_at_low_tide(monke
         _candidate("previous", datetime(2025, 11, 9, 3, 30, tzinfo=timezone.utc), cloud=8.2),
     ]
 
-    def rising_tides(start_text, end_text):
-        # Use limited date range to avoid huge iteration
-        start = date(2026, 9, 12)
+    def high_tides(start_text, end_text):
+        start = date(2025, 9, 1)
         end = date(2027, 1, 10)
         samples = []
         for day_number in range((end - start).days + 1):
             day = start + timedelta(days=day_number)
             midnight = datetime.combine(day, datetime.min.time(), LOCAL)
             for hour in range(24):
-                value = {10: 0.4, 11: 0.6}.get(hour, 0.1)
+                # At 10:30 local time (3:30 UTC), level is 0.8, which is highest level (percentile ~100%)
+                value = {10: 0.8, 11: 0.8}.get(hour, 0.1)
                 samples.append(chon_canh.TideSample(midnight + timedelta(hours=hour), value))
         return tuple(samples)
 
-    # Mock get_tide_series to avoid end date capping
-    monkeypatch.setattr(chon_canh, "get_tide_series", rising_tides)
+    monkeypatch.setattr(chon_canh, "get_tide_series", high_tides)
 
-    with pytest.raises(
-        chon_canh.ScenePairUnavailable,
-        match=r"Kh\xf4ng c\xf3 c\u1ea3nh n\u0103m hi\u1ec7n t\u1ea1i \u0111\u1ee7 \u0111i\u1ec1u ki\u1ec7n tri\u1ec1u th\u1ea5p.*m\xe2y AOI 7\.40%",
-    ):
-        chon_canh.select_scene_pair(
-            target_date,
-            {},
-            scene_loader=lambda *_args, **_kwargs: candidates,
-            tide_loader=rising_tides,
-        )
+    result = chon_canh.select_scene_pair(
+        target_date,
+        {},
+        scene_loader=lambda *_args, **_kwargs: candidates,
+        tide_loader=high_tides,
+    )
+
+    assert result["tide_rule_met"] is False
+    assert result["fallback"] is True
+    assert len(result["warnings"]) == 1
+    warning = result["warnings"][0]
+    assert "Không có cặp cảnh đạt điều kiện triều thấp (30% thấp nhất trong ±60 ngày)." in warning
+    assert "Đây là cặp gần nhất, triều không thấp: cảnh trước ở phân vị" in warning
+    assert "Diện tích nước và bùn có thể bị ảnh hưởng." in warning
+    assert result["before"]["scene_id"] == "previous"
+    assert result["after"]["scene_id"] == "current"
+    assert result["before"]["tide_percentile"] is not None
+    assert result["after"]["tide_percentile"] is not None
+    assert result["before"]["tide_level_m"] is not None
+    assert result["after"]["tide_level_m"] is not None
+
+
+def test_select_scene_pair_fallback_when_only_one_scene_meets_tide(monkeypatch):
+    """Fallback triggers when current scene meets low tide but previous scene does not."""
+    target_date = date(2026, 11, 11).isoformat()
+
+    candidates = [
+        _candidate("current", datetime(2026, 11, 9, 3, 30, tzinfo=timezone.utc), cloud=5.0),
+        _candidate("previous", datetime(2025, 11, 9, 3, 30, tzinfo=timezone.utc), cloud=6.0),
+    ]
+
+    def mixed_tides(start_text, end_text):
+        start = date(2025, 9, 1)
+        end = date(2027, 1, 10)
+        samples = []
+        for day_number in range((end - start).days + 1):
+            day = start + timedelta(days=day_number)
+            midnight = datetime.combine(day, datetime.min.time(), LOCAL)
+            for hour in range(24):
+                if day.year == 2026:
+                    # Current year: 10:30 is 0.05 (low tide, <= 30%)
+                    value = {10: 0.05, 11: 0.05}.get(hour, 0.8)
+                else:
+                    # Previous year: 10:30 is 0.9 (high tide, > 30%)
+                    value = {10: 0.9, 11: 0.9}.get(hour, 0.1)
+                samples.append(chon_canh.TideSample(midnight + timedelta(hours=hour), value))
+        return tuple(samples)
+
+    monkeypatch.setattr(chon_canh, "get_tide_series", mixed_tides)
+
+    result = chon_canh.select_scene_pair(
+        target_date,
+        {},
+        scene_loader=lambda *_args, **_kwargs: candidates,
+        tide_loader=mixed_tides,
+    )
+
+    assert result["tide_rule_met"] is False
+    assert result["fallback"] is True
+    assert len(result["warnings"]) == 1
+    assert "Không có cặp cảnh đạt điều kiện triều thấp" in result["warnings"][0]
 
 
 def test_tide_percentile_counts_all_samples_in_60d_window():
