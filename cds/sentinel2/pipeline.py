@@ -131,10 +131,11 @@ def _geometry(ee, aoi: dict[str, Any]):
 
     geometry = ee.Geometry(aoi)
     boundary = ee.FeatureCollection(BOUNDARY_ASSET).geometry(maxError=10)
-    outside_area = geometry.difference(boundary, maxError=10).area(maxError=10).getInfo()
-    if float(outside_area or 0) > AREA_TOLERANCE_M2:
-        raise ValueError("AOI must stay inside the approved Thai Thuy study boundary.")
-    return geometry
+    inside = geometry.intersection(boundary, maxError=10)
+    inside_area = inside.area(maxError=10).getInfo()
+    if float(inside_area or 0) <= AREA_TOLERANCE_M2:
+        raise ValueError("AOI must overlap the approved Thai Thuy study boundary.")
+    return inside
 
 
 def _collections(ee, day: str, geometry):
