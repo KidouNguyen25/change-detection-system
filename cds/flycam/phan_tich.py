@@ -6,13 +6,16 @@ cục bộ và watershed, chỉ đếm ở vùng gần ống kính (phần dư�
 ra diện tích và không phải số cây của cả ảnh.
 """
 
+import csv
 import json
 import re
 import unicodedata
+import zipfile
 from pathlib import Path
 
 import cv2
 import numpy as np
+import shapefile
 from skimage.feature import peak_local_max
 from skimage.filters import threshold_otsu
 from skimage.measure import regionprops
@@ -182,6 +185,62 @@ def _slug(name, used):
     return slug
 
 
+def _write_flycam_exports(items, out_dir: Path) -> None:
+    csv_rows = []
+    for item in items:
+        if item.get("error"):
+            continue
+        boxes = item.get("boxes") or []
+        name = item.get("name") or item.get("file_base") or "anh"
+        for order, b in enumerate(boxes, start=1):
+            w = int(b[2] - b[0])
+            h = int(b[3] - b[1])
+            csv_rows.append((name, order, int(b[0]), int(b[1]), int(b[2]), int(b[3]), w, h))
+
+    csv_path = out_dir / "flycam_khung_bao.csv"
+    with csv_path.open("w", encoding="utf-8-sig", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(["image", "order", "x_min", "y_min", "x_max", "y_max", "width", "height"])
+        for r in csv_rows:
+            writer.writerow(r)
+
+    shp_base = str(out_dir / "flycam_khung_bao")
+    with shapefile.Writer(shp_base, shapeType=shapefile.POLYGON, encoding="utf-8") as writer:
+        writer.autoBalance = 1
+        writer.field("IMAGE", "C", 80)
+        writer.field("ORDER", "N", 8, 0)
+        writer.field("X_MIN", "N", 10, 0)
+        writer.field("Y_MIN", "N", 10, 0)
+        writer.field("X_MAX", "N", 10, 0)
+        writer.field("Y_MAX", "N", 10, 0)
+        writer.field("WIDTH", "N", 10, 0)
+        writer.field("HEIGHT", "N", 10, 0)
+        for r in csv_rows:
+            x0, y0, x1, y1 = r[2], r[3], r[4], r[5]
+            poly = [[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]
+            writer.poly([poly])
+            writer.record(r[0][:80], r[1], r[2], r[3], r[4], r[5], r[6], r[7])
+
+    (out_dir / "flycam_khung_bao.prj").write_text(
+        'LOCAL_CS["Non-Earth (Image Pixel Coordinates)", LOCAL_DATUM["Local Datum", 0], UNIT["Pixel", 1.0]]\n',
+        encoding="ascii",
+    )
+    (out_dir / "flycam_khung_bao.cpg").write_text("UTF-8\n", encoding="ascii")
+    readme_path = out_dir / "flycam_khung_bao_README.txt"
+    readme_path.write_text(
+        "Toạ độ khung bao tán cây là toạ độ pixel trên ảnh gốc flycam (gốc 0,0 tại góc trên bên trái ảnh), không phải toạ độ địa lý thực.\n",
+        encoding="utf-8",
+    )
+
+    with zipfile.ZipFile(out_dir / "flycam_khung_bao.zip", "w", zipfile.ZIP_DEFLATED) as arc:
+        for ext in ("shp", "shx", "dbf", "prj", "cpg"):
+            p = out_dir / f"flycam_khung_bao.{ext}"
+            if p.is_file():
+                arc.write(p, p.name)
+        if readme_path.is_file():
+            arc.write(readme_path, readme_path.name)
+
+
 def analyze_many(images, out_dir, min_pixels=100, progress=None):
     """Phân tích lần lượt các ảnh [(tên, đường dẫn)]. Mỗi ảnh ra <tên>.png và <tên>.json.
 
@@ -208,13 +267,15 @@ def analyze_many(images, out_dir, min_pixels=100, progress=None):
                 green_cover_pct=r["green_cover_pct"],
                 crown_count=r.get("total_count", r["near_zone"]["crown_count"]),
                 source=r["source"],
+                boxes=r.get("boxes", []),
                 error=None,
             )
         except DataError as e:
-            item.update(error=str(e))
+            item.update(error=str(e), boxes=[])
         items.append(item)
+    _write_flycam_exports(items, out)
     result = {
-        "images": items,
+        "images": [{k: v for k, v in x.items() if k != "boxes"} for x in items],
         "failed": sum(1 for x in items if x["error"]),
         "note": NOTE if detector is None else MODEL_NOTE,
     }
