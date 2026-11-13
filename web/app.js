@@ -410,7 +410,7 @@ function newSentinel2Page() {
         <div class="full"><label for="khu">Khu vực</label><input id="khu" type="text" value="Thái Thụy, Thái Bình"></div>
         <div class="full"><label for="aoi-file">Tải tệp vùng nghiên cứu (shapefile .zip, KML, KMZ hoặc GeoJSON)</label><input id="aoi-file" type="file" accept=".zip,.kml,.kmz,.geojson,.json" aria-describedby="aoi-file-status"><small id="aoi-file-status" role="status" aria-live="polite" style="color:var(--muted)">Shapefile cần đủ .shp, .dbf và .prj trong một tệp .zip; hệ tọa độ khác WGS84 sẽ được tự đổi.</small></div>
         <div class="full"><label for="aoi">Hoặc dán AOI (GeoJSON Polygon, tọa độ WGS84 Thái Thụy: Kinh độ 106–107, Vĩ độ 20–21)</label><textarea id="aoi" rows="5" spellcheck="false" class="mono" aria-describedby="aoi-hint">${esc(DEFAULT_S2_AOI)}</textarea><small id="aoi-hint" style="color:var(--muted)">Định dạng GeoJSON Polygon hoặc MultiPolygon, tọa độ [Kinh độ, Vĩ độ]</small></div>
-        <div class="full" style="border:1px solid var(--border);border-radius:2px;padding:16px;background:var(--card)">
+        <div class="full glass-box">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px">
             <label for="target-date" style="margin:0;font-size:13px;font-weight:600;color:var(--text)">Ngày phân tích mục tiêu (Năm nay)</label>
             <span class="chip done">Tự động chọn cảnh theo triều &amp; mây</span>
@@ -520,7 +520,7 @@ function newSentinel2Page() {
       const b = pair.before;
       const a = pair.after;
       box.innerHTML = `
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;padding:12px;background:var(--panel);border-radius:2px;border:1px solid var(--border)">
+        <div class="s2-pair-grid">
           <div style="display:flex;flex-direction:column;gap:4px;font-size:12px">
             <div style="font-weight:600;color:var(--accent)">Ảnh năm trước (Trước): Ngày ${esc(b.date)}</div>
             <div class="mono" style="font-size:11px;color:var(--text);word-break:break-all">${esc(b.scene_id)}</div>
@@ -843,20 +843,20 @@ function bindEarthEngine() {
 
   const renderStatus = () => {
     if (!currentSecret || (!currentSecret.configured && !currentSecret.has_secret)) {
-      statusEl.innerHTML = `<div style="display:flex;align-items:center;gap:10px;padding:12px;background:var(--card);border-radius:2px">
+      statusEl.innerHTML = `<div class="glass-box" style="display:flex;align-items:center;gap:10px;padding:12px">
         <span class="chip">Chưa cấu hình</span>
         <span style="font-size:12px;color:var(--muted)">Chưa có khóa riêng. Các tác vụ Sentinel-2 sẽ dùng cấu hình mặc định của hệ thống (nếu có).</span>
       </div>`;
     } else {
       const proj = currentSecret.project || currentSecret.ee_project || '(Chưa rõ)';
       const fp = currentSecret.fingerprint || currentSecret.key_fingerprint || '(Không có)';
-      statusEl.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;padding:12px;background:var(--card);border-radius:2px">
+      statusEl.innerHTML = `<div class="glass-box" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;padding:12px">
         <div style="display:flex;flex-direction:column;gap:4px;font-size:12px">
           <div style="display:flex;align-items:center;gap:8px">
             <span class="chip done">Đã cấu hình</span>
             <span>Dự án: <strong style="color:var(--text)" class="mono">${esc(proj)}</strong></span>
           </div>
-          <div>Dấu vân tay: <code class="mono" style="background:var(--panel);padding:2px 6px;border-radius:2px;color:var(--ok)">${esc(fp)}</code></div>
+          <div>Dấu vân tay: <code class="mono" style="background:rgba(12,17,26,.6);padding:2px 8px;border-radius:6px;border:1px solid var(--border);color:var(--ok)">${esc(fp)}</code></div>
         </div>
         <button type="button" class="btn sm-danger" id="btn-ee-delete">Xóa khóa</button>
       </div>`;
