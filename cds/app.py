@@ -491,7 +491,7 @@ class Sentinel2Params(BaseModel):
     aoi: dict
     target_date: date | None = None
     scene_pair: dict | None = None
-    cloud_threshold: float = Field(10.0, ge=0, le=100, allow_inf_nan=False)
+    cloud_threshold: float = Field(20.0, ge=0, le=100, allow_inf_nan=False)
 
     @model_validator(mode="after")
     def dates_are_ordered(self):
@@ -505,7 +505,7 @@ class Sentinel2TargetDateParams(BaseModel):
 
     target_date: date
     aoi: dict
-    cloud_threshold: float = Field(10.0, ge=0, le=100, allow_inf_nan=False)
+    cloud_threshold: float = Field(20.0, ge=0, le=100, allow_inf_nan=False)
 
 
 def validate_sentinel2_aoi(value):
@@ -892,7 +892,7 @@ def _select_sentinel2_pair(
     target_date: date,
     geometry: dict,
     user_id: str,
-    cloud_threshold: float = 10.0,
+    cloud_threshold: float = 20.0,
 ) -> dict:
     from cds.sentinel2.chon_canh import ScenePairUnavailable, TideDataUnavailable, select_scene_pair
     from cds.sentinel2.errors import EARTH_ENGINE_NOT_CONFIGURED_MESSAGE, EarthEngineNotConfigured
@@ -930,7 +930,7 @@ def _select_sentinel2_pair(
 def read_sentinel2_pair(
     date: date,
     aoi: str = Query(..., max_length=200_000),
-    cloud_threshold: float = Query(10.0, ge=0, le=100, allow_inf_nan=False),
+    cloud_threshold: float = Query(20.0, ge=0, le=100, allow_inf_nan=False),
     user=Depends(current_user),
 ):
     import json
