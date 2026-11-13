@@ -487,7 +487,17 @@ function newSentinel2Page() {
     else syncThreshold(numberThreshold.value);
   };
 
+  let findingPair = false;
+  const setFindingState = (finding) => {
+    ['#btn-find-pair', '#target-date', '#cloud-threshold-number', '#cloud-threshold-range', '#aoi-file', '#aoi'].forEach((sel) => {
+      const el = $(sel);
+      if (el) el.disabled = finding;
+    });
+    document.querySelectorAll('[data-aoi-mode]').forEach((el) => { el.disabled = finding; });
+  };
+
   const findPair = async () => {
+    if (findingPair) return;
     const dateVal = $('#target-date').value;
     const box = $('#pair-result-box');
     if (!dateVal) {
@@ -511,8 +521,10 @@ function newSentinel2Page() {
       box.className = 'err';
       return;
     }
+    findingPair = true;
+    setFindingState(true);
     box.className = '';
-    box.textContent = 'Đang kiểm tra mây ranh giới và tra cứu mực triều hải văn Open-Meteo...';
+    box.innerHTML = `<div class="s2-loading" aria-busy="true"><div class="s2-loading-row"><span class="s2-spinner" aria-hidden="true"></span><span>Đang tìm cặp cảnh…</span></div><div class="s2-progress-track" aria-hidden="true"><div class="s2-progress-bar"></div></div></div>`;
     currentPair = null;
     try {
       const pair = await api.getSentinel2Pair(dateVal, aoi, cloudThreshold);
@@ -593,6 +605,9 @@ function newSentinel2Page() {
       currentPair = null;
       box.className = 'err';
       showSentinel2Error(box, err);
+    } finally {
+      findingPair = false;
+      setFindingState(false);
     }
   };
 
