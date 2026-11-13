@@ -321,7 +321,7 @@ def test_select_scene_pair_reports_when_nearest_scenes_are_not_at_low_tide():
 
     with pytest.raises(
         chon_canh.ScenePairUnavailable,
-        match=r"triều thấp.*ngưỡng mây AOI đã dùng ≤20%.*current.*mây AOI 7\.40%",
+        match=r"30% thấp nhất trong ±60 ngày.*ngưỡng mây AOI đã dùng ≤20%.*current.*mây AOI 7\.40%",
     ):
         chon_canh.select_scene_pair(
             "2026-11-11",
@@ -331,11 +331,11 @@ def test_select_scene_pair_reports_when_nearest_scenes_are_not_at_low_tide():
         )
 
 
-def test_tide_percentile_counts_lower_hours_in_24h_window():
+def test_tide_percentile_counts_all_samples_in_60d_window():
     samples = tuple(
         chon_canh.TideSample(datetime(2026, 11, 11, hour, tzinfo=LOCAL), float(hour)) for hour in range(0, 24)
     )
     capture = datetime(2026, 11, 11, 5, 0, tzinfo=LOCAL)
 
-    assert chon_canh.tide_percentile(samples, capture, 5.0) == pytest.approx(100 * 5 / 18)
+    assert chon_canh.tide_percentile(samples, capture, 5.0) == pytest.approx(100 * 5 / 24)
     assert chon_canh.tide_percentile([], capture, 5.0) is None
