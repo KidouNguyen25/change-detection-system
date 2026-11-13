@@ -22,10 +22,12 @@ TIDE_TIMEZONE = "Asia/Bangkok"
 TIDE_CELL_SELECTION = "sea"
 TIDE_RATE_EBB_THRESHOLD_M_PER_HOUR = -0.02
 MAX_TIDE_DELTA_M = 0.3
-SEASON_WINDOW_DAYS = 45
-MAX_AOI_CLOUD_PCT = 10.0
+SEASON_WINDOW_DAYS = 60
+MAX_AOI_CLOUD_PCT = 20.0
 MIN_AOI_COVERAGE_PCT = 99.0
-MAX_B4_MEDIAN = 0.025
+MIN_SAMPLE_CLEAN_PCT = 95.0
+MAX_TIDE_PERCENTILE = 30.0
+TIDE_WINDOW_HOURS = 12
 TIDE_SOURCE = "Open-Meteo Marine"
 TIDE_MODEL_NOTICE = "Số liệu triều là ước tính mô hình; độ chính xác khu vực ven bờ bị hạn chế."
 TIDE_CACHE_TTL_SECONDS = 6 * 60 * 60
@@ -201,6 +203,18 @@ def tide_at_capture(samples: tuple[TideSample, ...] | list[TideSample], capture_
     return TideContext(sea_level_m=level, rate_m_per_hour=rate)
 
 
+def tide_percentile(
+    samples: tuple[TideSample, ...] | list[TideSample], capture_time: datetime, level_m: float
+) -> float | None:
+    """Percent of hourly samples within +-TIDE_WINDOW_HOURS of capture whose level is below level_m."""
+    center = capture_time.astimezone(VIETNAM_TIMEZONE)
+    half = timedelta(hours=TIDE_WINDOW_HOURS)
+    window = [float(s.sea_level_m) for s in samples if s.sea_level_m is not None and abs(s.time - center) <= half]
+    if not window:
+        return None
+    return 100.0 * sum(1 for value in window if value < level_m) / len(window)
+
+
 def seasonal_p30(values: list[float] | tuple[float, ...]) -> float:
     """Return linearly interpolated 30th percentile for supplied seasonal samples."""
     finite_values = sorted(
@@ -311,7 +325,7 @@ def _nearest_scene_details(
 
         cloud_pct = _cloud_pct(scene)
         coverage_pct = _finite_number(scene.get("coverage_pct"))
-        b4_median = _finite_number(scene.get("b4_median"))
+        sample_clean = _finite_number(scene.get("sample_clean_pct"))
         failures = []
         if cloud_pct is None:
             failures.append("thiếu mây AOI")
@@ -319,8 +333,8 @@ def _nearest_scene_details(
             failures.append(f"mây AOI {cloud_pct:.2f}%")
         if coverage_pct is None or coverage_pct < MIN_AOI_COVERAGE_PCT:
             failures.append("coverage thiếu hoặc dưới 99%")
-        if b4_median is None or b4_median > MAX_B4_MEDIAN:
-            failures.append("B4 thiếu hoặc trên 0.025")
+        if sample_clean is None or sample_clean < MIN_SAMPLE_CLEAN_PCT:
+            failures.append("điểm mẫu sạch thiếu hoặc dưới 95%")
         nearest.append(
             (
                 abs((local_date - anchor).days),
@@ -328,21 +342,21 @@ def _nearest_scene_details(
                 local_date,
                 cloud_pct,
                 coverage_pct,
-                b4_median,
+                sample_clean,
                 failures,
             )
         )
 
     nearest.sort(key=lambda item: (item[0], item[1]))
     if not nearest:
-        return "Không có cảnh Sentinel-2 trong cửa sổ ±45 ngày."
+        return "Không có cảnh Sentinel-2 trong cửa sổ ±60 ngày."
 
     details = []
-    for _, scene_id, local_date, cloud_pct, coverage_pct, b4_median, failures in nearest[:limit]:
+    for _, scene_id, local_date, cloud_pct, coverage_pct, sample_clean, failures in nearest[:limit]:
         metrics = [
             f"mây AOI {cloud_pct:.2f}%" if cloud_pct is not None else "mây AOI không có dữ liệu",
             f"coverage {coverage_pct:.2f}%" if coverage_pct is not None else "coverage không có dữ liệu",
-            f"B4 {b4_median:.5f}" if b4_median is not None else "B4 không có dữ liệu",
+            f"điểm mẫu sạch {sample_clean:.1f}%" if sample_clean is not None else "điểm mẫu sạch không có dữ liệu",
         ]
         if failures:
             metrics.append("không đạt: " + ", ".join(failures))
@@ -370,14 +384,14 @@ def _quality_candidates(
 
         cloud_pct = _cloud_pct(scene)
         coverage_pct = _finite_number(scene.get("coverage_pct"))
-        b4_median = _finite_number(scene.get("b4_median"))
+        sample_clean = _finite_number(scene.get("sample_clean_pct"))
         if (
             cloud_pct is None
             or cloud_pct > cloud_threshold
             or coverage_pct is None
             or coverage_pct < MIN_AOI_COVERAGE_PCT
-            or b4_median is None
-            or b4_median > MAX_B4_MEDIAN
+            or sample_clean is None
+            or sample_clean < MIN_SAMPLE_CLEAN_PCT
         ):
             continue
 
@@ -388,7 +402,7 @@ def _quality_candidates(
                 "capture_time": capture_time.isoformat(),
                 "aoi_cloud_pct": round(cloud_pct, 2),
                 "coverage_pct": round(coverage_pct, 2),
-                "b4_median": round(b4_median, 5),
+                "sample_clean_pct": round(sample_clean, 1),
                 "_capture_datetime": capture_time,
             }
         )
@@ -405,23 +419,22 @@ def _tide_qualified_candidates(
         samples = tide_loader(start.isoformat(), end.isoformat())
     except TideDataUnavailable as exc:
         raise TideDataUnavailable(f"Open-Meteo Marine tide data unavailable for {start} through {end}: {exc}") from exc
-    levels = [sample.sea_level_m for sample in samples if sample.sea_level_m is not None]
-    if not levels:
+    if not any(sample.sea_level_m is not None for sample in samples):
         raise TideDataUnavailable(f"Open-Meteo Marine returned no valid tide levels for {start} through {end}.")
-    low_threshold = seasonal_p30(levels)
 
     qualified = []
     for scene in scenes:
         context = tide_at_capture(samples, scene["_capture_datetime"])
-        if not is_ebb_or_low_tide(context, low_threshold):
+        percentile = tide_percentile(samples, scene["_capture_datetime"], context.sea_level_m)
+        if percentile is None or percentile > MAX_TIDE_PERCENTILE:
             continue
         qualified.append(
             {
                 **scene,
                 "tide_level_m": round(context.sea_level_m, 3),
                 "tide_rate_m_per_hour": round(context.rate_m_per_hour, 4),
-                "seasonal_p30_m": round(low_threshold, 3),
-                "tide_rule": "ebb_or_seasonal_low",
+                "tide_percentile": round(percentile, 1),
+                "tide_rule": "low_tide_percentile_30_in_24h",
             }
         )
     return qualified
@@ -474,7 +487,7 @@ def select_scene_pair(
         details = _nearest_scene_details(current_scenes, target, current_start, current_end, cloud_threshold)
         raise ScenePairUnavailable(
             f"Không có cảnh năm hiện tại đạt đồng thời mây AOI ≤{cloud_threshold:g}%, coverage ≥99% "
-            f"và B4 ≤0.025 trong ±45 ngày. {details}"
+            f"và ≥95% điểm mẫu sạch trong ±60 ngày. {details}"
         )
     if not previous_candidates:
         details = _nearest_scene_details(
@@ -482,7 +495,7 @@ def select_scene_pair(
         )
         raise ScenePairUnavailable(
             f"Không có cảnh năm trước đạt đồng thời mây AOI ≤{cloud_threshold:g}%, coverage ≥99% "
-            f"và B4 ≤0.025 trong ±45 ngày. {details}"
+            f"và ≥95% điểm mẫu sạch trong ±60 ngày. {details}"
         )
 
     current_with_tide = _tide_qualified_candidates(current_candidates, current_start, current_end, tide_loader)
@@ -490,7 +503,7 @@ def select_scene_pair(
     if not current_with_tide:
         details = _nearest_scene_details(current_candidates, target, current_start, current_end, cloud_threshold)
         raise ScenePairUnavailable(
-            f"Không có cảnh năm hiện tại đủ điều kiện triều xuống hoặc mực triều ≤ P30 theo mùa "
+            f"Không có cảnh năm hiện tại đủ điều kiện triều thấp (mực triều thuộc 30% thấp nhất trong ±12 giờ) "
             f"(ngưỡng mây AOI đã dùng ≤{cloud_threshold:g}%). {details}"
         )
     if not previous_with_tide:
@@ -498,7 +511,7 @@ def select_scene_pair(
             previous_candidates, previous_target, previous_start, previous_end, cloud_threshold
         )
         raise ScenePairUnavailable(
-            f"Không có cảnh năm trước đủ điều kiện triều xuống hoặc mực triều ≤ P30 theo mùa "
+            f"Không có cảnh năm trước đủ điều kiện triều thấp (mực triều thuộc 30% thấp nhất trong ±12 giờ) "
             f"(ngưỡng mây AOI đã dùng ≤{cloud_threshold:g}%). {details}"
         )
 
@@ -522,8 +535,6 @@ def select_scene_pair(
     previous = ranked_previous[0]
     tide_delta = round(abs(previous["tide_level_m"] - current["tide_level_m"]), 3)
     warnings = []
-    if tide_delta > MAX_TIDE_DELTA_M:
-        warnings.append("Không có cảnh năm trước trong ngưỡng chênh triều 0,3 m; đã chọn cảnh có chênh triều nhỏ nhất.")
 
     for scene in (current, previous):
         scene.pop("_capture_datetime", None)
@@ -531,11 +542,9 @@ def select_scene_pair(
     return {
         "target_date": target.isoformat(),
         "cloud_threshold_used": cloud_threshold,
-        "b4_core": "teacher_training_points_class_0",
         "before": previous,
         "after": current,
         "tide_delta_m": tide_delta,
-        "max_tide_delta_m": MAX_TIDE_DELTA_M,
         "tide_source": TIDE_SOURCE,
         "tide_notice": TIDE_MODEL_NOTICE,
         "warnings": warnings,
