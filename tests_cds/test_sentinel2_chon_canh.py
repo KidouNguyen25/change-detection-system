@@ -15,8 +15,8 @@ def clear_tide_cache():
     chon_canh._TIDE_CACHE.clear()
 
 
-def test_get_tide_series_caps_end_date_at_today_plus_15(monkeypatch):
-    """get_tide_series should cap end_date at today + 15 days."""
+def test_get_tide_series_caps_end_date_at_today_plus_13(monkeypatch):
+    """get_tide_series should cap end_date at today + 13 days (Open-Meteo max +14, safe buffer)."""
     calls = []
     payload = {
         "hourly": {
@@ -35,8 +35,8 @@ def test_get_tide_series_caps_end_date_at_today_plus_15(monkeypatch):
     future_date = date.today() + timedelta(days=100)
     chon_canh.get_tide_series(date.today(), future_date)
 
-    # Verify the end_date sent to API was capped at today + 15
-    max_end = (date.today() + timedelta(days=15)).isoformat()
+    # Verify the end_date sent to API was capped at today + 13
+    max_end = (date.today() + timedelta(days=13)).isoformat()
     assert calls[0]["end_date"] == max_end
     assert calls[0]["end_date"] != future_date.isoformat()
 

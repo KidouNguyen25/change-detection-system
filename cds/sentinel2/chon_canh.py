@@ -141,9 +141,10 @@ def get_tide_series(start_date: date | str, end_date: date | str) -> tuple[TideS
     if end < start:
         raise ValueError("Tide range end must not precede start.")
 
-    # Cap end date at today + 15 days to avoid Open-Meteo 503 for future dates
+    # Cap end date at today + 13 days to avoid Open-Meteo 503 for future dates
+    # Open-Meteo allows max today + 14 days; use +13 for timezone safety
     today = date.today()
-    max_end = today + timedelta(days=15)
+    max_end = today + timedelta(days=13)
     if end > max_end.isoformat():
         end = max_end.isoformat()
 
