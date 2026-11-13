@@ -69,7 +69,9 @@ def test_tide_qualified_candidates_skips_scenes_missing_tide_data(monkeypatch):
 
     monkeypatch.setattr(chon_canh, "get_tide_series", fake_tide_loader)
 
-    qualified = chon_canh._tide_qualified_candidates(scenes, date(2026, 11, 11), date(2026, 11, 11), chon_canh.get_tide_series)
+    qualified = chon_canh._tide_qualified_candidates(
+        scenes, date(2026, 11, 11), date(2026, 11, 11), chon_canh.get_tide_series
+    )
 
     # Only the good scene should be qualified (bad scene skipped due to tide_at_capture failure)
     assert len(qualified) == 1
@@ -101,15 +103,10 @@ def test_tide_qualified_candidates_raises_when_all_scenes_missing_tide(monkeypat
 
     monkeypatch.setattr(chon_canh, "get_tide_series", fake_tide_loader)
 
-    qualified = chon_canh._tide_qualified_candidates(scenes, date(2026, 11, 11), date(2026, 11, 11), chon_canh.get_tide_series)
+    qualified = chon_canh._tide_qualified_candidates(
+        scenes, date(2026, 11, 11), date(2026, 11, 11), chon_canh.get_tide_series
+    )
     assert qualified == []
-
-
-@pytest.fixture(autouse=True)
-def clear_tide_cache():
-    chon_canh._TIDE_CACHE.clear()
-    yield
-    chon_canh._TIDE_CACHE.clear()
 
 
 def test_fetches_and_caches_open_meteo_hourly_tides(monkeypatch):
