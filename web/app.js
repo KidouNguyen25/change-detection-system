@@ -408,8 +408,25 @@ function newSentinel2Page() {
       <div class="info"><h2>Thông tin & Vùng nghiên cứu</h2>
         <div class="full"><label for="ten">Tên việc</label><input id="ten" type="text" value="Phân tích biến động Sentinel-2 Thái Thụy"></div>
         <div class="full"><label for="khu">Khu vực</label><input id="khu" type="text" value="Thái Thụy, Thái Bình"></div>
-        <div class="full"><label for="aoi-file">Tải tệp vùng nghiên cứu (shapefile .zip, KML, KMZ hoặc GeoJSON)</label><input id="aoi-file" type="file" accept=".zip,.kml,.kmz,.geojson,.json" aria-describedby="aoi-file-status"><small id="aoi-file-status" role="status" aria-live="polite" style="color:var(--muted)">Shapefile cần đủ .shp, .dbf và .prj trong một tệp .zip; hệ tọa độ khác WGS84 sẽ được tự đổi.</small></div>
-        <div class="full"><label for="aoi">Hoặc dán AOI (GeoJSON Polygon, tọa độ WGS84 Thái Thụy: Kinh độ 106–107, Vĩ độ 20–21)</label><textarea id="aoi" rows="5" spellcheck="false" class="mono" aria-describedby="aoi-hint">${esc(DEFAULT_S2_AOI)}</textarea><small id="aoi-hint" style="color:var(--muted)">Định dạng GeoJSON Polygon hoặc MultiPolygon, tọa độ [Kinh độ, Vĩ độ]</small></div>
+        <div class="full glass-box" id="aoi-box">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px">
+            <span style="font-size:13px;font-weight:600;color:var(--text)">Vùng nghiên cứu (AOI)</span>
+            <div class="seg" role="group" aria-label="Cách nhập vùng nghiên cứu">
+              <button type="button" data-aoi-mode="file" aria-pressed="true">Tải tệp</button>
+              <button type="button" data-aoi-mode="paste" aria-pressed="false">Dán GeoJSON</button>
+            </div>
+          </div>
+          <div id="aoi-panel-file">
+            <label for="aoi-file">Tải tệp vùng nghiên cứu (shapefile .zip, KML, KMZ hoặc GeoJSON)</label>
+            <input id="aoi-file" type="file" accept=".zip,.kml,.kmz,.geojson,.json" aria-describedby="aoi-file-status">
+            <small id="aoi-file-status" role="status" aria-live="polite" style="color:var(--muted)">Shapefile cần đủ .shp, .dbf và .prj trong một tệp .zip; hệ tọa độ khác WGS84 sẽ được tự đổi.</small>
+          </div>
+          <div id="aoi-panel-paste" hidden>
+            <label for="aoi">Dán AOI (GeoJSON Polygon, tọa độ WGS84 Thái Thụy: Kinh độ 106–107, Vĩ độ 20–21)</label>
+            <textarea id="aoi" rows="5" spellcheck="false" class="mono" aria-describedby="aoi-hint">${esc(DEFAULT_S2_AOI)}</textarea>
+            <small id="aoi-hint" style="color:var(--muted)">Định dạng GeoJSON Polygon hoặc MultiPolygon, tọa độ [Kinh độ, Vĩ độ]</small>
+          </div>
+        </div>
         <div class="full glass-box">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px">
             <label for="target-date" style="margin:0;font-size:13px;font-weight:600;color:var(--text)">Ngày phân tích mục tiêu (Năm nay)</label>
@@ -435,6 +452,17 @@ function newSentinel2Page() {
       <div class="new-foot"><span class="err" id="e" role="alert"></span><a class="link" href="#/jobs">Hủy</a><button class="btn primary" type="submit" id="go">Gửi tính toán</button></div>
     </form></main></div></div>`;
   bindLogout();
+
+  const setAoiMode = (mode) => {
+    document.querySelectorAll('[data-aoi-mode]').forEach((btn) => {
+      btn.setAttribute('aria-pressed', btn.dataset.aoiMode === mode ? 'true' : 'false');
+    });
+    $('#aoi-panel-file').hidden = mode !== 'file';
+    $('#aoi-panel-paste').hidden = mode !== 'paste';
+  };
+  document.querySelectorAll('[data-aoi-mode]').forEach((btn) => {
+    btn.onclick = () => setAoiMode(btn.dataset.aoiMode);
+  });
 
   $('#aoi-file').addEventListener('change', async (event) => {
     const file = event.target.files && event.target.files[0];
