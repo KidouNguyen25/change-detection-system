@@ -1,5 +1,6 @@
 import hashlib
 import ipaddress
+import json
 import logging
 import math
 import mimetypes
@@ -900,6 +901,75 @@ def submit_job(job_id: UUID, user=Depends(current_user)):
         )
         j = get_job(conn, job_id)
     return {"job": job_json(j)}
+
+
+def _load_regions():
+    path = Path(__file__).resolve().parent / "data" / "provinces.json"
+    if not path.is_file():
+        return [], {}
+    with open(path, "r", encoding="utf-8") as f:
+        raw = json.load(f)
+    provinces = []
+    districts_by_province = {}
+    for p in raw:
+        p_code = str(p["code"]).strip()
+        provinces.append(
+            {
+                "code": p_code,
+                "name": p["name"],
+                "id": p_code,
+            }
+        )
+        d_list = [
+            {
+                "code": str(d["code"]).strip(),
+                "name": d["name"],
+                "province_code": p_code,
+                "id": str(d["code"]).strip(),
+            }
+            for d in p.get("districts", [])
+        ]
+        districts_by_province[p_code] = d_list
+        try:
+            padded = f"{int(p_code):02d}"
+            if padded != p_code:
+                districts_by_province[padded] = d_list
+        except ValueError:
+            pass
+    return provinces, districts_by_province
+
+
+PROVINCES, DISTRICTS_BY_PROVINCE = _load_regions()
+
+
+@api.get("/regions/provinces")
+def list_provinces(user=Depends(current_user)):
+    return PROVINCES
+
+
+@api.get("/regions/provinces/{code}/districts")
+def list_province_districts(code: str, user=Depends(current_user)):
+    c = str(code).strip()
+    if c not in DISTRICTS_BY_PROVINCE:
+        raise err(404, "Không tìm thấy tỉnh thành.")
+    return DISTRICTS_BY_PROVINCE[c]
+
+
+@api.get("/regions/districts")
+def query_districts(province_id: str | None = None, user=Depends(current_user)):
+    if province_id is None:
+        seen = set()
+        result = []
+        for p in PROVINCES:
+            for d in DISTRICTS_BY_PROVINCE.get(p["code"], []):
+                if d["code"] not in seen:
+                    seen.add(d["code"])
+                    result.append(d)
+        return result
+    p_id = str(province_id).strip()
+    if p_id not in DISTRICTS_BY_PROVINCE:
+        raise err(404, "Không tìm thấy tỉnh thành.")
+    return DISTRICTS_BY_PROVINCE[p_id]
 
 
 @api.get("/sentinel2/scenes")
