@@ -110,6 +110,7 @@ dd{margin:0;color:var(--text)}
 .keys-form{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px}
 .keys-form .k-name{flex:1 1 240px}
 .keys-form .k-days{flex:0 1 200px}
+#ee-form .k-name{flex:0 0 auto}
 .keys table{width:100%;min-width:640px;border-collapse:collapse;font-size:13px;text-align:left}
 .keys th,.keys td{padding:10px 12px;border-bottom:1px solid var(--border)}
 .keys th{background:var(--card);border-bottom:0;font-size:12px;font-weight:600;color:var(--text)}
