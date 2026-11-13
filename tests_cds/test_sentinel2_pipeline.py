@@ -688,3 +688,38 @@ def test_run_sentinel2_counts_change_matrix_and_excludes_masked_pixels(monkeypat
     assert result["invalid_m2"] == 200
     assert previews[2].values == [1, 2, 0, 3, 0]
     assert previews[2].valid == [True, True, False, True, False]
+
+
+class _FakeGeometry:
+    def __init__(self, area_m2, inside_m2=0):
+        self.area_m2 = area_m2
+        self.inside_m2 = inside_m2
+
+    def intersection(self, _other, maxError=None):
+        return _FakeGeometry(self.inside_m2)
+
+    def area(self, maxError=None):
+        return self
+
+    def getInfo(self):
+        return self.area_m2
+
+
+def _fake_earth_engine(inside_m2):
+    return SimpleNamespace(
+        Geometry=lambda _aoi: _FakeGeometry(1_000_000, inside_m2),
+        FeatureCollection=lambda _asset: SimpleNamespace(geometry=lambda maxError=None: object()),
+    )
+
+
+AOI_POLYGON = {"type": "Polygon", "coordinates": [[[106.6, 20.4], [106.61, 20.4], [106.61, 20.41], [106.6, 20.4]]]}
+
+
+def test_geometry_is_clipped_to_study_boundary():
+    clipped = pipeline._geometry(_fake_earth_engine(250_000), AOI_POLYGON)
+    assert clipped.area_m2 == 250_000
+
+
+def test_geometry_without_overlap_is_rejected():
+    with pytest.raises(ValueError, match="overlap"):
+        pipeline._geometry(_fake_earth_engine(50), AOI_POLYGON)
