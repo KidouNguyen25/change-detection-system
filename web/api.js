@@ -32,6 +32,31 @@ async function request(method, url, body) {
   return data;
 }
 
+export async function getSentinel2SceneImage({ sceneId, sceneDate, aoi, kind }) {
+  let res;
+  try {
+    res = await fetch('/api/sentinel2/scene-image', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        scene_id: sceneId,
+        scene_date: sceneDate,
+        aoi: typeof aoi === 'string' ? JSON.parse(aoi) : aoi,
+        kind,
+      }),
+    });
+  } catch { throw new ApiError('Không kết nối được máy chủ.', 0); }
+  if (!res.ok) {
+    let data = null;
+    try { data = await res.json(); } catch { /* không có JSON */ }
+    if (res.status === 401) onUnauthorized();
+    const reason = data && (data.error || data.detail);
+    throw new ApiError(reason || 'Lỗi không xác định.', res.status, Boolean(reason));
+  }
+  return await res.blob();
+}
+
 export async function uploadAoiFile(file) {
   let res;
   try {
