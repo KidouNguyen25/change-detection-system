@@ -398,6 +398,13 @@ function newSentinel2Page() {
   let created = null;
   let busy = false;
   let currentPair = null;
+  const S2_MIN_DATE = '2015-06-23';
+  const todayVn = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
 
   const field = (id, label, type = 'text', extra = '') => `<div><label for="${id}">${label}</label><input id="${id}" type="${type}" ${extra}></div>`;
 
@@ -437,9 +444,10 @@ function newSentinel2Page() {
             <span class="chip done">Tự động chọn cảnh theo triều &amp; mây</span>
           </div>
           <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-            <input id="target-date" type="date" value="2026-01-14" style="max-width:220px">
+            <input id="target-date" type="date" min="${S2_MIN_DATE}" max="${todayVn}" value="${todayVn}" aria-describedby="target-date-err" style="max-width:220px">
             <button type="button" class="btn primary small" id="btn-find-pair">Tìm cặp cảnh tối ưu</button>
           </div>
+          <small id="target-date-err" class="err" role="alert" style="display:block;margin-top:6px"></small>
           <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px">
             <label for="cloud-threshold-number" style="margin:0">Ngưỡng mây (%)</label>
             <input id="cloud-threshold-number" type="number" min="0" max="100" step="1" value="20" style="max-width:90px">
@@ -607,24 +615,34 @@ function newSentinel2Page() {
     else syncThreshold(numberThreshold.value);
   };
 
+  const dateInput = $('#target-date');
+  const dateErr = $('#target-date-err');
+  const isValidTargetDate = (val) => /^\d{4}-\d{2}-\d{2}$/.test(val) && val >= S2_MIN_DATE && val <= todayVn;
   let findingPair = false;
+  const validateTargetDate = () => {
+    const ok = isValidTargetDate(dateInput.value);
+    dateErr.textContent = ok ? '' : 'Ngày phải nằm trong khoảng 23/06/2015 đến hôm nay';
+    if (!findingPair) $('#btn-find-pair').disabled = !ok;
+    return ok;
+  };
   const setFindingState = (finding) => {
-    ['#btn-find-pair', '#target-date', '#cloud-threshold-number', '#cloud-threshold-range', '#aoi-file', '#aoi'].forEach((sel) => {
+    ['#target-date', '#cloud-threshold-number', '#cloud-threshold-range', '#aoi-file', '#aoi'].forEach((sel) => {
       const el = $(sel);
       if (el) el.disabled = finding;
     });
+    $('#btn-find-pair').disabled = finding || !isValidTargetDate(dateInput.value);
     document.querySelectorAll('[data-aoi-mode]').forEach((el) => { el.disabled = finding; });
   };
 
   const findPair = async () => {
     if (findingPair) return;
-    const dateVal = $('#target-date').value;
     const box = $('#pair-result-box');
-    if (!dateVal) {
-      box.textContent = 'Vui lòng chọn ngày phân tích mục tiêu.';
+    if (!validateTargetDate()) {
+      box.textContent = 'Ngày phải nằm trong khoảng 23/06/2015 đến hôm nay';
       box.className = 'err';
       return;
     }
+    const dateVal = dateInput.value;
     let cloudThreshold;
     try {
       cloudThreshold = readThreshold();
@@ -732,7 +750,8 @@ function newSentinel2Page() {
   };
 
   $('#btn-find-pair').onclick = findPair;
-  $('#target-date').onchange = () => { if ($('#target-date').value) findPair(); };
+  dateInput.addEventListener('blur', validateTargetDate);
+  dateInput.addEventListener('change', () => { if (validateTargetDate()) findPair(); });
 
   $('#f').onsubmit = async (e) => {
     e.preventDefault();
@@ -744,8 +763,8 @@ function newSentinel2Page() {
     const name = v('#ten');
     if (!name) { err.textContent = 'Vui lòng nhập tên việc.'; return; }
 
-    const targetDate = $('#target-date').value;
-    if (!targetDate) { err.textContent = 'Vui lòng chọn ngày phân tích mục tiêu.'; return; }
+    const targetDate = dateInput.value;
+    if (!validateTargetDate()) { err.textContent = 'Ngày phải nằm trong khoảng 23/06/2015 đến hôm nay'; return; }
 
     let cloudThreshold;
     try {
