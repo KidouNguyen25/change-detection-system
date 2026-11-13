@@ -94,3 +94,31 @@ def test_sentinel2_scenes_raises_409_when_unreadable(monkeypatch):
         assert exc.detail == "Khóa Earth Engine đã lưu không còn đọc được. Vào Hồ sơ và tải lại tệp JSON khóa."
     else:
         raise AssertionError("expected HTTP 409")
+
+
+def test_pair_api_returns_fallback_fields_when_tide_rule_not_met(monkeypatch):
+    fallback_result = {
+        "target_date": "2026-11-11",
+        "cloud_threshold_used": 15.0,
+        "before": {"scene_id": "old", "tide_percentile": 45.0, "tide_level_m": 0.8},
+        "after": {"scene_id": "new", "tide_percentile": 55.0, "tide_level_m": 0.9},
+        "tide_delta_m": 0.1,
+        "tide_source": "Open-Meteo Marine",
+        "tide_notice": "Notice",
+        "tide_rule_met": False,
+        "fallback": True,
+        "warnings": [
+            "Không có cặp cảnh đạt điều kiện triều thấp (30% thấp nhất trong ±60 ngày). "
+            "Đây là cặp gần nhất, triều không thấp: cảnh trước ở phân vị 45%, cảnh sau ở phân vị 55%. "
+            "Diện tích nước và bùn có thể bị ảnh hưởng."
+        ],
+    }
+    monkeypatch.setattr(cds_app.cds_secrets, "get_user_ee_credentials", lambda _user_id: None)
+    monkeypatch.setattr(cds_app, "validate_sentinel2_aoi", lambda value: value)
+    monkeypatch.setattr(chon_canh, "select_scene_pair", lambda *a, **k: fallback_result)
+
+    result = cds_app.read_sentinel2_pair(date(2026, 11, 11), json.dumps(AOI), 15, user={"id": "user-fallback"})
+    assert result["tide_rule_met"] is False
+    assert result["fallback"] is True
+    assert len(result["warnings"]) == 1
+    assert "Không có cặp cảnh đạt điều kiện triều thấp" in result["warnings"][0]
