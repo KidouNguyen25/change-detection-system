@@ -188,6 +188,15 @@ Quy trình chung:
 | Bản mẫu chấp nhận `.vrt` và không bảo vệ GET | Cao | Sửa khi chuyển sang bản 1.0.0 (SEC-01, SEC-16) |
 | Repo đang ở chế độ private; TBU cần được cấp quyền đọc để pull code | Thấp | Thực hiện khi bàn giao |
 
+## 11b. Sentinel-2 và khóa Earth Engine của người dùng
+
+- Khóa service account do người dùng tự nhập (Hồ sơ), gửi qua HTTPS, mã hóa Fernet với khóa riêng từng người dùng (HKDF từ `CDS_SECRETS_KEY`, `info = earth-engine:<user_id>`); DB chỉ lưu bản mã, tên miền và dấu vân tay. Giải mã chỉ trong bộ nhớ tiến trình tính, truyền thẳng cho `ee.Initialize`, không ghi đĩa, không ghi log.
+- `CDS_SECRETS_KEY` nằm trong `run.cmd` trên VPS (chỉ `SYSTEM` và `Administrators` ghi, `cdsapp` đọc). Mất khóa thì mọi bản mã đã lưu không giải mã được; lộ khóa kèm lộ DB thì giải mã được.
+- API không bao giờ trả khóa; lỗi kiểm tra không phản chiếu nội dung gửi lên. Test: `tests_cds/test_secrets.py`, `tests_cds/test_sentinel2_security.py` (ngưỡng mây ngoài 0–100, AOI độc hại, khóa không lộ trong log và lỗi, danh sách tệp tải về cho phép).
+- Cờ `CDS_ALLOW_INSECURE_SECRETS=1` bỏ chặn HTTP; chỉ dùng cho Docker thử cục bộ, không đặt trên VPS.
+- Dữ liệu mẫu của thầy (`cds/sentinel2/data/mau_huanluyen_nguong70_v2.geojson`) được dùng theo cho phép của Boss; phần còn lại của repo `mau_S2` ở `sentinel2/` bị `.gitignore` chặn và không đưa lên GitHub.
+- Rủi ro còn lại: Open-Meteo Marine là mô hình, không phải trạm đo; không dùng để dẫn đường.
+
 ## 12. Máy chủ VPS và các lỗ hổng đã biết (2026-11-10)
 
 Cách dựng và biện pháp đã áp dụng trên VPS Windows nằm ở [Triển khai VPS](trien-khai-vps.md). Rủi ro còn lại:
