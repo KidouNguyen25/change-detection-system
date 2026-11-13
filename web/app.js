@@ -165,7 +165,7 @@ function newPage() {
   app.innerHTML = `<div class="page">${BG}<div class="layout">
     ${sidebar('new', `<div class="side-body"><h2>Kiểm tra</h2><ul class="check" id="check" aria-live="polite"></ul></div>`)}
     <main class="panel new"><form id="f" novalidate>
-      <div class="new-head"><h1>Phân tích mới</h1><nav class="tabs" aria-label="Loại phân tích"><span aria-current="page">UAV, có tọa độ</span><a href="#/new/flycam">Flycam, không tọa độ</a><a href="#/new/sentinel2">Sentinel-2 (Vệ tinh)</a></nav></div>
+      <div class="new-head"><h1>Phân tích mới</h1><nav class="tabs" role="tablist" aria-label="Loại phân tích"><span role="tab" aria-selected="true" aria-current="page">UAV, có tọa độ</span><a href="#/new/flycam" role="tab" aria-selected="false">Flycam, không tọa độ</a><a href="#/new/sentinel2" role="tab" aria-selected="false">Sentinel-2 (Vệ tinh)</a></nav></div>
       <div class="drops" id="drops"></div>
       <div class="info"><h2>Thông tin việc</h2>
         <div class="full"><label for="ten">Tên việc</label><input id="ten" type="text"></div>
@@ -288,7 +288,7 @@ function newFlycamPage() {
   app.innerHTML = `<div class="page">${BG}<div class="layout">
     ${sidebar('new', '')}
     <main class="panel new"><form id="f" novalidate>
-      <div class="new-head"><h1>Phân tích mới</h1><nav class="tabs" aria-label="Loại phân tích"><a href="#/new">UAV, có tọa độ</a><span aria-current="page">Flycam, không tọa độ</span><a href="#/new/sentinel2">Sentinel-2 (Vệ tinh)</a></nav></div>
+      <div class="new-head"><h1>Phân tích mới</h1><nav class="tabs" role="tablist" aria-label="Loại phân tích"><a href="#/new" role="tab" aria-selected="false">UAV, có tọa độ</a><span role="tab" aria-selected="true" aria-current="page">Flycam, không tọa độ</span><a href="#/new/sentinel2" role="tab" aria-selected="false">Sentinel-2 (Vệ tinh)</a></nav></div>
       <div class="drops"><div class="drop empty-drop" id="drop">
         <span class="title">Ảnh flycam</span><span>Kéo thả nhiều ảnh vào đây, hoặc</span>
         <button type="button" class="btn primary small" id="pick">Chọn ảnh</button>
@@ -404,11 +404,11 @@ function newSentinel2Page() {
   app.innerHTML = `<div class="page">${BG}<div class="layout">
     ${sidebar('new', `<div class="side-body"><h2>Lưu ý mô hình</h2><p style="font-size:12px;line-height:1.5;margin:0">Hệ thống tự động lựa chọn cặp cảnh Sentinel-2 đạt chuẩn: mây trong ranh &lt; 10%, phủ ranh &ge; 99% và đối chiếu với năm trước ở cùng mùa (±45 ngày) có mực triều tương đồng (Open-Meteo Marine). Độ phân giải không gian 10 m.</p></div>`)}
     <main class="panel new"><form id="f" novalidate>
-      <div class="new-head"><h1>Phân tích mới</h1><nav class="tabs" aria-label="Loại phân tích"><a href="#/new">UAV, có tọa độ</a><a href="#/new/flycam">Flycam, không tọa độ</a><span aria-current="page">Sentinel-2 (Vệ tinh)</span></nav></div>
+      <div class="new-head"><h1>Phân tích mới</h1><nav class="tabs" role="tablist" aria-label="Loại phân tích"><a href="#/new" role="tab" aria-selected="false">UAV, có tọa độ</a><a href="#/new/flycam" role="tab" aria-selected="false">Flycam, không tọa độ</a><span role="tab" aria-selected="true" aria-current="page">Sentinel-2 (Vệ tinh)</span></nav></div>
       <div class="info"><h2>Thông tin & Vùng nghiên cứu</h2>
         <div class="full"><label for="ten">Tên việc</label><input id="ten" type="text" value="Phân tích biến động Sentinel-2 Thái Thụy"></div>
         <div class="full"><label for="khu">Khu vực</label><input id="khu" type="text" value="Thái Thụy, Thái Bình"></div>
-        <div class="full"><label for="aoi">Vùng nghiên cứu AOI (GeoJSON Polygon, tọa độ WGS84 Thái Thụy: Kinh độ 106–107, Vĩ độ 20–21)</label><textarea id="aoi" rows="5" spellcheck="false" class="mono">${esc(DEFAULT_S2_AOI)}</textarea></div>
+        <div class="full"><label for="aoi">Vùng nghiên cứu AOI (GeoJSON Polygon, tọa độ WGS84 Thái Thụy: Kinh độ 106–107, Vĩ độ 20–21)</label><textarea id="aoi" rows="5" spellcheck="false" class="mono" aria-describedby="aoi-hint">${esc(DEFAULT_S2_AOI)}</textarea><small id="aoi-hint" style="color:var(--muted)">Định dạng GeoJSON Polygon hoặc MultiPolygon, tọa độ [Kinh độ, Vĩ độ]</small></div>
         <div class="full" style="border:1px solid var(--border);border-radius:2px;padding:16px;background:var(--card)">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px">
             <label for="target-date" style="margin:0;font-size:13px;font-weight:600;color:var(--text)">Ngày phân tích mục tiêu (Năm nay)</label>
@@ -424,7 +424,7 @@ function newSentinel2Page() {
             <input id="cloud-threshold-range" type="range" min="0" max="100" step="1" value="10" style="max-width:220px">
             <span style="font-size:12px;color:var(--muted)">Ngưỡng mây tối đa trong ranh giới (mặc định 10%, quy trình của thầy)</span>
           </div>
-          <div id="pair-result-box" style="margin-top:12px">
+          <div id="pair-result-box" style="margin-top:12px" aria-live="polite" role="status">
             <span style="font-size:12px;color:var(--muted)">Chọn ngày và nhấn "Tìm cặp cảnh tối ưu" để hệ thống tự động lọc cảnh ít mây (&lt;10%) và cùng ngưỡng triều Open-Meteo năm trước.</span>
           </div>
         </div>
@@ -617,7 +617,8 @@ function profilePage() {
           </div>
           <div class="k-name" style="flex-direction:column;align-items:stretch">
             <label for="ee-private-key">Private key</label>
-            <textarea id="ee-private-key" rows="6" placeholder="-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC...\n-----END PRIVATE KEY-----" spellcheck="false" style="font-family:monospace;font-size:12px" required aria-required="true"></textarea>
+            <textarea id="ee-private-key" rows="6" placeholder="-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC...\n-----END PRIVATE KEY-----" spellcheck="false" style="font-family:monospace;font-size:12px" required aria-required="true" aria-describedby="ee-hint"></textarea>
+            <small id="ee-hint" style="color:var(--muted)">Dạng PKCS#8, bắt đầu bằng BEGIN PRIVATE KEY</small>
           </div>
           <div style="font-size:12px;color:var(--muted);line-height:1.4">
             Khóa được mã hóa an toàn trên máy chủ và chỉ dùng khi phân tích Sentinel-2. Khóa không bao giờ hiển thị lại sau khi lưu. Khuyến nghị chỉ gửi qua kết nối bảo mật HTTPS.
