@@ -184,6 +184,39 @@ def test_delete_permission(client):
     assert client.get(f"/api/jobs/{job_id}").status_code == 404
 
 
+def test_delete_archives_then_purges_after_7_days(client):
+    from cds.db import job_dir, purge_archived
+
+    login(client, make_user())
+    job_id = client.post("/api/jobs", json={"job_type": "uav"}).json()["job"]["job_id"]
+    (job_dir(job_id) / "out").mkdir(parents=True)
+    (job_dir(job_id) / "out" / "x.txt").write_text("giu lai")
+    assert client.delete(f"/api/jobs/{job_id}").status_code == 204
+    assert client.get(f"/api/jobs/{job_id}").status_code == 404
+    assert job_id not in [j["job_id"] for j in client.get("/api/jobs").json()["items"]]
+    assert (job_dir(job_id) / "out" / "x.txt").exists()
+    purge_archived()
+    assert (job_dir(job_id) / "out" / "x.txt").exists()
+    with connect() as conn:
+        conn.execute("UPDATE jobs SET archived_at = now() - interval '8 days' WHERE id = %s", (job_id,))
+    purge_archived()
+    assert not job_dir(job_id).exists()
+
+
+def test_low_disk_blocks_new_jobs_and_uploads(client, monkeypatch):
+    login(client, make_user())
+    job_id = client.post("/api/jobs", json={"job_type": "uav"}).json()["job"]["job_id"]
+    monkeypatch.setattr(cds_app, "free_bytes", lambda: 2 * 1024**3)
+    r = client.post("/api/jobs", json={"job_type": "uav"})
+    assert r.status_code == 507
+    assert "3 GB" in r.json()["error"]
+    assert (
+        client.put(f"/api/jobs/{job_id}/images/before", content=b"x", headers={"x-file-name": "a.tif"}).status_code
+        == 507
+    )
+    assert client.get("/api/health").json()["storage"]["low"] is True
+
+
 def _png(color):
     import cv2
     import numpy as np
