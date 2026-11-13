@@ -172,6 +172,16 @@ def _from_geojson(data: bytes) -> list[Any]:
     return geometries
 
 
+def _rounded(value: Any) -> Any:
+    if isinstance(value, float):
+        return round(value, 7)
+    if isinstance(value, dict):
+        return {key: _rounded(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_rounded(item) for item in value]
+    return value
+
+
 def parse_aoi_file(name: str, data: bytes) -> dict[str, Any]:
     """Trả về GeoJSON Polygon/MultiPolygon (WGS84) hợp nhất từ tệp tải lên."""
     if not data:
@@ -204,5 +214,5 @@ def parse_aoi_file(name: str, data: bytes) -> dict[str, Any]:
     for tolerance in (0, 1e-5, 5e-5, 2e-4, 1e-3):
         candidate = merged if tolerance == 0 else merged.simplify(tolerance, preserve_topology=True)
         if get_num_coordinates(candidate) <= MAX_VERTICES and not candidate.is_empty and candidate.is_valid:
-            return json.loads(json.dumps(mapping(candidate)))
+            return _rounded(mapping(candidate))
     raise AoiFileError("Vùng có quá nhiều đỉnh; hãy đơn giản hóa trước khi tải lên.")
