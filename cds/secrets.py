@@ -16,6 +16,13 @@ class SecretStoreUnavailable(RuntimeError):
     """The master key is missing or stored ciphertext cannot be decrypted."""
 
 
+class UnreadableSecretError(SecretStoreUnavailable):
+    """Stored secret cannot be decrypted or read with the current key."""
+
+
+UNREADABLE_EE_KEY_MESSAGE = "Khóa Earth Engine đã lưu không còn đọc được. Vào Hồ sơ và tải lại tệp JSON khóa."
+
+
 def _master_key() -> bytes:
     try:
         key = os.environ.get("CDS_SECRETS_KEY", "").encode("ascii")
@@ -53,8 +60,10 @@ def encrypt_secret(plaintext: str, user_id: UUID | str) -> str:
 def decrypt_secret(ciphertext: str, user_id: UUID | str) -> str:
     try:
         return _fernet_for_user(user_id).decrypt(ciphertext.encode("ascii")).decode("utf-8")
+    except SecretStoreUnavailable:
+        raise
     except (InvalidToken, UnicodeError, ValueError):
-        raise SecretStoreUnavailable("Không thể giải mã thông tin Earth Engine đã lưu.") from None
+        raise UnreadableSecretError(UNREADABLE_EE_KEY_MESSAGE) from None
 
 
 def generate_key_fingerprint(service_account_info: dict[str, Any]) -> str:
@@ -100,6 +109,10 @@ def get_user_ee_credentials(user_id: UUID | str) -> tuple[dict[str, Any], str] |
     try:
         plaintext = decrypt_secret(row["ciphertext"], user_id)
         service_account_info = validate_service_account_json(plaintext)
-    except (ValueError, SecretStoreUnavailable):
-        raise SecretStoreUnavailable("Không thể đọc thông tin Earth Engine đã lưu.") from None
+    except UnreadableSecretError:
+        raise
+    except ValueError:
+        raise UnreadableSecretError(UNREADABLE_EE_KEY_MESSAGE) from None
+    except SecretStoreUnavailable:
+        raise
     return service_account_info, row["ee_project"]
