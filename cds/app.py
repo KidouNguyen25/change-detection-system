@@ -11,6 +11,7 @@ import threading
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timezone
 from pathlib import Path
+from typing import Literal
 from urllib.parse import unquote, urlparse
 from uuid import UUID
 
@@ -564,6 +565,46 @@ async def upload_sentinel2_aoi(request: Request, user=Depends(session_user)):
         raise err(400, str(exc)) from None
     geometry = validate_sentinel2_aoi(geometry)
     return {"aoi": geometry, "file": file_name}
+
+
+class Sentinel2SceneImage(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    scene_id: str = Field(min_length=1, max_length=200, pattern=r"^[A-Za-z0-9_-]+$")
+    scene_date: date
+    aoi: dict
+    kind: Literal["preview", "geotiff"] = "preview"
+
+
+@api.post("/sentinel2/scene-image")
+async def sentinel2_scene_image(body: Sentinel2SceneImage, user=Depends(session_user)):
+    """Ảnh xem trước (PNG) hoặc dữ liệu GeoTIFF của một cảnh đã chọn, cắt theo vùng nghiên cứu."""
+    from cds.sentinel2.errors import EARTH_ENGINE_NOT_CONFIGURED_MESSAGE, EarthEngineNotConfigured
+    from cds.sentinel2.pipeline import scene_image
+
+    aoi = validate_sentinel2_aoi(body.aoi)
+    try:
+        credentials = cds_secrets.get_user_ee_credentials(user["id"])
+        kwargs = {}
+        if credentials is not None:
+            kwargs = {"credentials_info": credentials[0], "project": credentials[1]}
+        data, media_type, extension = await run_in_threadpool(
+            scene_image, body.scene_id, body.scene_date.isoformat(), aoi, body.kind, **kwargs
+        )
+    except EarthEngineNotConfigured as exc:
+        raise err(503, EARTH_ENGINE_NOT_CONFIGURED_MESSAGE) from exc
+    except cds_secrets.SecretStoreUnavailable as exc:
+        raise err(503, str(exc)) from exc
+    except ValueError as exc:
+        log.warning("Sentinel-2 scene image rejected (%s).", type(exc).__name__)
+        raise err(400, "Không lấy được ảnh cho cảnh và vùng đã chọn.") from exc
+    except RuntimeError as exc:
+        log.warning("Sentinel-2 scene image failed (%s).", type(exc).__name__)
+        raise err(502, "Earth Engine không trả được ảnh, thử lại sau.") from exc
+    headers = {"Cache-Control": "no-store"}
+    if body.kind == "geotiff":
+        headers["Content-Disposition"] = f'attachment; filename="{body.scene_id}_{extension}"'
+    return Response(content=data, media_type=media_type, headers=headers)
 
 
 def sentinel2_scenes(day, aoi, limit=100, user_id=None):
