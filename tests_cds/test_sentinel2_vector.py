@@ -50,8 +50,18 @@ def test_write_change_exports_filters_small_patches_and_writes_all_formats(tmp_p
         "s2_vung_bien_dong.cpg",
         "s2_vung_bien_dong.kml",
         "s2_vung_bien_dong.kmz",
+        "s2_vung_bien_dong.gpkg",
     }
     assert expected <= {path.name for path in tmp_path.iterdir()}
+
+    import sqlite3
+
+    with sqlite3.connect(str(tmp_path / "s2_vung_bien_dong.gpkg")) as conn:
+        gpkg_rows = conn.execute("SELECT id, change, area_m2, area_ha FROM s2_vung_bien_dong ORDER BY id").fetchall()
+        assert len(gpkg_rows) == 2
+        assert gpkg_rows[0][1] == "gain"
+        assert gpkg_rows[1][1] == "loss"
+        assert gpkg_rows[1][2] == 2_500.0
 
     features = json.loads((tmp_path / "s2_bien_dong.geojson").read_text(encoding="utf-8"))["features"]
     assert [feature["properties"]["change"] for feature in features] == ["gain", "loss"]
