@@ -526,21 +526,69 @@ function newSentinel2Page() {
             <div class="mono" style="font-size:11px;color:var(--text);word-break:break-all">${esc(b.scene_id)}</div>
             <div>Mây trong ranh: <b>${fmt(b.aoi_cloud_pct, 1)}%</b> · Phủ ranh: <b>${fmt(b.coverage_pct, 1)}%</b></div>
             <div>Mực triều: <b>${b.tide_level_m} m</b>${b.tide_rate_m_per_hour != null ? ` (${b.tide_rate_m_per_hour > 0 ? '+' : ''}${b.tide_rate_m_per_hour} m/h)` : ''}</div>
+            <div class="s2-scene-preview" data-scene="before" style="min-height:48px"><small style="color:var(--muted)">Đang tải ảnh xem trước...</small></div>
+            <div><button type="button" class="btn small" data-dl="before">Tải ảnh cảnh (GeoTIFF: B2, B3, B4, B8)</button></div>
           </div>
           <div style="display:flex;flex-direction:column;gap:4px;font-size:12px">
             <div style="font-weight:600;color:var(--ok)">Ảnh năm nay (Sau): Ngày ${esc(a.date)}</div>
             <div class="mono" style="font-size:11px;color:var(--text);word-break:break-all">${esc(a.scene_id)}</div>
             <div>Mây trong ranh: <b>${fmt(a.aoi_cloud_pct, 1)}%</b> · Phủ ranh: <b>${fmt(a.coverage_pct, 1)}%</b></div>
             <div>Mực triều: <b>${a.tide_level_m} m</b>${a.tide_rate_m_per_hour != null ? ` (${a.tide_rate_m_per_hour > 0 ? '+' : ''}${a.tide_rate_m_per_hour} m/h)` : ''}</div>
+            <div class="s2-scene-preview" data-scene="after" style="min-height:48px"><small style="color:var(--muted)">Đang tải ảnh xem trước...</small></div>
+            <div><button type="button" class="btn small" data-dl="after">Tải ảnh cảnh (GeoTIFF: B2, B3, B4, B8)</button></div>
           </div>
           <div style="grid-column:1/-1;border-top:1px solid var(--border);padding-top:8px;display:flex;flex-direction:column;gap:4px;font-size:12px">
             <div>Chênh lệch mực triều: <b>${pair.tide_delta_m} m</b> (ngưỡng tối đa: ${pair.max_tide_delta_m} m) · Nguồn triều: <i>${esc(pair.tide_source || 'Open-Meteo Marine')}</i></div>
             ${pair.warnings && pair.warnings.length ? `<div style="color:var(--c3)">Cảnh báo: ${pair.warnings.map(esc).join('; ')}</div>` : ''}
             ${pair.tide_notice ? `<small style="color:var(--muted)">${esc(pair.tide_notice)}</small>` : ''}
             <div>Ngưỡng mây đã dùng: <b>${fmt(pair.cloud_threshold_used ?? cloudThreshold, 0)}%</b></div>
+            <div><button type="button" class="btn small" id="btn-pair-info">Tải thông tin cặp cảnh (JSON)</button></div>
           </div>
         </div>`;
       box.className = '';
+
+      const saveBlob = (blob, name) => {
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = name;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+      };
+      const scenes = { before: b, after: a };
+      Object.entries(scenes).forEach(([role, scene]) => {
+        const host = box.querySelector(`[data-scene="${role}"]`);
+        api.getSentinel2SceneImage({ sceneId: scene.scene_id, sceneDate: scene.date, aoi, kind: 'preview' })
+          .then((blob) => {
+            const img = document.createElement('img');
+            img.alt = `Ảnh xem trước cảnh Sentinel-2 ngày ${scene.date}`;
+            img.style.cssText = 'width:100%;height:auto;max-height:360px;object-fit:contain;background:var(--card)';
+            img.src = URL.createObjectURL(blob);
+            host.textContent = '';
+            host.appendChild(img);
+          })
+          .catch((ex) => { host.textContent = 'Không tải được ảnh xem trước: ' + (ex.message || 'lỗi không xác định.'); });
+        const button = box.querySelector(`[data-dl="${role}"]`);
+        button.onclick = async () => {
+          const label = button.textContent;
+          button.disabled = true;
+          button.textContent = 'Đang tạo tệp, vui lòng chờ...';
+          try {
+            const blob = await api.getSentinel2SceneImage({ sceneId: scene.scene_id, sceneDate: scene.date, aoi, kind: 'geotiff' });
+            saveBlob(blob, `${scene.scene_id}.tif`);
+          } catch (ex) {
+            host.insertAdjacentHTML('beforeend', `<div class="err" role="alert">${esc(ex.message || 'Không tải được tệp.')}</div>`);
+          } finally {
+            button.disabled = false;
+            button.textContent = label;
+          }
+        };
+      });
+      $('#btn-pair-info').onclick = () => {
+        saveBlob(new Blob([JSON.stringify(pair, null, 2)], { type: 'application/json' }), `cap_canh_${b.date}_${a.date}.json`);
+      };
     } catch (err) {
       currentPair = null;
       box.className = 'err';
