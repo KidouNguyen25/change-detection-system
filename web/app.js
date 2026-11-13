@@ -402,7 +402,7 @@ function newSentinel2Page() {
   const field = (id, label, type = 'text', extra = '') => `<div><label for="${id}">${label}</label><input id="${id}" type="${type}" ${extra}></div>`;
 
   app.innerHTML = `<div class="page">${BG}<div class="layout">
-    ${sidebar('new', `<div class="side-body"><h2>Lưu ý mô hình</h2><p style="font-size:12px;line-height:1.5;margin:0">Hệ thống tự động lựa chọn cặp cảnh Sentinel-2 đạt chuẩn: mây trong ranh &le; 20%, phủ ranh &ge; 99%, &ge; 95% điểm mẫu sạch, mực triều thuộc 30% thấp nhất trong ±12 giờ (Open-Meteo Marine); tìm trong ±60 ngày quanh ngày chọn và cùng ngày năm trước. Hai cảnh xét riêng, không cần bằng nhau. Độ phân giải không gian 10 m.</p></div>`)}
+    ${sidebar('new', `<div class="side-body"><h2>Lưu ý mô hình</h2><p style="font-size:12px;line-height:1.5;margin:0">Hệ thống tự động lựa chọn cặp cảnh Sentinel-2 đạt chuẩn: mây trong ranh &le; 20%, phủ ranh &ge; 99%, &ge; 95% điểm mẫu sạch, mực triều thuộc 30% thấp nhất trong ±60 ngày (Open-Meteo Marine); tìm trong ±60 ngày quanh ngày chọn và cùng ngày năm trước. Hai cảnh xét riêng, không cần bằng nhau. Độ phân giải không gian 10 m.</p></div>`)}
     <main class="panel new"><form id="f" novalidate>
       <div class="new-head"><h1>Phân tích mới</h1><nav class="tabs" role="tablist" aria-label="Loại phân tích"><a href="#/new" role="tab" aria-selected="false">UAV, có tọa độ</a><a href="#/new/flycam" role="tab" aria-selected="false">Flycam, không tọa độ</a><span role="tab" aria-selected="true" aria-current="page">Sentinel-2 (Vệ tinh)</span></nav></div>
       <div class="info"><h2>Thông tin & Vùng nghiên cứu</h2>
