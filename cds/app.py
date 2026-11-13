@@ -40,13 +40,20 @@ MAX_UPLOAD = 4 * 1024**3
 ROLES = ("before", "after")
 MAX_FLYCAM_IMAGES = 100
 FLYCAM_FILE = re.compile(r"[A-Za-z0-9_-]+\.(png|json)")  # tệp kết quả flycam, đặt theo tên ảnh
+FLYCAM_FILES = {f"flycam_khung_bao.{e}" for e in ("shp", "shx", "dbf", "prj", "cpg", "zip")} | {
+    "flycam_khung_bao.csv",
+    "flycam_khung_bao_README.txt",
+    "thong_ke.json",
+}
 SENTINEL2_FILES = {
     "s2_truoc.png",
     "s2_sau.png",
     "s2_bien_dong.png",
+    "s2_truy_van.json",
     "s2_thong_ke.json",
     "s2_thong_ke.csv",
     "s2_bien_dong.geojson",
+    "s2_vung_bien_dong.gpkg",
     "s2_vung_bien_dong.csv",
     "s2_vung_bien_dong.txt",
     "s2_vung_bien_dong.shp",
@@ -58,6 +65,24 @@ SENTINEL2_FILES = {
     "s2_vung_bien_dong.kmz",
 }
 SHP_PARTS = ("shp", "shx", "dbf", "prj", "cpg")
+MEDIA_TYPES = {
+    ".json": "application/json",
+    ".csv": "text/csv; charset=utf-8",
+    ".gpkg": "application/geopackage+sqlite3",
+    ".shp": "application/x-shapefile",
+    ".zip": "application/zip",
+    ".geojson": "application/geo+json",
+    ".kml": "application/vnd.google-earth.kml+xml",
+    ".kmz": "application/vnd.google-earth.kmz",
+    ".prj": "text/plain; charset=utf-8",
+    ".cpg": "text/plain; charset=utf-8",
+    ".txt": "text/plain; charset=utf-8",
+    ".tif": "image/tiff",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".pdf": "application/pdf",
+    ".html": "text/html; charset=utf-8",
+}
 FILES = {f"bien_dong.{e}" for e in SHP_PARTS} | {
     "lop_bien_dong.tif",
     "ban_do_bien_dong.png",
@@ -631,7 +656,13 @@ JOB_SELECT = "SELECT j.*, u.username FROM jobs j LEFT JOIN users u ON u.id = j.c
 def out_files(job_id, flycam=False, sentinel2=False):
     d = job_dir(job_id) / "out"
     if flycam:
-        return sorted(p.name for p in d.glob("*") if p.is_file() and FLYCAM_FILE.fullmatch(p.name))
+        return sorted(
+            p.name
+            for p in d.glob("*")
+            if p.is_file()
+            and (p.name in FLYCAM_FILES or FLYCAM_FILE.fullmatch(p.name))
+            and not p.name.endswith(SHP_PARTS[1:])
+        )
     if sentinel2:
         return sorted(n for n in SENTINEL2_FILES if (d / n).is_file())
     return sorted(n for n in FILES if (d / n).is_file() and not n.endswith(SHP_PARTS[1:]))
@@ -993,15 +1024,21 @@ def delete_job(job_id: UUID, user=Depends(current_user)):
 def job_file(job_id: UUID, name: str, download: int = 0, user=Depends(current_user)):
     with connect() as conn:
         j = get_job(conn, job_id)
-    allowed = FILES | (SENTINEL2_FILES if j["job_type"] == "sentinel2" else set())
+    allowed = (
+        FILES
+        | (SENTINEL2_FILES if j["job_type"] == "sentinel2" else set())
+        | (FLYCAM_FILES if j["job_type"] == "flycam" else set())
+    )
     if name not in allowed and not (j["job_type"] == "flycam" and FLYCAM_FILE.fullmatch(name)):
         raise err(400, "Tên tệp không hợp lệ.")
     path = job_dir(job_id) / "out" / name
     if not path.is_file():
         raise err(404, "Không có tệp này.")
+    ext = Path(name).suffix.lower()
+    media_type = MEDIA_TYPES.get(ext) or mimetypes.guess_type(name)[0] or "application/octet-stream"
     return FileResponse(
         path,
-        media_type=mimetypes.guess_type(name)[0] or "application/octet-stream",
+        media_type=media_type,
         filename=name if download else None,
     )
 
