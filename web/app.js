@@ -173,7 +173,7 @@ function newPage() {
         <div><label for="tinh">Tỉnh</label><select id="tinh"><option value="">Chọn tỉnh</option></select></div>
         <div><label for="huyen">Huyện</label><select id="huyen"><option value="">Chọn huyện</option></select></div>
         ${field('ngay-truoc', 'Ngày chụp ảnh trước', 'date')}${field('ngay-sau', 'Ngày chụp ảnh sau', 'date')}
-        ${field('nguoi', 'Người thực hiện', 'text', `value="${esc(user.display_name || '')}"`)}${field('donvi', 'Đơn vị')}
+        ${field('nguoi', 'Người thực hiện', 'text', `value="${esc(user.display_name || '')}"`)}${field('donvi', 'Đơn vị công tác')}
         <div class="full"><label for="ghichu">Ghi chú</label><textarea id="ghichu" rows="2" placeholder="Không bắt buộc"></textarea></div>
         ${field('min', 'Diện tích tối thiểu (m²)', 'number', 'value="50" min="0" style="font-variant-numeric:tabular-nums"')}
       </div>
@@ -429,7 +429,7 @@ function newSentinel2Page() {
             <span style="font-size:12px;color:var(--muted)">Chọn ngày và nhấn "Tìm cặp cảnh tối ưu" để hệ thống tự động lọc cảnh ít mây (&le;20%), triều thấp theo Open-Meteo, hiện cả cảnh năm trước.</span>
           </div>
         </div>
-        ${field('nguoi', 'Người thực hiện', 'text', `value="${esc(user.display_name || '')}"`)}${field('donvi', 'Đơn vị')}
+        ${field('nguoi', 'Người thực hiện', 'text', `value="${esc(user.display_name || '')}"`)}${field('donvi', 'Đơn vị công tác')}
         <div class="full"><label for="ghichu">Ghi chú</label><textarea id="ghichu" rows="2" placeholder="Không bắt buộc"></textarea></div>
       </div>
       <div class="new-foot"><span class="err" id="e" role="alert"></span><a class="link" href="#/jobs">Hủy</a><button class="btn primary" type="submit" id="go">Gửi tính toán</button></div>
