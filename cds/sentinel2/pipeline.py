@@ -288,7 +288,8 @@ def list_scene_candidates(
             coverage = image.select("B4").mask().unmask(0, False).rename("coverage")
             clear = clear_mask.unmask(0, False).rename("clear")
             if closed_forest_mask is TEACHER_CLOSED_FOREST_SAMPLES:
-                b4_median = _forest_training_b4_median(ee, image, training_samples)
+                b4_median = None
+                sample_clean_pct = _sample_clean_pct(ee, clear, training_samples)
                 metrics = (
                     coverage.rename("coverage_mean")
                     .addBands(clear.rename("clear_mean"))
@@ -324,6 +325,7 @@ def list_scene_candidates(
                     or {}
                 )
                 b4_median = None if metrics.get("b4_median") is None else _number(metrics["b4_median"])
+                sample_clean_pct = None
             clear_fraction = _number(metrics.get("clear_mean")) or 0
             coverage_fraction = _number(metrics.get("coverage_mean")) or 0
             result.append(
@@ -336,6 +338,7 @@ def list_scene_candidates(
                     "aoi_cloud_pct": (1 - clear_fraction) * 100,
                     "coverage_pct": coverage_fraction * 100,
                     "b4_median": b4_median,
+                    "sample_clean_pct": sample_clean_pct,
                 }
             )
     result.sort(key=lambda item: (item["capture_time_ms"], item["scene_id"]))
@@ -410,21 +413,19 @@ def _training_samples(ee):
     return ee.FeatureCollection(_training_samples_payload_from_disk())
 
 
-def _forest_training_b4_median(ee, image, samples):
-    values = (
-        image.select("B4")
-        .divide(10_000)
-        .reduceRegions(
-            collection=samples.filter(ee.Filter.eq("class", 0)),
+def _sample_clean_pct(ee, clear, samples):
+    """Percent of teacher sample points whose pixel is clear (Cloud Score+ cs >= threshold)."""
+    mean = (
+        clear.reduceRegions(
+            collection=samples,
             reducer=ee.Reducer.first(),
             scale=SCALE_METERS,
             crs=CRS,
         )
-        .reduceColumns(ee.Reducer.median(), ["first"])
+        .aggregate_mean("first")
         .getInfo()
-        or {}
     )
-    return None if values.get("median") is None else _number(values["median"])
+    return None if mean is None else _number(mean) * 100
 
 
 def _feature_image(ee, image, cloud_scores, geometry):
