@@ -61,3 +61,36 @@ def test_pair_api_rejects_aoi_outside_study_boundary(monkeypatch):
         assert exc.status_code == 400
     else:
         raise AssertionError("expected HTTP 400")
+
+
+def test_pair_api_raises_409_when_stored_credentials_unreadable(monkeypatch):
+    def raise_unreadable(_user_id):
+        raise cds_app.cds_secrets.UnreadableSecretError(cds_app.cds_secrets.UNREADABLE_EE_KEY_MESSAGE)
+
+    monkeypatch.setattr(cds_app.cds_secrets, "get_user_ee_credentials", raise_unreadable)
+    monkeypatch.setattr(cds_app, "validate_sentinel2_aoi", lambda value: value)
+
+    try:
+        cds_app.read_sentinel2_pair(date(2026, 11, 11), json.dumps(AOI), 15, user={"id": "user-unreadable"})
+    except cds_app.HTTPException as exc:
+        assert exc.status_code == 409
+        assert exc.detail == "Khóa Earth Engine đã lưu không còn đọc được. Vào Hồ sơ và tải lại tệp JSON khóa."
+        assert "ngưỡng mây" not in exc.detail
+    else:
+        raise AssertionError("expected HTTP 409")
+
+
+def test_sentinel2_scenes_raises_409_when_unreadable(monkeypatch):
+    def raise_unreadable(_user_id):
+        raise cds_app.cds_secrets.UnreadableSecretError(cds_app.cds_secrets.UNREADABLE_EE_KEY_MESSAGE)
+
+    monkeypatch.setattr(cds_app.cds_secrets, "get_user_ee_credentials", raise_unreadable)
+    monkeypatch.setattr(cds_app, "validate_sentinel2_aoi", lambda value: value)
+
+    try:
+        cds_app.sentinel2_scenes(date(2026, 11, 11), AOI, user_id="user-unreadable")
+    except cds_app.HTTPException as exc:
+        assert exc.status_code == 409
+        assert exc.detail == "Khóa Earth Engine đã lưu không còn đọc được. Vào Hồ sơ và tải lại tệp JSON khóa."
+    else:
+        raise AssertionError("expected HTTP 409")
