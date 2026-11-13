@@ -136,8 +136,117 @@ def _write_kml(features: list[dict[str, Any]], output_dir: Path) -> None:
         archive.write(kml_path, "doc.kml")
 
 
+def _gpkg_geometry_blob(geometry: dict[str, Any], srs_id: int = 4326) -> bytes:
+    import struct
+    import shapely.wkb
+
+    poly = shape(geometry)
+    minx, miny, maxx, maxy = poly.bounds
+    header = struct.pack("<2sBBIdddd", b"GP", 0, 3, srs_id, minx, maxx, miny, maxy)
+    wkb = shapely.wkb.dumps(poly)
+    return header + wkb
+
+
+def _write_gpkg(features: list[dict[str, Any]], output_dir: Path) -> None:
+    import sqlite3
+
+    gpkg_path = output_dir / "s2_vung_bien_dong.gpkg"
+    if gpkg_path.is_file():
+        gpkg_path.unlink()
+
+    conn = sqlite3.connect(str(gpkg_path))
+    try:
+        conn.execute("PRAGMA application_id = 1196444487")
+        conn.execute("PRAGMA user_version = 10300")
+        conn.execute("""
+            CREATE TABLE gpkg_spatial_ref_sys (
+                srs_name TEXT NOT NULL,
+                srs_id INTEGER NOT NULL PRIMARY KEY,
+                organization TEXT NOT NULL,
+                organization_coordsys_id INTEGER NOT NULL,
+                definition TEXT NOT NULL,
+                description TEXT
+            )
+        """)
+        conn.execute("""
+            CREATE TABLE gpkg_contents (
+                table_name TEXT NOT NULL PRIMARY KEY,
+                data_type TEXT NOT NULL,
+                identifier TEXT UNIQUE,
+                description TEXT DEFAULT '',
+                last_change DATETIME NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+                min_x DOUBLE,
+                min_y DOUBLE,
+                max_x DOUBLE,
+                max_y DOUBLE,
+                srs_id INTEGER
+            )
+        """)
+        conn.execute("""
+            CREATE TABLE gpkg_geometry_columns (
+                table_name TEXT NOT NULL,
+                column_name TEXT NOT NULL,
+                geometry_type_name TEXT NOT NULL,
+                srs_id INTEGER NOT NULL,
+                z TINYINT NOT NULL,
+                m TINYINT NOT NULL,
+                PRIMARY KEY (table_name, column_name)
+            )
+        """)
+        conn.execute("""
+            INSERT INTO gpkg_spatial_ref_sys VALUES
+            ('Undefined Cartesian', -1, 'NONE', -1, 'undefined', 'undefined cartesian coordinate reference system'),
+            ('Undefined Geographic', 0, 'NONE', 0, 'undefined', 'undefined geographic coordinate reference system'),
+            ('WGS 84', 4326, 'EPSG', 4326, 'GEOGCS["WGS 84",DATUM["WGS_1984",SPHEROID["WGS 84",6378137,298.257223563,AUTHORITY["EPSG","7030"]],AUTHORITY["EPSG","6326"]],PRIMEM["Greenwich",0,AUTHORITY["EPSG","8901"]],UNIT["degree",0.0174532925199433,AUTHORITY["EPSG","9122"]],AXIS["Latitude",NORTH],AXIS["Longitude",EAST],AUTHORITY["EPSG","4326"]]', 'WGS 84 geographic coordinate reference system')
+        """)
+        conn.execute("""
+            CREATE TABLE s2_vung_bien_dong (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                geom BLOB,
+                change TEXT,
+                area_m2 REAL,
+                area_ha REAL
+            )
+        """)
+
+        min_x = min_y = max_x = max_y = None
+        for f in features:
+            props = f["properties"]
+            geom_blob = _gpkg_geometry_blob(f["geometry"], 4326)
+            s_geom = shape(f["geometry"])
+            bx0, by0, bx1, by1 = s_geom.bounds
+            min_x = bx0 if min_x is None else min(min_x, bx0)
+            min_y = by0 if min_y is None else min(min_y, by0)
+            max_x = bx1 if max_x is None else max(max_x, bx1)
+            max_y = by1 if max_y is None else max(max_y, by1)
+            conn.execute(
+                "INSERT INTO s2_vung_bien_dong (id, geom, change, area_m2, area_ha) VALUES (?, ?, ?, ?, ?)",
+                (props["id"], geom_blob, props["change"], props["area_m2"], props["area_ha"]),
+            )
+
+        if not features:
+            min_x = min_y = max_x = max_y = 0.0
+
+        conn.execute(
+            """
+            INSERT INTO gpkg_contents (table_name, data_type, identifier, description, min_x, min_y, max_x, max_y, srs_id)
+            VALUES ('s2_vung_bien_dong', 'features', 's2_vung_bien_dong', 'Sentinel-2 forest change patches', ?, ?, ?, ?, 4326)
+            """,
+            (min_x, min_y, max_x, max_y),
+        )
+        conn.execute(
+            """
+            INSERT INTO gpkg_geometry_columns (table_name, column_name, geometry_type_name, srs_id, z, m)
+            VALUES ('s2_vung_bien_dong', 'geom', 'MULTIPOLYGON', 4326, 0, 0)
+            """
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
 def write_change_exports(payload: dict[str, Any], output_dir: str | Path) -> dict[str, Any]:
-    """Filter sub-0.1 ha polygons and write GeoJSON, CSV, TXT, SHP, KML, and KMZ."""
+    """Filter sub-0.1 ha polygons and write GeoJSON, CSV, TXT, SHP, KML, KMZ, and GPKG."""
     output_path = Path(output_dir)
     output_path.mkdir(parents=True, exist_ok=True)
     features = _feature_collection(payload)
@@ -168,6 +277,7 @@ def write_change_exports(payload: dict[str, Any], output_dir: str | Path) -> dic
     (output_path / "s2_vung_bien_dong.txt").write_text("\n".join(summary_lines) + "\n", encoding="utf-8")
     _write_shapefile(features, output_path)
     _write_kml(features, output_path)
+    _write_gpkg(features, output_path)
     return {
         "feature_count": len(features),
         "gain_count": counts["gain"],
