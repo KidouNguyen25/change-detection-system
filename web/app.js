@@ -130,7 +130,7 @@ function jobsPage() {
     const btn = e.target.closest('button[data-del]');
     if (!btn) return;
     const id = btn.dataset.del;
-    if (!(await confirmDialog('Xóa việc', `Xóa việc "${btn.dataset.name}" và các tệp kết quả? Không thể hoàn tác.`, 'Xóa việc'))) return;
+    if (!(await confirmDialog('Lưu trữ việc', `Lưu trữ việc "${btn.dataset.name}"? Việc bị ẩn khỏi danh sách, dữ liệu được giữ 7 ngày rồi xóa hẳn.`, 'Lưu trữ'))) return;
     try { await api.deleteJob(id); jobs = jobs.filter((j) => j.job_id !== id); draw(); }
     catch (err) { alert(err.message); }
   };
@@ -149,7 +149,7 @@ function jobRow(j) {
     <span>${esc((j.metadata && j.metadata.area_name) || '')}</span>
     <span class="date">${fmtDate(j.created_at)}</span>
     <span>${esc(j.created_by && j.created_by.username)}</span>
-    <button type="button" class="sm-danger" data-del="${j.job_id}" data-name="${esc(j.name)}"${running ? ' disabled' : ''}>Xóa</button>
+    <button type="button" class="sm-danger" data-del="${j.job_id}" data-name="${esc(j.name)}"${running ? ' disabled' : ''}>Lưu trữ</button>
   </div>`;
 }
 
@@ -1141,7 +1141,7 @@ function renderJob(job) {
     <dt>Ghi chú</dt><dd${m.note ? '' : ' style="color:inherit"'}>${esc(m.note || 'Không có ghi chú.')}</dd></dl></section>`;
 
   const canDelete = job.status !== 'running';
-  const del = `<button type="button" class="btn danger" id="del" ${canDelete ? '' : ' disabled'}>Xóa việc</button>`;
+  const del = `<button type="button" class="btn danger" id="del" ${canDelete ? '' : ' disabled'}>Lưu trữ việc</button>`;
 
   let extra = '';
   if (done && fly) {
@@ -1219,7 +1219,7 @@ function renderJob(job) {
   bindLogout();
 
   $('#del').onclick = async () => {
-    if (!(await confirmDialog('Xóa việc', `Xóa việc "${job.name || 'Không tên'}" và các tệp kết quả? Không thể hoàn tác.`, 'Xóa việc'))) return;
+    if (!(await confirmDialog('Lưu trữ việc', `Lưu trữ việc "${job.name || 'Không tên'}"? Việc bị ẩn khỏi danh sách, dữ liệu được giữ 7 ngày rồi xóa hẳn.`, 'Lưu trữ'))) return;
     try { await api.deleteJob(id); go('#/jobs'); } catch (err) { alert(err.message); }
   };
   if (done && fly && first) bindViewer(id, fly, false);
