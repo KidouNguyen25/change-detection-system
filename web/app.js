@@ -408,7 +408,8 @@ function newSentinel2Page() {
       <div class="info"><h2>Thông tin & Vùng nghiên cứu</h2>
         <div class="full"><label for="ten">Tên việc</label><input id="ten" type="text" value="Phân tích biến động Sentinel-2 Thái Thụy"></div>
         <div class="full"><label for="khu">Khu vực</label><input id="khu" type="text" value="Thái Thụy, Thái Bình"></div>
-        <div class="full"><label for="aoi">Vùng nghiên cứu AOI (GeoJSON Polygon, tọa độ WGS84 Thái Thụy: Kinh độ 106–107, Vĩ độ 20–21)</label><textarea id="aoi" rows="5" spellcheck="false" class="mono" aria-describedby="aoi-hint">${esc(DEFAULT_S2_AOI)}</textarea><small id="aoi-hint" style="color:var(--muted)">Định dạng GeoJSON Polygon hoặc MultiPolygon, tọa độ [Kinh độ, Vĩ độ]</small></div>
+        <div class="full"><label for="aoi-file">Tải tệp vùng nghiên cứu (shapefile .zip, KML, KMZ hoặc GeoJSON)</label><input id="aoi-file" type="file" accept=".zip,.kml,.kmz,.geojson,.json" aria-describedby="aoi-file-status"><small id="aoi-file-status" role="status" aria-live="polite" style="color:var(--muted)">Shapefile cần đủ .shp, .dbf và .prj trong một tệp .zip; hệ tọa độ khác WGS84 sẽ được tự đổi.</small></div>
+        <div class="full"><label for="aoi">Hoặc dán AOI (GeoJSON Polygon, tọa độ WGS84 Thái Thụy: Kinh độ 106–107, Vĩ độ 20–21)</label><textarea id="aoi" rows="5" spellcheck="false" class="mono" aria-describedby="aoi-hint">${esc(DEFAULT_S2_AOI)}</textarea><small id="aoi-hint" style="color:var(--muted)">Định dạng GeoJSON Polygon hoặc MultiPolygon, tọa độ [Kinh độ, Vĩ độ]</small></div>
         <div class="full" style="border:1px solid var(--border);border-radius:2px;padding:16px;background:var(--card)">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px">
             <label for="target-date" style="margin:0;font-size:13px;font-weight:600;color:var(--text)">Ngày phân tích mục tiêu (Năm nay)</label>
@@ -434,6 +435,23 @@ function newSentinel2Page() {
       <div class="new-foot"><span class="err" id="e" role="alert"></span><a class="link" href="#/jobs">Hủy</a><button class="btn primary" type="submit" id="go">Gửi tính toán</button></div>
     </form></main></div></div>`;
   bindLogout();
+
+  $('#aoi-file').addEventListener('change', async (event) => {
+    const file = event.target.files && event.target.files[0];
+    const status = $('#aoi-file-status');
+    if (!file) return;
+    status.style.color = 'var(--muted)';
+    status.textContent = 'Đang đọc tệp...';
+    try {
+      const data = await api.uploadAoiFile(file);
+      $('#aoi').value = JSON.stringify(data.aoi);
+      status.textContent = `Đã nạp vùng từ tệp ${file.name}.`;
+    } catch (err) {
+      status.style.color = 'var(--danger)';
+      status.textContent = err.message || 'Không đọc được tệp.';
+      event.target.value = '';
+    }
+  });
 
   const parseAoi = () => {
     try {
