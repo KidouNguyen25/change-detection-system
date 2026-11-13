@@ -1304,12 +1304,12 @@ function renderJob(job) {
         ${it.error ? `<span>${esc(it.name)}</span><small class="err">${esc(it.error)}</small>`
           : `<button type="button" class="btn small" data-img="${esc(it.png)}" aria-pressed="${i === 0}">${esc(it.name)}</button>
         <small>Phủ xanh ${fmt(it.green_cover_pct, 1)} %. ${it.source === 'model' ? `Số tán phát hiện: ${fmt(it.crown_count, 0)}` : `Tán vùng gần ống kính: khoảng ${fmt(it.crown_count, 0)}`} (ước lượng, không đổi ra diện tích).</small>
-        <small><a class="link" href="${api.fileUrl(id, it.json, true)}">Khung bao (JSON)</a> <a class="link" href="${api.fileUrl(id, it.png, true)}">Ảnh PNG</a></small>`}
+        <small><a class="link" href="${api.fileUrl(id, it.json, true)}" download="${esc(it.json)}">Khung bao (JSON)</a> <a class="link" href="${api.fileUrl(id, it.png, true)}" download="${esc(it.png)}">Ảnh PNG</a></small>`}
       </div></div>`).join('');
     extra = `<section class="res-sec"><h2>Ảnh</h2>${imgs}
         <small>${esc(r.note || '')} Ảnh bên trái: vùng xanh (xanh lá), khung bao tán (đỏ), vạch ngang là ranh giới vùng gần ống kính (chỉ có ý nghĩa khi chưa dùng model). Ảnh bên phải: mật độ phủ xanh tương đối.</small></section>
       ${info}
-      <section class="res-sec"><h2>Tải về</h2><div class="dl-grid"><a class="btn dl small primary" href="${api.fileUrl(id, 'thong_ke.json', true)}">Thống kê JSON</a></div>${del}</section>`;
+      <section class="res-sec"><h2>Tải về</h2><div class="dl-grid"><a class="btn dl small primary" href="${api.fileUrl(id, 'thong_ke.json', true)}" download="thong_ke.json">Thống kê JSON</a></div>${del}</section>`;
   } else if (done && s2) {
     const r = job.result || {};
     const availableDownloads = [
@@ -1320,7 +1320,7 @@ function renderJob(job) {
       ['s2_sau.png', 'Ảnh sau PNG', false],
     ].filter(([name]) => Array.isArray(job.files) && job.files.includes(name));
     const downloadLinks = availableDownloads.map(([name, label, primary]) =>
-      `<a class="btn dl small${primary ? ' primary' : ''}" href="${api.fileUrl(id, name, true)}">${label}</a>`
+      `<a class="btn dl small${primary ? ' primary' : ''}" href="${api.fileUrl(id, name, true)}" download="${esc(name)}">${label}</a>`
     ).join('');
     const modelOutput = s2ModelOutput(r);
 
@@ -1343,7 +1343,7 @@ function renderJob(job) {
       total += areas[c.id];
       return `<div class="arow"><span class="nm"><i class="c${c.id}"></i>${c.name}</span><span>${fmt(areas[c.id], 1)}</span><span>${fmt(areas[c.id] / 10000, 3)}</span></div>`;
     }).join('');
-    const dl = (name, label, primary) => `<a class="btn dl small${primary ? ' primary' : ''}" href="${api.fileUrl(id, name, true)}">${label}</a>`;
+    const dl = (name, label, primary) => `<a class="btn dl small${primary ? ' primary' : ''}" href="${api.fileUrl(id, name, true)}" download="${esc(name)}">${label}</a>`;
     extra = `<section class="res-sec"><h2>Lớp</h2>
         ${CLASSES.map((c) => `<div class="cls"><span class="sw c${c.id}" ></span><div class="t"><span>${c.name}</span>${c.sub ? `<small>${c.sub}</small>` : ''}</div></div>`).join('')}
         <div class="opacity"><label for="do-mo">Độ mờ lớp</label><input id="do-mo" type="range" min="0" max="100" value="80"><span id="do-mo-v">80%</span></div></section>
