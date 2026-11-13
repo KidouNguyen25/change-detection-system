@@ -423,7 +423,7 @@ def _quality_candidates(
     return eligible
 
 
-def _tide_qualified_candidates(
+def _annotate_candidates_with_tide(
     scenes: list[dict[str, Any]],
     start: date,
     end: date,
@@ -436,25 +436,34 @@ def _tide_qualified_candidates(
     if not any(sample.sea_level_m is not None for sample in samples):
         raise TideDataUnavailable(f"Open-Meteo Marine returned no valid tide levels for {start} through {end}.")
 
-    qualified = []
+    annotated = []
     for scene in scenes:
         try:
             context = tide_at_capture(samples, scene["_capture_datetime"])
         except TideDataUnavailable:
             continue
         percentile = tide_percentile(samples, scene["_capture_datetime"], context.sea_level_m)
-        if percentile is None or percentile > MAX_TIDE_PERCENTILE:
-            continue
-        qualified.append(
+        is_low_tide = percentile is not None and percentile <= MAX_TIDE_PERCENTILE
+        annotated.append(
             {
                 **scene,
                 "tide_level_m": round(context.sea_level_m, 3),
                 "tide_rate_m_per_hour": round(context.rate_m_per_hour, 4),
-                "tide_percentile": round(percentile, 1),
-                "tide_rule": "low_tide_percentile_30_in_60d",
+                "tide_percentile": round(percentile, 1) if percentile is not None else None,
+                "tide_rule": "low_tide_percentile_30_in_60d" if is_low_tide else "none",
             }
         )
-    return qualified
+    return annotated
+
+
+def _tide_qualified_candidates(
+    scenes: list[dict[str, Any]],
+    start: date,
+    end: date,
+    tide_loader,
+) -> list[dict[str, Any]]:
+    annotated = _annotate_candidates_with_tide(scenes, start, end, tide_loader)
+    return [scene for scene in annotated if scene.get("tide_rule") == "low_tide_percentile_30_in_60d"]
 
 
 def select_scene_pair(
@@ -515,25 +524,38 @@ def select_scene_pair(
             f"và ≥95% điểm mẫu sạch trong ±60 ngày. {details}"
         )
 
-    current_with_tide = _tide_qualified_candidates(current_candidates, current_start, current_end, tide_loader)
-    previous_with_tide = _tide_qualified_candidates(previous_candidates, previous_start, previous_end, tide_loader)
-    if not current_with_tide:
+    current_annotated = _annotate_candidates_with_tide(current_candidates, current_start, current_end, tide_loader)
+    previous_annotated = _annotate_candidates_with_tide(previous_candidates, previous_start, previous_end, tide_loader)
+    if not current_annotated:
         details = _nearest_scene_details(current_candidates, target, current_start, current_end, cloud_threshold)
         raise ScenePairUnavailable(
-            f"Không có cảnh năm hiện tại đủ điều kiện triều thấp (mực triều thuộc 30% thấp nhất trong ±60 ngày) "
-            f"(ngưỡng mây AOI đã dùng ≤{cloud_threshold:g}%). {details}"
+            f"Không có cảnh năm hiện tại có dữ liệu triều hợp lệ trong ±60 ngày (ngưỡng mây AOI đã dùng ≤{cloud_threshold:g}%). {details}"
         )
-    if not previous_with_tide:
+    if not previous_annotated:
         details = _nearest_scene_details(
             previous_candidates, previous_target, previous_start, previous_end, cloud_threshold
         )
         raise ScenePairUnavailable(
-            f"Không có cảnh năm trước đủ điều kiện triều thấp (mực triều thuộc 30% thấp nhất trong ±60 ngày) "
-            f"(ngưỡng mây AOI đã dùng ≤{cloud_threshold:g}%). {details}"
+            f"Không có cảnh năm trước có dữ liệu triều hợp lệ trong ±60 ngày (ngưỡng mây AOI đã dùng ≤{cloud_threshold:g}%). {details}"
         )
 
+    current_with_tide = [s for s in current_annotated if s.get("tide_rule") == "low_tide_percentile_30_in_60d"]
+    previous_with_tide = [s for s in previous_annotated if s.get("tide_rule") == "low_tide_percentile_30_in_60d"]
+
+    if current_with_tide and previous_with_tide:
+        tide_rule_met = True
+        fallback = False
+        current_pool = current_with_tide
+        previous_pool = previous_with_tide
+        warnings = []
+    else:
+        tide_rule_met = False
+        fallback = True
+        current_pool = current_annotated
+        previous_pool = previous_annotated
+
     current = min(
-        current_with_tide,
+        current_pool,
         key=lambda scene: (
             abs((date.fromisoformat(scene["date"]) - target).days),
             scene["aoi_cloud_pct"],
@@ -541,17 +563,33 @@ def select_scene_pair(
         ),
     )
     ranked_previous = sorted(
-        previous_with_tide,
+        previous_pool,
         key=lambda scene: (
-            abs(scene["tide_level_m"] - current["tide_level_m"]),
+            abs(scene["tide_level_m"] - current["tide_level_m"])
+            if (scene.get("tide_level_m") is not None and current.get("tide_level_m") is not None)
+            else float("inf"),
             abs((date.fromisoformat(scene["date"]) - previous_target).days),
             scene["aoi_cloud_pct"],
             scene["scene_id"],
         ),
     )
     previous = ranked_previous[0]
-    tide_delta = round(abs(previous["tide_level_m"] - current["tide_level_m"]), 3)
-    warnings = []
+
+    if fallback:
+        prev_pct = previous.get("tide_percentile")
+        curr_pct = current.get("tide_percentile")
+        prev_str = f"{prev_pct:g}" if prev_pct is not None else "không xác định"
+        curr_str = f"{curr_pct:g}" if curr_pct is not None else "không xác định"
+        warnings = [
+            f"Không có cặp cảnh đạt điều kiện triều thấp (30% thấp nhất trong ±60 ngày). "
+            f"Đây là cặp gần nhất, triều không thấp: cảnh trước ở phân vị {prev_str}%, "
+            f"cảnh sau ở phân vị {curr_str}%. Diện tích nước và bùn có thể bị ảnh hưởng."
+        ]
+
+    if previous.get("tide_level_m") is not None and current.get("tide_level_m") is not None:
+        tide_delta = round(abs(previous["tide_level_m"] - current["tide_level_m"]), 3)
+    else:
+        tide_delta = None
 
     for scene in (current, previous):
         scene.pop("_capture_datetime", None)
@@ -564,5 +602,7 @@ def select_scene_pair(
         "tide_delta_m": tide_delta,
         "tide_source": TIDE_SOURCE,
         "tide_notice": TIDE_MODEL_NOTICE,
+        "tide_rule_met": tide_rule_met,
+        "fallback": fallback,
         "warnings": warnings,
     }
