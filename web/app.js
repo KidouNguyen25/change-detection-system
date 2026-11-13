@@ -1224,6 +1224,7 @@ function renderJob(job) {
   };
   if (done && fly && first) bindViewer(id, fly, false);
   else if (done && s2) bindSentinel2Result(id, job);
+  else if (done && !fly && !s2) bindViewer(id, false, false);
 }
 
 function bindViewer(id, fly, s2) {
