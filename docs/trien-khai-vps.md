@@ -252,3 +252,12 @@ Caddy mặc định gửi `X-Forwarded-Proto` và `X-Forwarded-For` khi reverse 
 > Chào thầy. Em muốn cài Caddy reverse proxy cho CDS trên VPS dùng chung. Em xin phép mở hai cổng 80 và 443, trỏ `103-180-134-65.sslip.io` về VPS để Let's Encrypt cấp chứng chỉ tự động. GeoServer và PostgreSQL không đổi cấu hình, không mở/đóng cổng nào của thầy; CDS sẽ chỉ nghe `127.0.0.1:8765`, không lộ cổng ra ngoài. Không ảnh hưởng dịch vụ của thầy. Nhờ thầy đồng ý trước khi em thao tác.
 
 **Việc chưa làm (không triển khai khi chưa có duyệt):** cài Caddy, mở 80/443, sửa `run.cmd`, thu hẹp 8765.
+
+## 11. Trạng thái triển khai Sentinel-2 (2026-11-13) và cách triển khai lại
+
+- Địa chỉ: `https://103-180-134-65.sslip.io` (Caddy tự cấp chứng chỉ Let's Encrypt, `http` tự chuyển sang `https`). CDS chỉ nghe `127.0.0.1:8765` sau Caddy; cổng 8765 không còn mở ra ngoài, luật tường lửa `CDS-Web-In` đã gỡ. Luật `CDS-HTTPS-In` mở TCP 80 và 443.
+- Luật 80/443 có sẵn của Windows chỉ áp cho dịch vụ IIS hệ thống nên không đủ; phải thêm luật theo cổng.
+- `run.cmd` đặt `PROJ_LIB`, `PROJ_DATA`, `GDAL_DATA` trỏ vào `proj_data`/`gdal_data` của rasterio, vì biến hệ thống `PROJ_LIB` trỏ vào PostGIS 3.6 (lệch phiên bản) gây `CRSError: The EPSG code is unknown`.
+- `CDS_SECRETS_KEY` nằm trong `run.cmd` (chỉ `SYSTEM`, `Administrators` ghi, `cdsapp` đọc). Mất khóa này thì mọi khóa Earth Engine đã lưu không giải mã được. Không bật `CDS_ALLOW_INSECURE_SECRETS` trên VPS.
+- Triển khai lại: `git archive --format=zip HEAD -o cds_deploy_new.zip`, chép lên `C:\cds_deploy_new.zip` và chép `scripts/deploy-vps.ps1` lên VPS, chạy `powershell -File deploy-vps.ps1` bằng quản trị viên. Script kiểm ổ đĩa/PostgreSQL/health, sao lưu CSDL và `run.cmd` vào `C:\cds_backup`, `uv sync --extra earth-engine`, `init-db`, cấp lại quyền `cdsapp` cho `venv`, kiểm health và route Sentinel-2; lỗi thì tự quay lui.
+- Nếu phiên SSH bị ngắt giữa chừng, script vẫn chạy tiếp trên VPS; kiểm bằng `Get-ScheduledTask CDSWeb` và `/api/health`, không chạy lại.
