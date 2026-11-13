@@ -12,7 +12,7 @@ from pathlib import Path
 
 from psycopg.types.json import Jsonb
 
-from .db import connect, job_dir
+from .db import connect, job_dir, purge_archived
 
 GENERIC_ERROR = "Không xử lý được ảnh. Vui lòng kiểm tra lại dữ liệu."
 TIMEOUT_ERROR = "Việc chạy quá thời gian cho phép (120 phút)."
@@ -128,7 +128,7 @@ def _claim():
         return conn.execute(
             """UPDATE jobs SET status = 'running', started_at = now(), attempts = attempts + 1,
                       progress = 0, step = 'Đang bắt đầu', message = ''
-               WHERE id = (SELECT id FROM jobs WHERE status = 'queued'
+               WHERE id = (SELECT id FROM jobs WHERE status = 'queued' AND archived_at IS NULL
                            ORDER BY queued_at FOR UPDATE SKIP LOCKED LIMIT 1)
                RETURNING id, job_type, params, created_by"""
         ).fetchone()
@@ -228,8 +228,12 @@ def _run(job):
 
 
 def _loop(stop: threading.Event):
+    last_purge = float("-inf")
     while not stop.is_set():
         try:
+            if time.monotonic() - last_purge > 3600:
+                last_purge = time.monotonic()
+                purge_archived()
             job = _claim()
             if job is None:
                 stop.wait(2)
