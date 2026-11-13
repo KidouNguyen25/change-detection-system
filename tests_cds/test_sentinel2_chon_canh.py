@@ -106,13 +106,13 @@ def test_validates_date_range_and_timestamp():
         chon_canh.tide_at_capture([], datetime(2026, 11, 11))
 
 
-def _candidate(scene_id, capture_time, cloud=5.0, coverage=99.5, b4=0.02):
+def _candidate(scene_id, capture_time, cloud=5.0, coverage=99.5, sample_clean=99.0):
     return {
         "scene_id": scene_id,
         "capture_time": capture_time.isoformat(),
         "aoi_cloud_pct": cloud,
         "coverage_pct": coverage,
-        "b4_median": b4,
+        "sample_clean_pct": sample_clean,
     }
 
 
@@ -140,20 +140,21 @@ def _fake_tides(start_text, end_text):
             date(2025, 11, 9): 0.605,
             date(2025, 11, 10): 0.415,
         }.get(day, 0.515)
-        samples.extend(
-            (
-                chon_canh.TideSample(datetime.combine(day, datetime.min.time(), LOCAL) + timedelta(hours=10), level),
-                chon_canh.TideSample(
-                    datetime.combine(day, datetime.min.time(), LOCAL) + timedelta(hours=11), level - 0.03
-                ),
-            )
-        )
+        midnight = datetime.combine(day, datetime.min.time(), LOCAL)
+        for hour in range(24):
+            if hour == 10:
+                value = level
+            elif hour == 11:
+                value = level - 0.03
+            else:
+                value = level + 0.5
+            samples.append(chon_canh.TideSample(midnight + timedelta(hours=hour), value))
     return tuple(samples)
 
 
 def test_select_scene_pair_filters_quality_and_matches_tide_before_date(monkeypatch):
     candidates = [
-        _candidate("current-cloud-limit", datetime(2026, 11, 10, 3, 30, tzinfo=timezone.utc), cloud=10.0),
+        _candidate("current-cloud-limit", datetime(2026, 11, 10, 3, 30, tzinfo=timezone.utc), cloud=20.0),
         _candidate("current-far", datetime(2026, 10, 30, 3, 30, tzinfo=timezone.utc)),
         _candidate("current-nearest", datetime(2026, 11, 9, 3, 30, tzinfo=timezone.utc)),
         _candidate("previous-date-near", datetime(2025, 11, 10, 3, 30, tzinfo=timezone.utc)),
@@ -178,7 +179,7 @@ def test_select_scene_pair_filters_quality_and_matches_tide_before_date(monkeypa
     assert result["before"]["scene_id"] == "previous-tide-match"
     assert result["tide_delta_m"] == pytest.approx(0.01)
     assert result["tide_source"] == "Open-Meteo Marine"
-    assert result["cloud_threshold_used"] == 10.0
+    assert result["cloud_threshold_used"] == 20.0
     assert result["warnings"] == []
     assert all(call[3]["type"] == "service_account" for call in calls)
     assert len(calls) == 2
@@ -186,21 +187,20 @@ def test_select_scene_pair_filters_quality_and_matches_tide_before_date(monkeypa
 
 def test_select_scene_pair_uses_custom_cloud_threshold_and_includes_limit():
     candidates = [
-        _candidate("current-at-threshold", datetime(2026, 11, 10, 3, 30, tzinfo=timezone.utc), cloud=20.0),
+        _candidate("current-at-threshold", datetime(2026, 11, 10, 3, 30, tzinfo=timezone.utc), cloud=35.0),
         _candidate("previous", datetime(2025, 11, 9, 3, 30, tzinfo=timezone.utc), cloud=19.0),
     ]
 
     result = chon_canh.select_scene_pair(
         "2026-11-11",
         {},
-        cloud_threshold=20,
+        cloud_threshold=35,
         scene_loader=lambda *_args, **_kwargs: candidates,
         tide_loader=_fake_tides,
     )
 
-    assert result["cloud_threshold_used"] == 20.0
+    assert result["cloud_threshold_used"] == 35.0
     assert result["after"]["scene_id"] == "current-at-threshold"
-    assert result["b4_core"] == "teacher_training_points_class_0"
 
 
 def test_select_scene_pair_forwards_closed_forest_mask():
@@ -233,7 +233,7 @@ def test_select_scene_pair_rejects_invalid_cloud_threshold(threshold):
         chon_canh.select_scene_pair("2026-11-11", {}, cloud_threshold=threshold)
 
 
-def test_select_scene_pair_warns_when_best_tide_match_exceeds_maximum():
+def test_select_scene_pair_does_not_require_equal_tides():
     candidates = [
         _candidate("current", datetime(2026, 11, 9, 3, 30, tzinfo=timezone.utc)),
         _candidate("previous", datetime(2025, 11, 9, 3, 30, tzinfo=timezone.utc)),
@@ -248,7 +248,7 @@ def test_select_scene_pair_warns_when_best_tide_match_exceeds_maximum():
                     sample.time,
                     0.205 if sample.time.hour == 10 else 0.175,
                 )
-                if sample.time.date() == low_day
+                if sample.time.date() == low_day and sample.time.hour in (10, 11)
                 else sample
                 for sample in samples
             ]
@@ -262,7 +262,7 @@ def test_select_scene_pair_warns_when_best_tide_match_exceeds_maximum():
     )
 
     assert result["tide_delta_m"] == pytest.approx(0.41)
-    assert len(result["warnings"]) == 1
+    assert result["warnings"] == []
 
 
 def test_select_scene_pair_does_not_ignore_tide_api_failure():
@@ -274,7 +274,7 @@ def test_select_scene_pair_does_not_ignore_tide_api_failure():
         _candidate("previous", datetime(2025, 11, 9, 3, 30, tzinfo=timezone.utc)),
     ]
 
-    with pytest.raises(chon_canh.TideDataUnavailable, match="2026-09-27"):
+    with pytest.raises(chon_canh.TideDataUnavailable, match="2026-09-12"):
         chon_canh.select_scene_pair(
             "2026-11-11",
             {},
@@ -285,13 +285,13 @@ def test_select_scene_pair_does_not_ignore_tide_api_failure():
 
 def test_select_scene_pair_rejects_candidates_missing_quality_metrics():
     candidates = [
-        _candidate("bad-cloud", datetime(2026, 11, 9, 3, 30, tzinfo=timezone.utc), cloud=10.1),
+        _candidate("bad-cloud", datetime(2026, 11, 9, 3, 30, tzinfo=timezone.utc), cloud=20.1),
         _candidate("previous", datetime(2025, 11, 9, 3, 30, tzinfo=timezone.utc)),
     ]
 
     with pytest.raises(
         chon_canh.ScenePairUnavailable,
-        match=r"mây AOI ≤10%.*bad-cloud.*mây AOI 10\.10%.*B4 0\.02000",
+        match=r"mây AOI ≤20%.*bad-cloud.*mây AOI 20\.10%.*điểm mẫu sạch 99\.0%",
     ):
         chon_canh.select_scene_pair(
             "2026-11-11",
@@ -313,17 +313,15 @@ def test_select_scene_pair_reports_when_nearest_scenes_are_not_at_low_tide():
         samples = []
         for day_number in range((end - start).days + 1):
             day = start + timedelta(days=day_number)
-            samples.extend(
-                (
-                    chon_canh.TideSample(datetime.combine(day, datetime.min.time(), LOCAL) + timedelta(hours=10), 0.4),
-                    chon_canh.TideSample(datetime.combine(day, datetime.min.time(), LOCAL) + timedelta(hours=11), 0.6),
-                )
-            )
+            midnight = datetime.combine(day, datetime.min.time(), LOCAL)
+            for hour in range(24):
+                value = {10: 0.4, 11: 0.6}.get(hour, 0.1)
+                samples.append(chon_canh.TideSample(midnight + timedelta(hours=hour), value))
         return tuple(samples)
 
     with pytest.raises(
         chon_canh.ScenePairUnavailable,
-        match=r"triều xuống.*ngưỡng mây AOI đã dùng ≤10%.*current.*mây AOI 7\.40%",
+        match=r"triều thấp.*ngưỡng mây AOI đã dùng ≤20%.*current.*mây AOI 7\.40%",
     ):
         chon_canh.select_scene_pair(
             "2026-11-11",
@@ -331,3 +329,13 @@ def test_select_scene_pair_reports_when_nearest_scenes_are_not_at_low_tide():
             scene_loader=lambda *_args, **_kwargs: candidates,
             tide_loader=rising_tides,
         )
+
+
+def test_tide_percentile_counts_lower_hours_in_24h_window():
+    samples = tuple(
+        chon_canh.TideSample(datetime(2026, 11, 11, hour, tzinfo=LOCAL), float(hour)) for hour in range(0, 24)
+    )
+    capture = datetime(2026, 11, 11, 5, 0, tzinfo=LOCAL)
+
+    assert chon_canh.tide_percentile(samples, capture, 5.0) == pytest.approx(100 * 5 / 18)
+    assert chon_canh.tide_percentile([], capture, 5.0) is None
