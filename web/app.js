@@ -693,6 +693,16 @@ function showSentinel2Error(target, err) {
   target.append(document.createElement('br'), hint);
 }
 
+function s2TideWarningHtml(pair) {
+  if (!pair || (!pair.fallback && pair.tide_rule_met !== false)) return '';
+  const warnLines = Array.isArray(pair.warnings) && pair.warnings.length
+    ? pair.warnings.map((w) => `<div>${esc(w)}</div>`).join('')
+    : '<div>Không có cặp cảnh đạt điều kiện triều thấp (30% thấp nhất trong ±60 ngày).</div>';
+  const bPct = pair.before && pair.before.tide_percentile != null ? `${fmt(pair.before.tide_percentile, 1)}%` : '—';
+  const aPct = pair.after && pair.after.tide_percentile != null ? `${fmt(pair.after.tide_percentile, 1)}%` : '—';
+  return `<div class="s2-tide-warn" role="alert" style="padding:10px 12px;border:1px solid var(--c3);background:rgba(245,158,11,.12);color:var(--c3);font-size:12px;line-height:1.45;display:flex;flex-direction:column;gap:4px">${warnLines}<div>Phân vị triều: Cảnh trước <b>${bPct}</b> · Cảnh sau <b>${aPct}</b></div></div>`;
+}
+
 async function runSentinel2FindPair(dateVal, aoi, cloudThreshold) {
   const st = tabStore.sentinel2;
   if (st.findingPair) return;
@@ -1084,7 +1094,7 @@ function newSentinel2Page() {
             <div style="font-weight:600;color:var(--accent)">Ảnh năm trước (Trước): Ngày ${esc(b.date)}</div>
             <div class="mono" style="font-size:11px;color:var(--text);word-break:break-all">${esc(b.scene_id)}</div>
             <div>Mây trong ranh: <b>${fmt(b.aoi_cloud_pct, 1)}%</b> · Phủ ranh: <b>${fmt(b.coverage_pct, 1)}%</b> · Điểm mẫu sạch: <b>${fmt(b.sample_clean_pct, 1)}%</b></div>
-            <div>Mực triều: <b>${b.tide_level_m} m</b>${b.tide_rate_m_per_hour != null ? ` (${b.tide_rate_m_per_hour > 0 ? '+' : ''}${b.tide_rate_m_per_hour} m/h)` : ''}</div>
+            <div>Mực triều: <b>${b.tide_level_m} m</b>${b.tide_rate_m_per_hour != null ? ` (${b.tide_rate_m_per_hour > 0 ? '+' : ''}${b.tide_rate_m_per_hour} m/h)` : ''}${b.tide_percentile != null ? ` · Phân vị triều: <b>${fmt(b.tide_percentile, 1)}%</b>` : ''}</div>
             <div class="s2-scene-preview" data-scene="before" style="min-height:48px"><small style="color:var(--muted)">Đang tải ảnh xem trước...</small></div>
             <div><button type="button" class="btn small" data-dl="before">Tải ảnh cảnh (GeoTIFF: B2, B3, B4, B8)</button></div>
           </div>
@@ -1092,13 +1102,14 @@ function newSentinel2Page() {
             <div style="font-weight:600;color:var(--ok)">Ảnh năm nay (Sau): Ngày ${esc(a.date)}</div>
             <div class="mono" style="font-size:11px;color:var(--text);word-break:break-all">${esc(a.scene_id)}</div>
             <div>Mây trong ranh: <b>${fmt(a.aoi_cloud_pct, 1)}%</b> · Phủ ranh: <b>${fmt(a.coverage_pct, 1)}%</b> · Điểm mẫu sạch: <b>${fmt(a.sample_clean_pct, 1)}%</b></div>
-            <div>Mực triều: <b>${a.tide_level_m} m</b>${a.tide_rate_m_per_hour != null ? ` (${a.tide_rate_m_per_hour > 0 ? '+' : ''}${a.tide_rate_m_per_hour} m/h)` : ''}</div>
+            <div>Mực triều: <b>${a.tide_level_m} m</b>${a.tide_rate_m_per_hour != null ? ` (${a.tide_rate_m_per_hour > 0 ? '+' : ''}${a.tide_rate_m_per_hour} m/h)` : ''}${a.tide_percentile != null ? ` · Phân vị triều: <b>${fmt(a.tide_percentile, 1)}%</b>` : ''}</div>
             <div class="s2-scene-preview" data-scene="after" style="min-height:48px"><small style="color:var(--muted)">Đang tải ảnh xem trước...</small></div>
             <div><button type="button" class="btn small" data-dl="after">Tải ảnh cảnh (GeoTIFF: B2, B3, B4, B8)</button></div>
           </div>
-          <div style="grid-column:1/-1;border-top:1px solid var(--border);padding-top:8px;display:flex;flex-direction:column;gap:4px;font-size:12px">
+          <div style="grid-column:1/-1;border-top:1px solid var(--border);padding-top:8px;display:flex;flex-direction:column;gap:6px;font-size:12px">
+            ${s2TideWarningHtml(pair)}
             <div>Chênh lệch mực triều: <b>${pair.tide_delta_m} m</b> · Nguồn triều: <i>${esc(pair.tide_source || 'Open-Meteo Marine')}</i></div>
-            ${pair.warnings && pair.warnings.length ? `<div style="color:var(--c3)">Cảnh báo: ${pair.warnings.map(esc).join('; ')}</div>` : ''}
+            ${!pair.fallback && pair.tide_rule_met !== false && pair.warnings && pair.warnings.length ? `<div style="color:var(--c3)">Cảnh báo: ${pair.warnings.map(esc).join('; ')}</div>` : ''}
             ${pair.tide_notice ? `<small style="color:var(--muted)">${esc(pair.tide_notice)}</small>` : ''}
             <div>Ngưỡng mây đã dùng: <b>${fmt(usedCloud, 0)}%</b></div>
             <div><button type="button" class="btn small" id="btn-pair-info">Tải thông tin cặp cảnh (JSON)</button></div>
@@ -1785,8 +1796,9 @@ function renderJob(job) {
       `<a class="btn dl small${primary ? ' primary' : ''}" href="${api.fileUrl(id, name, true)}" download="${esc(name)}">${label}</a>`
     ).join('');
     const modelOutput = s2ModelOutput(r);
+    const tideWarn = s2TideWarningHtml(job.params && job.params.scene_pair);
 
-    extra = `<section class="res-sec"><h2>Bản đồ biến động</h2><p id="s2-map-status" role="status" aria-live="polite"></p></section>
+    extra = `${tideWarn ? `<section class="res-sec">${tideWarn}</section>` : ''}<section class="res-sec"><h2>Bản đồ biến động</h2><p id="s2-map-status" role="status" aria-live="polite"></p></section>
       <section class="res-sec"><h2>Chú giải</h2>
         <div class="cls"><span class="sw" style="background:var(--ok)"></span><div class="t"><span>Rừng tăng (Gain)</span></div></div>
         <div class="cls"><span class="sw" style="background:var(--danger)"></span><div class="t"><span>Rừng mất (Loss)</span></div></div>
@@ -1816,7 +1828,8 @@ function renderJob(job) {
       <section class="res-sec"><h2>Tải về</h2><div class="dl-grid">
         ${dl('ket_qua.zip', 'SHP (zip)', true)}${dl('ban_do_bien_dong.png', 'Bản đồ PNG')}${dl('bao_cao.json', 'Báo cáo JSON')}${dl('dien_tich.csv', 'Diện tích CSV')}${Array.isArray(job.files) && job.files.includes('danh_sach_vung.csv') ? dl('danh_sach_vung.csv', 'Danh sách vùng CSV') : ''}</div>${del}</section>`;
   } else {
-    extra = `${info}<section class="res-sec">${del}</section>`;
+    const tideWarn = s2 ? s2TideWarningHtml(job.params && job.params.scene_pair) : '';
+    extra = `${tideWarn ? `<section class="res-sec">${tideWarn}</section>` : ''}${info}<section class="res-sec">${del}</section>`;
   }
 
   const side = `<div class="side-body">${header}${progressBox}${failBox}${extra}</div>`;
