@@ -32,6 +32,26 @@ async function request(method, url, body) {
   return data;
 }
 
+export async function uploadAoiFile(file) {
+  let res;
+  try {
+    res = await fetch('/api/sentinel2/aoi', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'x-file-name': encodeURIComponent(file.name) },
+      body: file,
+    });
+  } catch { throw new ApiError('Không kết nối được máy chủ.', 0); }
+  let data = null;
+  try { data = await res.json(); } catch { /* không có JSON */ }
+  if (!res.ok) {
+    if (res.status === 401) onUnauthorized();
+    const reason = data && (data.error || data.detail);
+    throw new ApiError(reason || 'Lỗi không xác định.', res.status, Boolean(reason));
+  }
+  return data;
+}
+
 export const login = (username, password) => request('POST', '/api/auth/login', { username, password });
 export const logout = () => request('POST', '/api/auth/logout');
 export const me = () => request('GET', '/api/auth/me');
