@@ -1,7 +1,7 @@
 import * as api from './api.js';
 
 const app = document.getElementById('app');
-const BG = '<img class="bg" alt="" src="assets/nen-toi.jpg">';
+const BG = '<img class="bg" alt="" src="assets/nen-toi.jpg"><div class="bg-globe" aria-hidden="true"></div>';
 const TYPES = { uav: 'UAV', flycam: 'Flycam', sentinel2: 'Sentinel-2' };
 const CLASSES = [
   { id: '1', name: 'Tăng cây', sub: 'Xanh lên trên nền trống, bùn, lỗ tán' },
@@ -1287,14 +1287,96 @@ function bindViewer(id, fly, s2) {
   $('#do-mo').oninput = (e) => { $('#overlay').style.opacity = e.target.value / 100; $('#do-mo-v').textContent = e.target.value + '%'; };
 }
 
+// ---------- quả địa cầu nền động (globe.gl offline) ----------
+let globeInstance = null;
+let globeResize = null;
+let globeScriptPromise = null;
+let globeSession = 0;
+
+function loadGlobeLib() {
+  if (window.Globe) return Promise.resolve(window.Globe);
+  if (globeScriptPromise) return globeScriptPromise;
+  globeScriptPromise = new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = 'vendor/globe.gl/globe.gl.min.js';
+    s.async = true;
+    s.onload = () => resolve(window.Globe);
+    s.onerror = () => reject(new Error('Không tải được globe.gl.min.js'));
+    document.head.appendChild(s);
+  });
+  return globeScriptPromise;
+}
+
+function stopGlobe() {
+  globeSession += 1;
+  if (globeResize) { window.removeEventListener('resize', globeResize); globeResize = null; }
+  if (globeInstance) {
+    try {
+      const ctrl = globeInstance.controls && globeInstance.controls();
+      if (ctrl) ctrl.autoRotate = false;
+      if (typeof globeInstance._destructor === 'function') globeInstance._destructor();
+    } catch { /* bỏ qua lỗi dọn WebGL khi đổi trang */ }
+    globeInstance = null;
+  }
+}
+
+async function startGlobe() {
+  stopGlobe();
+  const host = document.querySelector('.bg-globe');
+  if (!host) return;
+  const sid = globeSession;
+  let GlobeCtor;
+  try {
+    GlobeCtor = await loadGlobeLib();
+  } catch {
+    return;
+  }
+  if (!GlobeCtor || sid !== globeSession || !host.isConnected) return;
+
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const g = GlobeCtor()(host)
+    .width(window.innerWidth)
+    .height(window.innerHeight)
+    .backgroundColor('rgba(0,0,0,0)')
+    .globeImageUrl('vendor/globe.gl/earth-blue-marble.jpg')
+    .bumpImageUrl('vendor/globe.gl/earth-topology.png')
+    .showAtmosphere(true)
+    .atmosphereColor('#22D3EE')
+    .atmosphereAltitude(0.16)
+    .pointsData([{ lat: 20.53, lng: 106.57, size: 0.45, altitude: 0.03, color: '#22D3EE' }])
+    .pointColor('color')
+    .pointAltitude('altitude')
+    .pointRadius('size')
+    .ringsData(reduced ? [] : [{ lat: 20.53, lng: 106.57, maxR: 5, propagationSpeed: 2, repeatPeriod: 1400 }])
+    .ringColor(() => (t) => `rgba(34,211,238,${1 - t})`)
+    .ringMaxRadius('maxR')
+    .ringPropagationSpeed('propagationSpeed')
+    .ringRepeatPeriod('repeatPeriod')
+    .pointOfView({ lat: 16, lng: 106, altitude: 2.15 });
+
+  const ctrl = g.controls();
+  ctrl.enableZoom = false;
+  ctrl.enablePan = false;
+  ctrl.enableRotate = false;
+  ctrl.autoRotate = !reduced;
+  ctrl.autoRotateSpeed = 0.45;
+
+  globeResize = () => {
+    if (globeInstance === g) g.width(window.innerWidth).height(window.innerHeight);
+  };
+  window.addEventListener('resize', globeResize);
+  globeInstance = g;
+}
+
 // ---------- định tuyến ----------
 async function route() {
   clearTimeout(timer);
+  stopGlobe();
   const hash = location.hash || '#/jobs';
   if (user === null && hash !== '#/login') {
     try { user = await api.me(); } catch { go('#/login'); return; }
   }
-  if (hash === '#/login') { user = null; loginPage(); return; }
+  if (hash === '#/login') { user = null; loginPage(); startGlobe(); return; }
   const m = hash.match(/^#\/jobs\/([^/]+)$/);
   if (m) jobPage(m[1]);
   else if (hash === '#/new') newPage();
@@ -1303,6 +1385,7 @@ async function route() {
   else if (hash === '#/profile/password') changePasswordPage();
   else if (hash === '#/profile') profilePage();
   else jobsPage();
+  startGlobe();
   requestAnimationFrame(() => { const h = $('h1'); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } });
 }
 window.addEventListener('hashchange', route);
