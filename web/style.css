@@ -14,9 +14,9 @@
   --panel-strong:rgba(14,20,30,.78);
   --card:rgba(255,255,255,.055);
   --card-hover:rgba(255,255,255,.09);
-  --border:rgba(255,255,255,.13);
-  --highlight:rgba(255,255,255,.24);
-  --field:rgba(255,255,255,.20);
+  --border:rgba(255,255,255,.28);
+  --highlight:rgba(255,255,255,.35);
+  --field:rgba(255,255,255,.40);
   --text:#F3F6FB;
   --muted:#B8C2D1;
   --accent:#22D3EE;
@@ -34,7 +34,7 @@
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text)}
 a{text-decoration:none}
-input::placeholder,textarea::placeholder{color:var(--muted);opacity:.75}
+input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
 a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 button{cursor:pointer}
 button:disabled{opacity:.45;cursor:default}
@@ -46,7 +46,8 @@ button:disabled{opacity:.45;cursor:default}
 @keyframes liquidFloat{0%{transform:translate3d(0,0,0) scale(1)}50%{transform:translate3d(28px,18px,0) scale(1.06)}100%{transform:translate3d(-16px,26px,0) scale(.97)}}
 @media (prefers-reduced-motion:reduce){.page::before,.page::after{animation:none}}
 
-.bg{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;opacity:.52;filter:saturate(1.15) brightness(.82);pointer-events:none;z-index:0}
+.bg{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;opacity:.34;filter:saturate(1.1) brightness(.72);pointer-events:none;z-index:0}
+.bg-globe{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}
 .layout{position:relative;z-index:1;display:flex;flex-wrap:wrap;align-items:flex-start;gap:16px;padding:16px}
 .layout.click-through{pointer-events:none}
 .layout.click-through>*{pointer-events:auto}
