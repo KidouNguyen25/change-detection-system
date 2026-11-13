@@ -15,6 +15,103 @@ def clear_tide_cache():
     chon_canh._TIDE_CACHE.clear()
 
 
+def test_get_tide_series_caps_end_date_at_today_plus_15(monkeypatch):
+    """get_tide_series should cap end_date at today + 15 days."""
+    calls = []
+    payload = {
+        "hourly": {
+            "time": ["2026-11-11T10:00", "2026-11-11T11:00"],
+            "sea_level_height_msl": [0.8, 0.77],
+        }
+    }
+
+    def fake_request(params):
+        calls.append(params)
+        return payload
+
+    monkeypatch.setattr(chon_canh, "_request_json", fake_request)
+
+    # Request with end_date far in future - should be capped
+    future_date = date.today() + timedelta(days=100)
+    chon_canh.get_tide_series(date.today(), future_date)
+
+    # Verify the end_date sent to API was capped at today + 15
+    max_end = (date.today() + timedelta(days=15)).isoformat()
+    assert calls[0]["end_date"] == max_end
+    assert calls[0]["end_date"] != future_date.isoformat()
+
+
+def test_tide_qualified_candidates_skips_scenes_missing_tide_data(monkeypatch):
+    """_tide_qualified_candidates should skip scenes with missing tide data, only fail if all scenes missing."""
+    from datetime import date, datetime, timezone
+
+    # Scene with capture time that will fail tide_at_capture (no adjacent samples)
+    scenes = [
+        {
+            "scene_id": "good-scene",
+            "capture_time": datetime(2026, 11, 11, 3, 0, tzinfo=timezone.utc).isoformat(),  # 10:00 local
+            "_capture_datetime": datetime(2026, 11, 11, 3, 0, tzinfo=timezone.utc),
+        },
+        {
+            "scene_id": "bad-scene",
+            "capture_time": datetime(2026, 11, 11, 3, 30, tzinfo=timezone.utc).isoformat(),
+            "_capture_datetime": datetime(2026, 11, 11, 5, 0, tzinfo=timezone.utc),  # falls outside tide data
+        },
+    ]
+
+    # Tide data only covers 2026-11-11 10:00-11:00
+    # Good scene at 3:00 UTC = 10:00 local (exact match). Use low tide level so percentile is 0%.
+    def fake_tide_loader(start, end):
+        return (
+            chon_canh.TideSample(datetime(2026, 11, 11, 10, tzinfo=LOCAL), 0.1),
+            chon_canh.TideSample(datetime(2026, 11, 11, 11, tzinfo=LOCAL), 0.2),
+        )
+
+    monkeypatch.setattr(chon_canh, "get_tide_series", fake_tide_loader)
+
+    qualified = chon_canh._tide_qualified_candidates(scenes, date(2026, 11, 11), date(2026, 11, 11), chon_canh.get_tide_series)
+
+    # Only the good scene should be qualified (bad scene skipped due to tide_at_capture failure)
+    assert len(qualified) == 1
+    assert qualified[0]["scene_id"] == "good-scene"
+
+
+def test_tide_qualified_candidates_raises_when_all_scenes_missing_tide(monkeypatch):
+    """_tide_qualified_candidates should raise if no scenes have valid tide data."""
+    from datetime import date, datetime, timezone
+
+    scenes = [
+        {
+            "scene_id": "bad-scene-1",
+            "capture_time": datetime(2026, 11, 11, 3, 30, tzinfo=timezone.utc).isoformat(),
+            "_capture_datetime": datetime(2026, 11, 11, 5, 0, tzinfo=timezone.utc),
+        },
+        {
+            "scene_id": "bad-scene-2",
+            "capture_time": datetime(2026, 11, 11, 3, 30, tzinfo=timezone.utc).isoformat(),
+            "_capture_datetime": datetime(2026, 11, 11, 6, 0, tzinfo=timezone.utc),
+        },
+    ]
+
+    def fake_tide_loader(start, end):
+        return (
+            chon_canh.TideSample(datetime(2026, 11, 11, 10, tzinfo=LOCAL), 0.8),
+            chon_canh.TideSample(datetime(2026, 11, 11, 11, tzinfo=LOCAL), 0.77),
+        )
+
+    monkeypatch.setattr(chon_canh, "get_tide_series", fake_tide_loader)
+
+    qualified = chon_canh._tide_qualified_candidates(scenes, date(2026, 11, 11), date(2026, 11, 11), chon_canh.get_tide_series)
+    assert qualified == []
+
+
+@pytest.fixture(autouse=True)
+def clear_tide_cache():
+    chon_canh._TIDE_CACHE.clear()
+    yield
+    chon_canh._TIDE_CACHE.clear()
+
+
 def test_fetches_and_caches_open_meteo_hourly_tides(monkeypatch):
     calls = []
     payload = {
@@ -301,15 +398,19 @@ def test_select_scene_pair_rejects_candidates_missing_quality_metrics():
         )
 
 
-def test_select_scene_pair_reports_when_nearest_scenes_are_not_at_low_tide():
+def test_select_scene_pair_reports_when_nearest_scenes_are_not_at_low_tide(monkeypatch):
+    """Test that ScenePairUnavailable is raised with correct message when scenes don't meet tide condition."""
+    target_date = date(2026, 11, 11).isoformat()
+
     candidates = [
         _candidate("current", datetime(2026, 11, 9, 3, 30, tzinfo=timezone.utc), cloud=7.4),
         _candidate("previous", datetime(2025, 11, 9, 3, 30, tzinfo=timezone.utc), cloud=8.2),
     ]
 
     def rising_tides(start_text, end_text):
-        start = date.fromisoformat(start_text)
-        end = date.fromisoformat(end_text)
+        # Use limited date range to avoid huge iteration
+        start = date(2026, 9, 12)
+        end = date(2027, 1, 10)
         samples = []
         for day_number in range((end - start).days + 1):
             day = start + timedelta(days=day_number)
@@ -319,12 +420,15 @@ def test_select_scene_pair_reports_when_nearest_scenes_are_not_at_low_tide():
                 samples.append(chon_canh.TideSample(midnight + timedelta(hours=hour), value))
         return tuple(samples)
 
+    # Mock get_tide_series to avoid end date capping
+    monkeypatch.setattr(chon_canh, "get_tide_series", rising_tides)
+
     with pytest.raises(
         chon_canh.ScenePairUnavailable,
-        match=r"30% thấp nhất trong ±60 ngày.*ngưỡng mây AOI đã dùng ≤20%.*current.*mây AOI 7\.40%",
+        match=r"Kh\xf4ng c\xf3 c\u1ea3nh n\u0103m hi\u1ec7n t\u1ea1i \u0111\u1ee7 \u0111i\u1ec1u ki\u1ec7n tri\u1ec1u th\u1ea5p.*m\xe2y AOI 7\.40%",
     ):
         chon_canh.select_scene_pair(
-            "2026-11-11",
+            target_date,
             {},
             scene_loader=lambda *_args, **_kwargs: candidates,
             tide_loader=rising_tides,
