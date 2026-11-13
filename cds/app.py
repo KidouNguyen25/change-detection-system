@@ -6,7 +6,6 @@ import mimetypes
 import os
 import re
 import secrets
-import shutil
 import threading
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timezone
@@ -32,7 +31,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import worker
 from . import secrets as cds_secrets
-from .db import connect, init_db, job_dir
+from .db import MIN_FREE_BYTES, connect, free_bytes, init_db, job_dir
 
 VERSION = "1.0.0"
 COOKIE = "cds_session"
@@ -219,6 +218,7 @@ def health():
         "database": db,
         "queue": {"queued": counts.get("queued", 0), "running": counts.get("running", 0)},
         "last_scan_at": None,
+        "storage": {"free_gb": round(free_bytes() / 1024**3, 1), "low": free_bytes() < MIN_FREE_BYTES},
     }
     return JSONResponse(body, status_code=code)
 
@@ -670,7 +670,7 @@ def job_json(j, detail=False):
 
 
 def get_job(conn, job_id):
-    j = conn.execute(JOB_SELECT + " WHERE j.id = %s", (job_id,)).fetchone()
+    j = conn.execute(JOB_SELECT + " WHERE j.id = %s AND j.archived_at IS NULL", (job_id,)).fetchone()
     if not j:
         raise err(404, "Không tìm thấy việc.")
     return j
@@ -681,8 +681,19 @@ def own_or_admin(j, user):
         raise err(403, "Bạn không có quyền với việc này.")
 
 
+def require_free_space():
+    free = free_bytes()
+    if free < MIN_FREE_BYTES:
+        raise err(
+            507,
+            f"Cảnh báo: dung lượng trống của máy chủ còn {free / 1024**3:.1f} GB, dưới 3 GB. "
+            "Hệ thống tạm không lưu thêm dữ liệu. Hãy báo quản trị viên dọn dẹp.",
+        )
+
+
 @api.post("/jobs", status_code=201)
 def create_job(body: JobCreate, user=Depends(current_user)):
+    require_free_space()
     if body.job_type not in ("uav", "flycam", "sentinel2"):
         raise err(400, "Loại việc không được hỗ trợ.")
     if body.before_image or body.after_image:
@@ -760,6 +771,7 @@ def inspect_raster(path):
 
 @api.put("/jobs/{job_id}/images/{role}")
 async def upload_image(job_id: UUID, role: str, request: Request, user=Depends(current_user)):
+    require_free_space()
     with connect() as conn:
         j = get_job(conn, job_id)
     if j["job_type"] == "sentinel2":
@@ -940,7 +952,7 @@ def list_jobs(
     created_by: str | None = None,
     user=Depends(current_user),
 ):
-    where, args = [], []
+    where, args = ["j.archived_at IS NULL"], []
     if status:
         where.append("j.status = %s")
         args.append(status)
@@ -967,13 +979,13 @@ def read_job(job_id: UUID, user=Depends(current_user)):
 
 @api.delete("/jobs/{job_id}", status_code=204)
 def delete_job(job_id: UUID, user=Depends(current_user)):
+    """Lưu trữ việc: ẩn khỏi danh sách, giữ dữ liệu ARCHIVE_DAYS ngày rồi mới xóa hẳn."""
     with connect() as conn:
         j = get_job(conn, job_id)
         own_or_admin(j, user)
         if j["status"] == "running":
-            raise err(409, "Việc đang chạy, chưa thể xóa.")
-        conn.execute("DELETE FROM jobs WHERE id = %s", (job_id,))
-    shutil.rmtree(job_dir(job_id), ignore_errors=True)
+            raise err(409, "Việc đang chạy, chưa thể lưu trữ.")
+        conn.execute("UPDATE jobs SET archived_at = now() WHERE id = %s", (job_id,))
     return Response(status_code=204)
 
 
