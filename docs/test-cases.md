@@ -41,7 +41,26 @@ Mức: U unit, I integration, E end-to-end, M thủ công, A độ chính xác. 
 | TC-FLY-06 | REQ-FLY-5 | I | C | Job xong | Có PNG và `thong_ke.json`, không có SHP |
 | TC-FLY-07 | REQ-FLY-2 | M | C | Cặp flycam thật | Căn đúng hoặc báo khớp kém |
 
-## 3. Xuất kết quả
+## 3. Sentinel-2
+
+| Mã | Yêu cầu | Mức | Ưu tiên | Bước và dữ liệu | Kết quả mong đợi |
+|---|---|---|---|---|---|
+| TC-S2-01 | REQ-S2-1, REQ-S2-2 | I | C | Gọi `GET /api/sentinel2/pair` với ngày mục tiêu, AOI, cloud_threshold=15 | Trả cặp cảnh, `cloud_threshold_used: 15` |
+| TC-S2-02 | REQ-S2-2 | U | C | Gọi `pair` với `cloud_threshold=-1` hoặc `101` | `400` |
+| TC-S2-03 | REQ-S2-2 | U | C | Gọi `pair` với `cloud_threshold=NaN` | `400` |
+| TC-S2-04 | REQ-S2-5 | I | C | AOI không có cảnh đạt mây/phủ/B4 | `422`, lỗi nêu tiêu chí và cảnh gần nhất kèm số liệu |
+| TC-S2-05 | REQ-S2-5 | I | C | Có cảnh đạt mây/phủ/B4 nhưng không có triều xuống | `422`, lỗi nêu thiếu triều và cảnh gần nhất |
+| TC-S2-06 | REQ-S2-6 | I | C | Chạy job Sentinel-2 với pipeline giả | Job `done`, có `s2_bien_dong.png`, `s2_thong_ke.json` |
+| TC-S2-07 | REQ-S2-7 | I | C | Đọc tệp xuất vector (`s2_vung_bien_dong.shp`, `.csv`, `.txt`, `.kml`, `.kmz`) | Tệp tồn tại, diện tích tính bằng m² trên EPSG:32648, lọc <0.1 ha |
+| TC-S2-08 | REQ-S2-8 | I | C | PUT EE key user A, GET user B credentials | User B `get_user_ee_credentials` trả `None` |
+| TC-S2-09 | REQ-S2-9 | I | C | GET `/api/profile/earth-engine` sau khi PUT | Chỉ `configured`, `fingerprint`, `project`; không có khóa |
+| TC-S2-10 | REQ-S2-10 | I | C | PUT EE key qua HTTP remote (không phải loopback) | `400` |
+| TC-S2-11 | NFR-23 | U | C | Gọi `pair` với `cloud_threshold=150` | `400` |
+| TC-S2-12 | NFR-24 | U | C | Gọi `pair` với AOI GeoJSON sai (Point, đỉnh >2000, tự giao, ngoài ranh) | `400` |
+| TC-S2-13 | NFR-25 | I | C | Tải tệp không trong whitelist Sentinel-2 (`evil.exe`, `../etc/passwd`) | `400` |
+| TC-S2-14 | NFR-25 | I | C | Tải tệp trong whitelist (`.png`, `.json`, `.csv`, `.geojson`, `.shp`, `.kml`, `.kmz`) | Không `400` (có thể `404` nếu chưa có file) |
+
+## 4. Xuất kết quả
 
 | Mã | Yêu cầu | Mức | Ưu tiên | Bước và dữ liệu | Kết quả mong đợi |
 |---|---|---|---|---|---|
@@ -52,7 +71,7 @@ Mức: U unit, I integration, E end-to-end, M thủ công, A độ chính xác. 
 | TC-OUT-05 | REQ-OUT-5 | I | C | So `dien_tich.csv` với tổng `DIEN_TICH` trong SHP | Khớp |
 | TC-OUT-06 | REQ-OUT-1 | M | T | Mở SHP bằng QGIS | Mở được, đúng vị trí |
 
-## 4. Nhận ảnh và xử lý job
+## 5. Nhận ảnh và xử lý job
 
 | Mã | Yêu cầu | Mức | Ưu tiên | Bước và dữ liệu | Kết quả mong đợi |
 |---|---|---|---|---|---|
