@@ -12,6 +12,142 @@ const CLASSES = [
 
 let user = null;
 let timer = null; // bộ hẹn giờ thăm dò của trang chi tiết
+let routeSeq = 0;
+let currentRouteView = null;
+let tabListeners = {};
+
+const TAB_STORAGE_KEY = 'cds_new_tabs_v1';
+const todayVnStr = () => new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Ho_Chi_Minh',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+}).format(new Date());
+
+const DEFAULT_S2_AOI_TEXT = JSON.stringify({
+  type: 'Polygon',
+  coordinates: [[
+    [106.52, 20.53], [106.62, 20.53], [106.62, 20.60], [106.52, 20.60], [106.52, 20.53],
+  ]],
+}, null, 2);
+
+const tabStore = {
+  uav: {
+    form: { ten: '', khu: '', tinh: '', huyen: '', ngayTruoc: '', ngaySau: '', nguoi: '', donvi: '', ghichu: '', min: '50' },
+    files: { before: null, after: null },
+    uploaded: {},
+    progress: {},
+    created: null,
+    busy: false,
+    err: '',
+    hasNewResult: false,
+    lastJobId: null,
+  },
+  flycam: {
+    form: { ten: '', khu: '', ghichu: '', min: '100' },
+    items: [],
+    created: null,
+    busy: false,
+    err: '',
+    hasNewResult: false,
+    lastJobId: null,
+  },
+  sentinel2: {
+    form: {
+      ten: 'Phân tích biến động Sentinel-2 Thái Thụy',
+      khu: 'Thái Thụy, Thái Bình',
+      aoiMode: 'file',
+      aoi: DEFAULT_S2_AOI_TEXT,
+      aoiSourceName: 'Mặc định (Thái Thụy)',
+      targetDate: todayVnStr(),
+      cloudThreshold: '20',
+      nguoi: '',
+      donvi: '',
+      ghichu: '',
+    },
+    findingPair: false,
+    pair: null,
+    pairAoi: null,
+    pairCloud: null,
+    pairErr: null,
+    previews: {},
+    busy: false,
+    created: null,
+    err: '',
+    errObj: null,
+    hasNewResult: false,
+    lastJobId: null,
+  },
+};
+
+function loadTabStore() {
+  try {
+    const raw = sessionStorage.getItem(TAB_STORAGE_KEY);
+    if (!raw) return;
+    const saved = JSON.parse(raw);
+    for (const key of ['uav', 'flycam', 'sentinel2']) {
+      if (saved && saved[key] && typeof saved[key] === 'object') {
+        Object.assign(tabStore[key].form, saved[key]);
+      }
+    }
+  } catch { /* bỏ qua nếu sessionStorage không hợp lệ */ }
+}
+
+function saveTabStore() {
+  try {
+    sessionStorage.setItem(TAB_STORAGE_KEY, JSON.stringify({
+      uav: tabStore.uav.form,
+      flycam: tabStore.flycam.form,
+      sentinel2: tabStore.sentinel2.form,
+    }));
+  } catch { /* bỏ qua giới hạn bộ nhớ trình duyệt */ }
+}
+
+loadTabStore();
+
+function isTabRunning(key) {
+  return Boolean(tabStore[key].busy || (key === 'sentinel2' && tabStore.sentinel2.findingPair));
+}
+
+function tabBadgeText(key) {
+  if (isTabRunning(key)) return ' · Đang chạy';
+  if (tabStore[key].hasNewResult) return ' · Mới';
+  return '';
+}
+
+function analysisNavBadgeText() {
+  if (['uav', 'flycam', 'sentinel2'].some(isTabRunning)) return ' · Đang chạy';
+  if (['uav', 'flycam', 'sentinel2'].some((k) => tabStore[k].hasNewResult)) return ' · Mới';
+  return '';
+}
+
+function refreshTabIndicators() {
+  const navBadge = document.querySelector('[data-nav-badge="new"]');
+  if (navBadge) navBadge.textContent = analysisNavBadgeText();
+  for (const key of ['uav', 'flycam', 'sentinel2']) {
+    const el = document.querySelector(`[data-tab-badge="${key}"]`);
+    if (el) el.textContent = tabBadgeText(key);
+  }
+}
+
+function notifyTab(key) {
+  refreshTabIndicators();
+  if (typeof tabListeners[key] === 'function') tabListeners[key]();
+}
+
+function analysisTabsHtml(active) {
+  const tabs = [
+    ['uav', '#/new', 'UAV, có tọa độ'],
+    ['flycam', '#/new/flycam', 'Flycam, không tọa độ'],
+    ['sentinel2', '#/new/sentinel2', 'Sentinel-2 (Vệ tinh)'],
+  ];
+  return `<nav class="tabs" role="tablist" aria-label="Loại phân tích">${tabs.map(([key, href, label]) => {
+    const badge = `<span class="tab-badge" data-tab-badge="${key}">${tabBadgeText(key)}</span>`;
+    return key === active
+      ? `<span role="tab" aria-selected="true" aria-current="page">${label}${badge}</span>`
+      : `<a href="${href}" role="tab" aria-selected="false">${label}${badge}</a>`;
+  }).join('')}</nav>`;
+}
 
 // ---------- tiện ích ----------
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -33,8 +169,10 @@ const ICONS = {
   profile: '<circle cx="12" cy="8" r="4"></circle><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"></path>',
 };
 function sidebar(active, body, wide) {
-  const item = (key, href, label) =>
-    `<a href="${href}"${key === active ? ' aria-current="page"' : ''}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">${ICONS[key]}</svg>${label}</a>`;
+  const item = (key, href, label) => {
+    const badge = key === 'new' ? `<span class="tab-badge" data-nav-badge="new">${analysisNavBadgeText()}</span>` : '';
+    return `<a href="${href}"${key === active ? ' aria-current="page"' : ''}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">${ICONS[key]}</svg>${label}${badge}</a>`;
+  };
   return `<aside class="panel${wide ? ' wide' : ''}">
     <div class="brand">Hệ thống biến động</div>
     <nav class="nav" aria-label="Điều hướng chính">${item('jobs', '#/jobs', 'Việc')}${item('new', '#/new', 'Phân tích')}${item('profile', '#/profile', 'Hồ sơ')}</nav>
@@ -112,6 +250,7 @@ function jobsPage() {
     <div id="rows" aria-live="polite"></div></div></div></main></div></div>`;
   bindLogout();
 
+  const seq = routeSeq;
   let jobs = [];
   const draw = () => {
     const q = $('#tim').value.trim().toLowerCase();
@@ -119,10 +258,18 @@ function jobsPage() {
     $('#rows').innerHTML = shown.length ? shown.map(jobRow).join('') : '<div class="empty">Không có việc nào.</div>';
   };
   const load = async () => {
+    clearTimeout(timer);
+    if (seq !== routeSeq) return;
     try {
       jobs = await api.listJobs({ status: $('#tt').value, jobType: $('#loai').value, mine: $('#nguoi').value === 'me' });
+      if (seq !== routeSeq) return;
       draw();
-    } catch (err) { $('#rows').innerHTML = `<div class="empty err">${esc(err.message)}</div>`; }
+      if (jobs.some((j) => ['submitted', 'queued', 'running'].includes(j.status))) {
+        timer = setTimeout(load, 3000);
+      }
+    } catch (err) {
+      if (seq === routeSeq) $('#rows').innerHTML = `<div class="empty err">${esc(err.message)}</div>`;
+    }
   };
   ['#tt', '#loai', '#nguoi'].forEach((s) => ($(s).onchange = load));
   $('#tim').oninput = draw;
@@ -154,27 +301,76 @@ function jobRow(j) {
 }
 
 // ---------- phân tích mới (UAV) ----------
+async function runUavSubmit() {
+  const st = tabStore.uav;
+  if (st.busy) return;
+  st.busy = true;
+  st.err = '';
+  st.hasNewResult = false;
+  st.lastJobId = null;
+  notifyTab('uav');
+  const f = st.form;
+  try {
+    if (!st.created) {
+      st.created = await api.createJob({
+        job_type: 'uav',
+        name: f.ten.trim() || undefined,
+        params: { min_area_m2: Number(f.min) || 50 },
+        metadata: {
+          area_name: f.khu.trim(), province_id: f.tinh || null, district_id: f.huyen || null,
+          captured_before: f.ngayTruoc || null, captured_after: f.ngaySau || null,
+          operator_name: f.nguoi.trim(), organization: f.donvi.trim(), note: f.ghichu.trim(),
+        },
+      });
+    }
+    for (const role of ['before', 'after']) {
+      if (st.uploaded[role]) continue;
+      st.progress[role] = 0;
+      notifyTab('uav');
+      st.uploaded[role] = await api.uploadFile(st.created.upload_urls[role], st.files[role], (p) => {
+        st.progress[role] = p;
+        notifyTab('uav');
+      });
+      notifyTab('uav');
+    }
+    await api.submitJob(st.created.submit_url);
+    const jobId = st.created.job.job_id;
+    st.busy = false;
+    st.lastJobId = jobId;
+    st.created = null;
+    st.files = { before: null, after: null };
+    st.uploaded = {};
+    st.progress = {};
+    if (currentRouteView === 'uav') {
+      refreshTabIndicators();
+      go('#/jobs/' + jobId);
+      return;
+    }
+    st.hasNewResult = true;
+    notifyTab('uav');
+  } catch (ex) {
+    st.err = ex.message || 'Lỗi gửi việc.';
+    st.busy = false;
+    notifyTab('uav');
+  }
+}
+
 function newPage() {
-  const files = { before: null, after: null };
-  const uploaded = {}; // role -> {width,height,band_count}
-  const progress = {}; // role -> 0..1
-  let created = null; // job đã tạo nếu lần gửi trước lỗi giữa chừng
-  let busy = false;
+  const st = tabStore.uav;
+  st.hasNewResult = false;
+  refreshTabIndicators();
+  const f = st.form;
+  if (!f.nguoi && user) f.nguoi = user.display_name || '';
 
   const field = (id, label, type = 'text', extra = '') => `<div><label for="${id}">${label}</label><input id="${id}" type="${type}" ${extra}></div>`;
   const UAV_MIN_DATE = '1990-01-01';
-  const todayVn = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Ho_Chi_Minh',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date());
+  const todayVn = todayVnStr();
   const dateField = (id, label) => `<div><label for="${id}">${label}</label><input id="${id}" type="date" min="${UAV_MIN_DATE}" max="${todayVn}" aria-describedby="${id}-err"><small id="${id}-err" class="err" role="alert" style="display:block;margin-top:4px"></small></div>`;
 
   app.innerHTML = `<div class="page">${BG}<div class="layout">
     ${sidebar('new', `<div class="side-body"><h2>Kiểm tra</h2><ul class="check" id="check" aria-live="polite"></ul></div>`)}
     <main class="panel new"><form id="f" novalidate>
-      <div class="new-head"><h1>Phân tích mới</h1><nav class="tabs" role="tablist" aria-label="Loại phân tích"><span role="tab" aria-selected="true" aria-current="page">UAV, có tọa độ</span><a href="#/new/flycam" role="tab" aria-selected="false">Flycam, không tọa độ</a><a href="#/new/sentinel2" role="tab" aria-selected="false">Sentinel-2 (Vệ tinh)</a></nav></div>
+      <div class="new-head"><h1>Phân tích mới</h1>${analysisTabsHtml('uav')}</div>
       <div class="drops" id="drops"></div>
       <div class="info"><h2>Thông tin việc</h2>
         <div class="full"><label for="ten">Tên việc</label><input id="ten" type="text"></div>
@@ -183,48 +379,64 @@ function newPage() {
         <div><label for="huyen">Huyện</label><select id="huyen" disabled><option value="">Chọn huyện</option></select></div>
         <small id="region-status" role="status" aria-live="polite" style="display:block;grid-column:1/-1;color:var(--muted)">Đang tải…</small>
         ${dateField('ngay-truoc', 'Ngày chụp ảnh trước')}${dateField('ngay-sau', 'Ngày chụp ảnh sau')}
-        ${field('nguoi', 'Người thực hiện', 'text', `value="${esc(user.display_name || '')}"`)}${field('donvi', 'Đơn vị công tác')}
+        ${field('nguoi', 'Người thực hiện', 'text')}${field('donvi', 'Đơn vị công tác')}
         <div class="full"><label for="ghichu">Ghi chú</label><textarea id="ghichu" rows="2" placeholder="Không bắt buộc"></textarea></div>
-        ${field('min', 'Diện tích tối thiểu (m²)', 'number', 'value="50" min="0" style="font-variant-numeric:tabular-nums"')}
+        ${field('min', 'Diện tích tối thiểu (m²)', 'number', 'min="0" style="font-variant-numeric:tabular-nums"')}
       </div>
-      <div class="new-foot"><span class="err" id="e" role="alert"></span><a class="link" href="#/jobs">Hủy</a><button class="btn primary" type="submit" id="go">Gửi tính toán</button></div>
+      <div class="new-foot"><span class="err" id="e" role="alert"></span>${st.lastJobId ? `<a class="link" href="#/jobs/${esc(st.lastJobId)}">Xem kết quả vừa gửi</a>` : ''}<a class="link" href="#/jobs">Hủy</a><button class="btn primary" type="submit" id="go">${st.busy ? 'Đang tải lên…' : 'Gửi tính toán'}</button></div>
     </form></main></div></div>`;
   bindLogout();
 
+  const bindVal = (sel, key) => {
+    const el = $(sel);
+    el.value = f[key] ?? '';
+    el.addEventListener('input', () => { f[key] = el.value; saveTabStore(); });
+  };
+  bindVal('#ten', 'ten');
+  bindVal('#khu', 'khu');
+  bindVal('#ngay-truoc', 'ngayTruoc');
+  bindVal('#ngay-sau', 'ngaySau');
+  bindVal('#nguoi', 'nguoi');
+  bindVal('#donvi', 'donvi');
+  bindVal('#ghichu', 'ghichu');
+  bindVal('#min', 'min');
+
   const drops = $('#drops');
   const check = () => {
-    const st = (role) => (files[role] ? '<span class="ok">Hợp lệ</span>' : '<span class="no">Còn thiếu</span>');
-    $('#check').innerHTML = `<li><span>Ảnh trước</span>${st('before')}</li><li><span>Ảnh sau</span>${st('after')}</li>
+    const item = (role) => (st.files[role] ? '<span class="ok">Hợp lệ</span>' : '<span class="no">Còn thiếu</span>');
+    $('#check').innerHTML = `<li><span>Ảnh trước</span>${item('before')}</li><li><span>Ảnh sau</span>${item('after')}</li>
       <li><span>Hai ảnh chồng lấp</span><span>Chưa kiểm tra</span></li>
       <li><span>Thông tin việc</span>${$('#ten').value.trim() ? '<span class="ok">Đã nhập</span>' : '<span>Chưa nhập</span>'}</li>`;
   };
   const drawDrop = (role) => {
     const label = role === 'before' ? 'Ảnh trước' : 'Ảnh sau';
     const el = drops.querySelector(`[data-role=${role}]`);
-    const f = files[role];
-    if (f) {
-      const info = uploaded[role] ? `${fmt(uploaded[role].width, 0)} × ${fmt(uploaded[role].height, 0)} px, ${uploaded[role].band_count} kênh` : '';
+    const file = st.files[role];
+    if (file) {
+      const info = st.uploaded[role] ? `${fmt(st.uploaded[role].width, 0)} × ${fmt(st.uploaded[role].height, 0)} px, ${st.uploaded[role].band_count} kênh` : '';
       el.className = 'drop';
       el.innerHTML = `<div class="top"><span class="title">${label}</span><span class="chip done">Hợp lệ</span></div>
-        <span class="fname">${esc(f.name)}</span><span>${fmtSize(f.size)}</span>
-        ${role in progress ? `<div class="bar" role="progressbar" aria-label="Tiến độ tải ${label}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(progress[role] * 100)}"><div><i style="width:${Math.round(progress[role] * 100)}%"></i></div><span>${Math.round(progress[role] * 100)}%</span></div>` : ''}
+        <span class="fname">${esc(file.name)}</span><span>${fmtSize(file.size)}</span>
+        ${role in st.progress ? `<div class="bar" role="progressbar" aria-label="Tiến độ tải ${label}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(st.progress[role] * 100)}"><div><i style="width:${Math.round(st.progress[role] * 100)}%"></i></div><span>${Math.round(st.progress[role] * 100)}%</span></div>` : ''}
         ${info ? `<span>${info}</span>` : ''}
-        <button type="button" class="btn small" data-pick${busy ? ' disabled' : ''}>Đổi ảnh</button>`;
+        <button type="button" class="btn small" data-pick${st.busy ? ' disabled' : ''}>Đổi ảnh</button>`;
     } else {
       el.className = 'drop empty-drop';
       el.innerHTML = `<svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="var(--text)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"></path></svg>
         <span class="title">${label}</span><span>Kéo thả tệp vào đây, hoặc</span>
-        <button type="button" class="btn primary small" data-pick>Chọn tệp</button>`;
+        <button type="button" class="btn primary small" data-pick${st.busy ? ' disabled' : ''}>Chọn tệp</button>`;
     }
     check();
   };
-  const setFile = (role, f) => {
-    if (!f || busy) return;
-    if (!/\.tiff?$/i.test(f.name)) { $('#e').textContent = 'Chỉ nhận tệp GeoTIFF (.tif, .tiff).'; return; }
+  const setFile = (role, file) => {
+    if (!file || st.busy) return;
+    if (!/\.tiff?$/i.test(file.name)) { $('#e').textContent = 'Chỉ nhận tệp GeoTIFF (.tif, .tiff).'; return; }
     $('#e').textContent = '';
-    files[role] = f;
-    delete uploaded[role]; delete progress[role];
-    if (created) created = null; // đổi ảnh thì tạo việc mới
+    st.err = '';
+    st.files[role] = file;
+    delete st.uploaded[role];
+    delete st.progress[role];
+    if (st.created) st.created = null;
     drawDrop(role);
   };
   ['before', 'after'].forEach((role) => {
@@ -240,23 +452,23 @@ function newPage() {
     el.ondrop = (e) => { e.preventDefault(); el.classList.remove('over'); setFile(role, e.dataTransfer.files[0]); };
     drawDrop(role);
   });
-  $('#ten').oninput = check;
+  $('#ten').addEventListener('input', check);
+
+  const syncUavUi = () => {
+    $('#e').textContent = st.err || '';
+    const goBtn = $('#go');
+    goBtn.disabled = st.busy;
+    goBtn.textContent = st.busy ? 'Đang tải lên…' : 'Gửi tính toán';
+    ['before', 'after'].forEach(drawDrop);
+  };
+  tabListeners.uav = syncUavUi;
+  syncUavUi();
 
   // tỉnh, huyện
   const tinhEl = $('#tinh');
   const huyenEl = $('#huyen');
   const regionStatus = $('#region-status');
-  api.provinces().then((list) => {
-    tinhEl.innerHTML = '<option value="">Chọn tỉnh</option>' + list.map((p) => `<option value="${esc(p.code ?? p.id)}">${esc(p.name)}</option>`).join('');
-    regionStatus.style.color = 'var(--muted)';
-    regionStatus.textContent = '';
-  }).catch(() => {
-    tinhEl.innerHTML = '<option value="">Chọn tỉnh</option>';
-    regionStatus.style.color = 'var(--danger)';
-    regionStatus.textContent = 'Không tải được danh sách tỉnh thành. Bạn vẫn có thể gửi việc mà không cần chọn tỉnh/huyện.';
-  });
-  tinhEl.onchange = async () => {
-    const code = tinhEl.value;
+  const loadDistricts = async (code, restoreDistrict) => {
     huyenEl.innerHTML = '<option value="">Chọn huyện</option>';
     huyenEl.disabled = true;
     regionStatus.style.color = 'var(--muted)';
@@ -267,6 +479,7 @@ function newPage() {
     try {
       const list = await api.districts(code);
       huyenEl.innerHTML = '<option value="">Chọn huyện</option>' + list.map((d) => `<option value="${esc(d.code ?? d.id)}">${esc(d.name)}</option>`).join('');
+      if (restoreDistrict) huyenEl.value = restoreDistrict;
       huyenEl.disabled = false;
       regionStatus.textContent = '';
     } catch {
@@ -275,6 +488,26 @@ function newPage() {
       regionStatus.textContent = 'Không tải được danh sách quận huyện. Bạn vẫn có thể gửi việc mà không cần chọn huyện.';
     }
   };
+  api.provinces().then((list) => {
+    tinhEl.innerHTML = '<option value="">Chọn tỉnh</option>' + list.map((p) => `<option value="${esc(p.code ?? p.id)}">${esc(p.name)}</option>`).join('');
+    regionStatus.style.color = 'var(--muted)';
+    regionStatus.textContent = '';
+    if (f.tinh) {
+      tinhEl.value = f.tinh;
+      if (tinhEl.value) loadDistricts(tinhEl.value, f.huyen);
+    }
+  }).catch(() => {
+    tinhEl.innerHTML = '<option value="">Chọn tỉnh</option>';
+    regionStatus.style.color = 'var(--danger)';
+    regionStatus.textContent = 'Không tải được danh sách tỉnh thành. Bạn vẫn có thể gửi việc mà không cần chọn tỉnh/huyện.';
+  });
+  tinhEl.onchange = () => {
+    f.tinh = tinhEl.value;
+    f.huyen = '';
+    saveTabStore();
+    loadDistricts(f.tinh, '');
+  };
+  huyenEl.onchange = () => { f.huyen = huyenEl.value; saveTabStore(); };
 
   const validateUavDate = (id) => {
     const el = $('#' + id);
@@ -292,150 +525,156 @@ function newPage() {
 
   $('#f').onsubmit = async (e) => {
     e.preventDefault();
-    if (busy) return;
+    if (st.busy) return;
+    st.err = '';
     const err = $('#e');
     err.textContent = '';
-    if (!files.before || !files.after) { err.textContent = 'Cần chọn đủ ảnh trước và ảnh sau.'; return; }
+    if (!st.files.before || !st.files.after) { err.textContent = 'Cần chọn đủ ảnh trước và ảnh sau.'; return; }
     if (!validateUavDate('ngay-truoc') || !validateUavDate('ngay-sau')) {
       err.textContent = 'Ngày phải nằm trong khoảng 01/01/1990 đến hôm nay';
       return;
     }
-    busy = true; $('#go').disabled = true;
-    const v = (id) => $(id).value.trim();
-    try {
-      if (!created) {
-        created = await api.createJob({
-          job_type: 'uav',
-          name: v('#ten') || undefined,
-          params: { min_area_m2: Number($('#min').value) || 50 },
-          metadata: {
-            area_name: v('#khu'), province_id: $('#tinh').value || null, district_id: $('#huyen').value || null,
-            captured_before: $('#ngay-truoc').value || null, captured_after: $('#ngay-sau').value || null,
-            operator_name: v('#nguoi'), organization: v('#donvi'), note: v('#ghichu'),
-          },
-        });
-      }
-      for (const role of ['before', 'after']) {
-        if (uploaded[role]) continue;
-        progress[role] = 0; drawDrop(role);
-        uploaded[role] = await api.uploadFile(created.upload_urls[role], files[role], (p) => { progress[role] = p; drawDrop(role); });
-        drawDrop(role);
-      }
-      await api.submitJob(created.submit_url);
-      go('#/jobs/' + created.job.job_id);
-    } catch (ex) {
-      err.textContent = ex.message;
-      busy = false; $('#go').disabled = false;
-      ['before', 'after'].forEach(drawDrop);
-    }
+    runUavSubmit();
   };
 }
 
 // ---------- phân tích mới (flycam) ----------
+async function runFlycamSubmit() {
+  const st = tabStore.flycam;
+  if (st.busy) return;
+  st.busy = true;
+  st.err = '';
+  st.hasNewResult = false;
+  st.lastJobId = null;
+  notifyTab('flycam');
+  const f = st.form;
+  try {
+    if (!st.created) {
+      st.created = await api.createJob({
+        job_type: 'flycam', name: f.ten.trim() || undefined,
+        params: { min_pixels: Number(f.min) || 100 },
+        metadata: { area_name: f.khu.trim(), operator_name: user ? (user.display_name || '') : '', note: f.ghichu.trim() },
+      });
+    }
+    for (const [i, it] of st.items.entries()) {
+      if (it.done) continue;
+      it.progress = 0;
+      notifyTab('flycam');
+      await api.uploadFile(`/api/jobs/${st.created.job.job_id}/images/${i + 1}`, it.file,
+        (p) => { it.progress = p; notifyTab('flycam'); }, it.name.trim() || undefined);
+      it.done = true;
+      notifyTab('flycam');
+    }
+    await api.submitJob(st.created.submit_url);
+    const jobId = st.created.job.job_id;
+    st.busy = false;
+    st.lastJobId = jobId;
+    st.created = null;
+    st.items = [];
+    if (currentRouteView === 'flycam') {
+      refreshTabIndicators();
+      go('#/jobs/' + jobId);
+      return;
+    }
+    st.hasNewResult = true;
+    notifyTab('flycam');
+  } catch (ex) {
+    st.err = ex.message || 'Lỗi gửi việc.';
+    st.busy = false;
+    st.items.forEach((it) => { if (!it.done) delete it.progress; });
+    notifyTab('flycam');
+  }
+}
+
 function newFlycamPage() {
-  const items = []; // {file, name, progress, done}
-  let created = null;
-  let busy = false;
+  const st = tabStore.flycam;
+  st.hasNewResult = false;
+  refreshTabIndicators();
+  const f = st.form;
   app.innerHTML = `<div class="page">${BG}<div class="layout">
     ${sidebar('new', '')}
     <main class="panel new"><form id="f" novalidate>
-      <div class="new-head"><h1>Phân tích mới</h1><nav class="tabs" role="tablist" aria-label="Loại phân tích"><a href="#/new" role="tab" aria-selected="false">UAV, có tọa độ</a><span role="tab" aria-selected="true" aria-current="page">Flycam, không tọa độ</span><a href="#/new/sentinel2" role="tab" aria-selected="false">Sentinel-2 (Vệ tinh)</a></nav></div>
+      <div class="new-head"><h1>Phân tích mới</h1>${analysisTabsHtml('flycam')}</div>
       <div class="drops"><div class="drop empty-drop" id="drop">
         <span class="title">Ảnh flycam</span><span>Kéo thả nhiều ảnh vào đây, hoặc</span>
-        <button type="button" class="btn primary small" id="pick">Chọn ảnh</button>
+        <button type="button" class="btn primary small" id="pick"${st.busy ? ' disabled' : ''}>Chọn ảnh</button>
         <input id="files" type="file" accept=".jpg,.jpeg,.png,.tif,.tiff" multiple hidden></div></div>
       <div class="fly-list" id="list" aria-live="polite"></div>
       <div class="info"><h2>Thông tin việc</h2>
         <div class="full"><label for="ten">Tên việc</label><input id="ten" type="text"></div>
         <div class="full"><label for="khu">Khu vực</label><input id="khu" type="text"></div>
         <div class="full"><label for="ghichu">Ghi chú</label><textarea id="ghichu" rows="2" placeholder="Không bắt buộc"></textarea></div>
-        <div><label for="min">Vùng tối thiểu (điểm ảnh)</label><input id="min" type="number" value="100" min="1"></div>
+        <div><label for="min">Vùng tối thiểu (điểm ảnh)</label><input id="min" type="number" min="1"></div>
       </div>
-      <div class="new-foot"><span class="err" id="e" role="alert"></span><a class="link" href="#/jobs">Hủy</a><button class="btn primary" type="submit" id="go">Gửi tính toán</button></div>
+      <div class="new-foot"><span class="err" id="e" role="alert"></span>${st.lastJobId ? `<a class="link" href="#/jobs/${esc(st.lastJobId)}">Xem kết quả vừa gửi</a>` : ''}<a class="link" href="#/jobs">Hủy</a><button class="btn primary" type="submit" id="go">${st.busy ? 'Đang tải lên…' : 'Gửi tính toán'}</button></div>
     </form></main></div></div>`;
   bindLogout();
 
+  const bindVal = (sel, key) => {
+    const el = $(sel);
+    el.value = f[key] ?? '';
+    el.addEventListener('input', () => { f[key] = el.value; saveTabStore(); });
+  };
+  bindVal('#ten', 'ten');
+  bindVal('#khu', 'khu');
+  bindVal('#ghichu', 'ghichu');
+  bindVal('#min', 'min');
+
   const stem = (n) => n.replace(/\.[^.]+$/, '');
   const draw = () => {
-    $('#list').innerHTML = items.map((it, i) => `<div class="fly-item">
+    $('#list').innerHTML = st.items.map((it, i) => `<div class="fly-item">
       <span class="fname">${esc(it.file.name)} (${fmtSize(it.file.size)})</span>
-      <input type="text" data-name="${i}" value="${esc(it.name)}" placeholder="${esc(stem(it.file.name))}" aria-label="Tên ảnh ${esc(it.file.name)}"${busy ? ' disabled' : ''}>
-      <span>${it.done ? 'Đã tải' : it.progress != null ? Math.round(it.progress * 100) + '%' : `<button type="button" class="btn small" data-rm="${i}"${busy ? ' disabled' : ''}>Bỏ</button>`}</span></div>`).join('');
+      <input type="text" data-name="${i}" value="${esc(it.name)}" placeholder="${esc(stem(it.file.name))}" aria-label="Tên ảnh ${esc(it.file.name)}"${st.busy ? ' disabled' : ''}>
+      <span>${it.done ? 'Đã tải' : it.progress != null ? Math.round(it.progress * 100) + '%' : `<button type="button" class="btn small" data-rm="${i}"${st.busy ? ' disabled' : ''}>Bỏ</button>`}</span></div>`).join('');
   };
-  const add = (list) => {
-    if (busy) return;
-    const ok = [...list].filter((f) => /\.(jpe?g|png|tiff?)$/i.test(f.name));
-    $('#e').textContent = ok.length < list.length ? 'Chỉ nhận ảnh JPEG, PNG hoặc TIFF.' : '';
-    created = null; // đổi danh sách ảnh thì tạo việc mới
-    ok.forEach((f) => items.push({ file: f, name: '' }));
-    items.forEach((it) => { delete it.done; delete it.progress; });
+  const syncFlycamUi = () => {
+    $('#e').textContent = st.err || '';
+    $('#pick').disabled = st.busy;
+    $('#go').disabled = st.busy;
+    $('#go').textContent = st.busy ? 'Đang tải lên…' : 'Gửi tính toán';
     draw();
   };
-  $('#pick').onclick = () => $('#files').click();
+  tabListeners.flycam = syncFlycamUi;
+  syncFlycamUi();
+
+  const add = (list) => {
+    if (st.busy) return;
+    const ok = [...list].filter((fItem) => /\.(jpe?g|png|tiff?)$/i.test(fItem.name));
+    st.err = ok.length < list.length ? 'Chỉ nhận ảnh JPEG, PNG hoặc TIFF.' : '';
+    $('#e').textContent = st.err;
+    st.created = null;
+    ok.forEach((fItem) => st.items.push({ file: fItem, name: '' }));
+    st.items.forEach((it) => { delete it.done; delete it.progress; });
+    draw();
+  };
+  $('#pick').onclick = () => { if (!st.busy) $('#files').click(); };
   $('#files').onchange = (e) => { add(e.target.files); e.target.value = ''; };
   const drop = $('#drop');
   drop.ondragover = (e) => { e.preventDefault(); drop.classList.add('over'); };
   drop.ondragleave = () => drop.classList.remove('over');
   drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove('over'); add(e.dataTransfer.files); };
-  $('#list').oninput = (e) => { if (e.target.dataset.name) items[e.target.dataset.name].name = e.target.value; };
+  $('#list').oninput = (e) => { if (e.target.dataset.name) st.items[e.target.dataset.name].name = e.target.value; };
   $('#list').onclick = (e) => {
     const b = e.target.closest('button[data-rm]');
-    if (!b || busy) return;
-    items.splice(Number(b.dataset.rm), 1);
-    created = null;
-    items.forEach((it) => { delete it.done; delete it.progress; });
+    if (!b || st.busy) return;
+    st.items.splice(Number(b.dataset.rm), 1);
+    st.created = null;
+    st.items.forEach((it) => { delete it.done; delete it.progress; });
     draw();
   };
 
-  $('#f').onsubmit = async (e) => {
+  $('#f').onsubmit = (e) => {
     e.preventDefault();
-    if (busy) return;
+    if (st.busy) return;
+    st.err = '';
     const err = $('#e');
     err.textContent = '';
-    if (!items.length) { err.textContent = 'Cần chọn ít nhất một ảnh.'; return; }
-    busy = true; $('#go').disabled = true; draw();
-    const v = (id) => $(id).value.trim();
-    try {
-      if (!created) {
-        created = await api.createJob({
-          job_type: 'flycam', name: v('#ten') || undefined,
-          params: { min_pixels: Number($('#min').value) || 100 },
-          metadata: { area_name: v('#khu'), operator_name: user.display_name || '', note: v('#ghichu') },
-        });
-      }
-      for (const [i, it] of items.entries()) {
-        if (it.done) continue;
-        it.progress = 0; draw();
-        await api.uploadFile(`/api/jobs/${created.job.job_id}/images/${i + 1}`, it.file,
-          (p) => { it.progress = p; draw(); }, it.name.trim() || undefined);
-        it.done = true; draw();
-      }
-      await api.submitJob(created.submit_url);
-      go('#/jobs/' + created.job.job_id);
-    } catch (ex) {
-      err.textContent = ex.message;
-      busy = false; $('#go').disabled = false;
-      items.forEach((it) => { if (!it.done) delete it.progress; });
-      draw();
-    }
+    if (!st.items.length) { err.textContent = 'Cần chọn ít nhất một ảnh.'; return; }
+    runFlycamSubmit();
   };
-  draw();
 }
 
 // ---------- phân tích mới (sentinel-2) ----------
-const DEFAULT_S2_AOI = JSON.stringify({
-  type: "Polygon",
-  coordinates: [
-    [
-      [106.52, 20.53],
-      [106.62, 20.53],
-      [106.62, 20.60],
-      [106.52, 20.60],
-      [106.52, 20.53]
-    ]
-  ]
-}, null, 2);
-
 function showSentinel2Error(target, err) {
   target.textContent = err && err.message ? err.message : 'Lỗi không xác định.';
   if (err && (err.status === 409 || /Khóa Earth Engine|Hồ sơ/i.test(err.message || ''))) {
@@ -454,43 +693,106 @@ function showSentinel2Error(target, err) {
   target.append(document.createElement('br'), hint);
 }
 
+async function runSentinel2FindPair(dateVal, aoi, cloudThreshold) {
+  const st = tabStore.sentinel2;
+  if (st.findingPair) return;
+  st.findingPair = true;
+  st.pair = null;
+  st.pairAoi = aoi;
+  st.pairCloud = cloudThreshold;
+  st.pairErr = null;
+  st.previews = {};
+  notifyTab('sentinel2');
+  try {
+    const pair = await api.getSentinel2Pair(dateVal, aoi, cloudThreshold);
+    st.pair = pair;
+    ['before', 'after'].forEach((role) => {
+      const scene = pair[role];
+      st.previews[role] = { status: 'loading' };
+      api.getSentinel2SceneImage({ sceneId: scene.scene_id, sceneDate: scene.date, aoi, kind: 'preview' })
+        .then((blob) => {
+          st.previews[role] = { status: 'ok', url: URL.createObjectURL(blob) };
+          notifyTab('sentinel2');
+        })
+        .catch((ex) => {
+          st.previews[role] = { status: 'err', message: ex.message || 'lỗi không xác định.' };
+          notifyTab('sentinel2');
+        });
+    });
+    if (currentRouteView !== 'sentinel2') st.hasNewResult = true;
+  } catch (err) {
+    st.pair = null;
+    st.pairErr = err;
+    if (currentRouteView !== 'sentinel2') st.hasNewResult = true;
+  } finally {
+    st.findingPair = false;
+    notifyTab('sentinel2');
+  }
+}
+
+async function runSentinel2Submit(payload) {
+  const st = tabStore.sentinel2;
+  if (st.busy) return;
+  st.busy = true;
+  st.err = '';
+  st.errObj = null;
+  notifyTab('sentinel2');
+  try {
+    if (!st.created) st.created = await api.createJob(payload);
+    await api.submitJob(st.created.submit_url);
+    const jobId = st.created.job.job_id;
+    st.created = null;
+    st.lastJobId = jobId;
+    if (currentRouteView === 'sentinel2') {
+      go('#/jobs/' + jobId);
+    } else {
+      st.hasNewResult = true;
+    }
+  } catch (ex) {
+    st.errObj = ex;
+    st.err = ex && ex.message ? ex.message : 'Lỗi không xác định.';
+    if (currentRouteView !== 'sentinel2') st.hasNewResult = true;
+  } finally {
+    st.busy = false;
+    notifyTab('sentinel2');
+  }
+}
+
 function newSentinel2Page() {
-  let created = null;
-  let busy = false;
-  let currentPair = null;
+  const st = tabStore.sentinel2;
+  st.hasNewResult = false;
+  refreshTabIndicators();
+
   const S2_MIN_DATE = '2015-06-23';
-  const todayVn = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Ho_Chi_Minh',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date());
+  const todayVn = todayVnStr();
+  if (!st.form.targetDate) st.form.targetDate = todayVn;
+  if (!st.form.nguoi && user.display_name) st.form.nguoi = user.display_name;
 
   const field = (id, label, type = 'text', extra = '') => `<div><label for="${id}">${label}</label><input id="${id}" type="${type}" ${extra}></div>`;
 
   app.innerHTML = `<div class="page">${BG}<div class="layout">
     ${sidebar('new', `<div class="side-body"><h2>Lưu ý mô hình</h2><p style="font-size:12px;line-height:1.5;margin:0">Hệ thống tự động lựa chọn cặp cảnh Sentinel-2 đạt chuẩn: mây trong ranh &le; 20%, phủ ranh &ge; 99%, &ge; 95% điểm mẫu sạch, mực triều thuộc 30% thấp nhất trong ±60 ngày (Open-Meteo Marine); tìm trong ±60 ngày quanh ngày chọn và cùng ngày năm trước. Hai cảnh xét riêng, không cần bằng nhau. Độ phân giải không gian 10 m.</p></div>`)}
     <main class="panel new"><form id="f" novalidate>
-      <div class="new-head"><h1>Phân tích mới</h1><nav class="tabs" role="tablist" aria-label="Loại phân tích"><a href="#/new" role="tab" aria-selected="false">UAV, có tọa độ</a><a href="#/new/flycam" role="tab" aria-selected="false">Flycam, không tọa độ</a><span role="tab" aria-selected="true" aria-current="page">Sentinel-2 (Vệ tinh)</span></nav></div>
+      <div class="new-head"><h1>Phân tích mới</h1>${analysisTabsHtml('sentinel2')}</div>
       <div class="info"><h2>Thông tin & Vùng nghiên cứu</h2>
-        <div class="full"><label for="ten">Tên việc</label><input id="ten" type="text" value="Phân tích biến động Sentinel-2 Thái Thụy"></div>
-        <div class="full"><label for="khu">Khu vực</label><input id="khu" type="text" value="Thái Thụy, Thái Bình"></div>
+        <div class="full"><label for="ten">Tên việc</label><input id="ten" type="text" value="${esc(st.form.ten)}"></div>
+        <div class="full"><label for="khu">Khu vực</label><input id="khu" type="text" value="${esc(st.form.khu)}"></div>
         <div class="full glass-box" id="aoi-box">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px">
             <span style="font-size:13px;font-weight:600;color:var(--text)">Vùng nghiên cứu (AOI)</span>
             <div class="seg" role="group" aria-label="Cách nhập vùng nghiên cứu">
-              <button type="button" data-aoi-mode="file" aria-pressed="true">Tải tệp</button>
-              <button type="button" data-aoi-mode="paste" aria-pressed="false">Dán GeoJSON</button>
+              <button type="button" data-aoi-mode="file" aria-pressed="${st.form.aoiMode === 'paste' ? 'false' : 'true'}">Tải tệp</button>
+              <button type="button" data-aoi-mode="paste" aria-pressed="${st.form.aoiMode === 'paste' ? 'true' : 'false'}">Dán GeoJSON</button>
             </div>
           </div>
-          <div id="aoi-panel-file">
+          <div id="aoi-panel-file" ${st.form.aoiMode === 'paste' ? 'hidden' : ''}>
             <label for="aoi-file">Tải tệp vùng nghiên cứu (shapefile .zip, KML, KMZ hoặc GeoJSON)</label>
             <input id="aoi-file" type="file" accept=".zip,.kml,.kmz,.geojson,.json" aria-describedby="aoi-file-status">
             <small id="aoi-file-status" role="status" aria-live="polite" style="color:var(--muted)">Shapefile cần đủ .shp, .dbf và .prj trong một tệp .zip; hệ tọa độ khác WGS84 sẽ được tự đổi.</small>
           </div>
-          <div id="aoi-panel-paste" hidden>
+          <div id="aoi-panel-paste" ${st.form.aoiMode === 'paste' ? '' : 'hidden'}>
             <label for="aoi">Dán AOI (GeoJSON Polygon, tọa độ WGS84 Thái Thụy: Kinh độ 106–107, Vĩ độ 20–21)</label>
-            <textarea id="aoi" rows="5" spellcheck="false" class="mono" aria-describedby="aoi-hint">${esc(DEFAULT_S2_AOI)}</textarea>
+            <textarea id="aoi" rows="5" spellcheck="false" class="mono" aria-describedby="aoi-hint">${esc(st.form.aoi || DEFAULT_S2_AOI_TEXT)}</textarea>
             <small id="aoi-hint" style="color:var(--muted)">Định dạng GeoJSON Polygon hoặc MultiPolygon, tọa độ [Kinh độ, Vĩ độ]</small>
           </div>
           <div class="aoi-preview-wrap" id="aoi-preview-wrap">
@@ -504,28 +806,41 @@ function newSentinel2Page() {
             <span class="chip done">Tự động chọn cảnh theo triều &amp; mây</span>
           </div>
           <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-            <input id="target-date" type="date" min="${S2_MIN_DATE}" max="${todayVn}" value="${todayVn}" aria-describedby="target-date-err" style="max-width:220px">
+            <input id="target-date" type="date" min="${S2_MIN_DATE}" max="${todayVn}" value="${esc(st.form.targetDate)}" aria-describedby="target-date-err" style="max-width:220px">
             <button type="button" class="btn primary small" id="btn-find-pair">Tìm cặp cảnh tối ưu</button>
           </div>
           <small id="target-date-err" class="err" role="alert" style="display:block;margin-top:6px"></small>
           <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px">
             <label for="cloud-threshold-number" style="margin:0">Ngưỡng mây (%)</label>
-            <input id="cloud-threshold-number" type="number" min="0" max="100" step="1" value="20" style="max-width:90px">
-            <input id="cloud-threshold-range" type="range" min="0" max="100" step="1" value="20" style="max-width:220px">
+            <input id="cloud-threshold-number" type="number" min="0" max="100" step="1" value="${esc(st.form.cloudThreshold || '20')}" style="max-width:90px">
+            <input id="cloud-threshold-range" type="range" min="0" max="100" step="1" value="${esc(st.form.cloudThreshold || '20')}" style="max-width:220px">
             <span style="font-size:12px;color:var(--muted)">Ngưỡng mây tối đa trong ranh giới</span>
           </div>
           <div id="pair-result-box" style="margin-top:12px" aria-live="polite" role="status">
             <span style="font-size:12px;color:var(--muted)">Chọn ngày và nhấn "Tìm cặp cảnh tối ưu" để hệ thống tự động lọc cảnh ít mây (&le;20%), triều thấp theo Open-Meteo, hiện cả cảnh năm trước.</span>
           </div>
         </div>
-        ${field('nguoi', 'Người thực hiện', 'text', `value="${esc(user.display_name || '')}"`)}${field('donvi', 'Đơn vị công tác')}
-        <div class="full"><label for="ghichu">Ghi chú</label><textarea id="ghichu" rows="2" placeholder="Không bắt buộc"></textarea></div>
+        ${field('nguoi', 'Người thực hiện', 'text', `value="${esc(st.form.nguoi)}"`)}${field('donvi', 'Đơn vị công tác', 'text', `value="${esc(st.form.donvi)}"`)}
+        <div class="full"><label for="ghichu">Ghi chú</label><textarea id="ghichu" rows="2" placeholder="Không bắt buộc">${esc(st.form.ghichu)}</textarea></div>
       </div>
-      <div class="new-foot"><span class="err" id="e" role="alert"></span><a class="link" href="#/jobs">Hủy</a><button class="btn primary" type="submit" id="go">Gửi tính toán</button></div>
+      <div class="new-foot"><span class="err" id="e" role="alert"></span>${st.lastJobId ? `<a class="btn small" href="#/jobs/${esc(st.lastJobId)}">Xem việc vừa tạo</a>` : ''}<a class="link" href="#/jobs">Hủy</a><button class="btn primary" type="submit" id="go">Gửi tính toán</button></div>
     </form></main></div></div>`;
   bindLogout();
 
+  const bindSave = (id, key) => {
+    const el = $(id);
+    if (!el) return;
+    el.addEventListener('input', () => { st.form[key] = el.value; saveTabStore(); });
+  };
+  bindSave('#ten', 'ten');
+  bindSave('#khu', 'khu');
+  bindSave('#nguoi', 'nguoi');
+  bindSave('#donvi', 'donvi');
+  bindSave('#ghichu', 'ghichu');
+
   const setAoiMode = (mode) => {
+    st.form.aoiMode = mode;
+    saveTabStore();
     document.querySelectorAll('[data-aoi-mode]').forEach((btn) => {
       btn.setAttribute('aria-pressed', btn.dataset.aoiMode === mode ? 'true' : 'false');
     });
@@ -539,7 +854,6 @@ function newSentinel2Page() {
 
   let aoiMap = null;
   let aoiLayer = null;
-  let aoiSourceName = 'Mặc định (Thái Thụy)';
 
   const ringAreaM2 = (ring) => {
     if (!Array.isArray(ring) || ring.length < 3) return 0;
@@ -587,7 +901,7 @@ function newSentinel2Page() {
       return;
     }
     const { vertices, areaHa } = computeAoiMetrics(geom);
-    meta.innerHTML = `<span>Nguồn: <b>${esc(aoiSourceName)}</b></span><span>Số đỉnh: <b>${fmt(vertices, 0)}</b></span><span>Diện tích: <b>${fmt(areaHa, 2)} ha</b></span>`;
+    meta.innerHTML = `<span>Nguồn: <b>${esc(st.form.aoiSourceName || 'Mặc định (Thái Thụy)')}</b></span><span>Số đỉnh: <b>${fmt(vertices, 0)}</b></span><span>Diện tích: <b>${fmt(areaHa, 2)} ha</b></span>`;
     const leaflet = window.L;
     if (!leaflet || !mapHost) return;
     if (!aoiMap) {
@@ -613,8 +927,11 @@ function newSentinel2Page() {
     status.textContent = 'Đang đọc tệp...';
     try {
       const data = await api.uploadAoiFile(file);
-      $('#aoi').value = JSON.stringify(data.aoi);
-      aoiSourceName = file.name;
+      const aoiJson = JSON.stringify(data.aoi);
+      $('#aoi').value = aoiJson;
+      st.form.aoi = aoiJson;
+      st.form.aoiSourceName = file.name;
+      saveTabStore();
       updateAoiPreview(data.aoi);
       status.textContent = `Đã nạp vùng từ tệp ${file.name}.`;
     } catch (err) {
@@ -625,7 +942,9 @@ function newSentinel2Page() {
   });
 
   $('#aoi').addEventListener('input', () => {
-    aoiSourceName = 'Dán GeoJSON';
+    st.form.aoi = $('#aoi').value;
+    st.form.aoiSourceName = 'Dán GeoJSON';
+    saveTabStore();
     try {
       const parsed = JSON.parse($('#aoi').value);
       if (parsed && ['Polygon', 'MultiPolygon'].includes(parsed.type)) updateAoiPreview(parsed);
@@ -664,6 +983,8 @@ function newSentinel2Page() {
     const rounded = Math.min(100, Math.max(0, Math.round(Number(value))));
     numberThreshold.value = String(rounded);
     rangeThreshold.value = String(rounded);
+    st.form.cloudThreshold = String(rounded);
+    saveTabStore();
   };
   rangeThreshold.oninput = () => syncThreshold(rangeThreshold.value);
   numberThreshold.oninput = () => {
@@ -678,57 +999,85 @@ function newSentinel2Page() {
   const dateInput = $('#target-date');
   const dateErr = $('#target-date-err');
   const isValidTargetDate = (val) => /^\d{4}-\d{2}-\d{2}$/.test(val) && val >= S2_MIN_DATE && val <= todayVn;
-  let findingPair = false;
   const validateTargetDate = () => {
     const ok = isValidTargetDate(dateInput.value);
     dateErr.textContent = ok ? '' : 'Ngày phải nằm trong khoảng 23/06/2015 đến hôm nay';
-    if (!findingPair) $('#btn-find-pair').disabled = !ok;
+    if (!st.findingPair && !st.busy) $('#btn-find-pair').disabled = !ok;
     return ok;
   };
-  const setFindingState = (finding) => {
+  const setFindingState = (locked) => {
     ['#target-date', '#cloud-threshold-number', '#cloud-threshold-range', '#aoi-file', '#aoi'].forEach((sel) => {
       const el = $(sel);
-      if (el) el.disabled = finding;
+      if (el) el.disabled = locked;
     });
-    $('#btn-find-pair').disabled = finding || !isValidTargetDate(dateInput.value);
-    document.querySelectorAll('[data-aoi-mode]').forEach((el) => { el.disabled = finding; });
+    $('#btn-find-pair').disabled = locked || !isValidTargetDate(dateInput.value);
+    document.querySelectorAll('[data-aoi-mode]').forEach((el) => { el.disabled = locked; });
   };
 
-  const findPair = async () => {
-    if (findingPair) return;
+  const saveBlob = (blob, name) => {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = name;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  };
+
+  const renderPreviewHost = (host, role, scene) => {
+    if (!host) return;
+    const prev = st.previews[role];
+    if (prev && prev.status === 'ok') {
+      if (host.querySelector('img')) return;
+      const img = document.createElement('img');
+      img.alt = `Ảnh xem trước cảnh Sentinel-2 ngày ${scene.date}`;
+      img.style.cssText = 'width:100%;height:auto;max-height:360px;object-fit:contain;background:var(--card)';
+      img.src = prev.url;
+      host.textContent = '';
+      host.appendChild(img);
+    } else if (prev && prev.status === 'err') {
+      host.textContent = 'Không tải được ảnh xem trước: ' + prev.message;
+    } else {
+      host.innerHTML = '<small style="color:var(--muted)">Đang tải ảnh xem trước...</small>';
+    }
+  };
+
+  let lastPairRenderKey = '';
+  const renderPairBox = () => {
     const box = $('#pair-result-box');
-    if (!validateTargetDate()) {
-      box.textContent = 'Ngày phải nằm trong khoảng 23/06/2015 đến hôm nay';
-      box.className = 'err';
-      return;
-    }
-    const dateVal = dateInput.value;
-    let cloudThreshold;
-    try {
-      cloudThreshold = readThreshold();
-    } catch (err) {
-      box.textContent = err.message;
-      box.className = 'err';
-      return;
-    }
-    let aoi;
-    try {
-      aoi = parseAoi();
-    } catch (err) {
-      box.textContent = err.message;
-      box.className = 'err';
-      return;
-    }
-    findingPair = true;
-    setFindingState(true);
-    box.className = '';
-    box.innerHTML = `<div class="s2-loading" aria-busy="true"><div class="s2-loading-row"><span class="s2-spinner" aria-hidden="true"></span><span>Đang tìm cặp cảnh…</span></div><div class="s2-progress-track" aria-hidden="true"><div class="s2-progress-bar"></div></div></div>`;
-    currentPair = null;
-    try {
-      const pair = await api.getSentinel2Pair(dateVal, aoi, cloudThreshold);
-      currentPair = pair;
+    if (!box) return;
+    const pairKey = st.findingPair
+      ? 'finding'
+      : st.pairErr
+        ? `err:${st.pairErr.message || ''}`
+        : st.pair
+          ? `pair:${st.pair.before.scene_id}:${st.pair.after.scene_id}`
+          : 'idle';
+
+    if (pairKey !== lastPairRenderKey) {
+      lastPairRenderKey = pairKey;
+      if (st.findingPair) {
+        box.className = '';
+        box.innerHTML = `<div class="s2-loading" aria-busy="true"><div class="s2-loading-row"><span class="s2-spinner" aria-hidden="true"></span><span>Đang tìm cặp cảnh…</span></div><div class="s2-progress-track" aria-hidden="true"><div class="s2-progress-bar"></div></div></div>`;
+        return;
+      }
+      if (st.pairErr) {
+        box.className = 'err';
+        showSentinel2Error(box, st.pairErr);
+        return;
+      }
+      if (!st.pair) {
+        box.className = '';
+        box.innerHTML = '<span style="font-size:12px;color:var(--muted)">Chọn ngày và nhấn "Tìm cặp cảnh tối ưu" để hệ thống tự động lọc cảnh ít mây (&le;20%), triều thấp theo Open-Meteo, hiện cả cảnh năm trước.</span>';
+        return;
+      }
+
+      const pair = st.pair;
       const b = pair.before;
       const a = pair.after;
+      const usedCloud = pair.cloud_threshold_used ?? st.pairCloud ?? 20;
+      box.className = '';
       box.innerHTML = `
         <div class="s2-pair-grid">
           <div style="display:flex;flex-direction:column;gap:4px;font-size:12px">
@@ -751,42 +1100,21 @@ function newSentinel2Page() {
             <div>Chênh lệch mực triều: <b>${pair.tide_delta_m} m</b> · Nguồn triều: <i>${esc(pair.tide_source || 'Open-Meteo Marine')}</i></div>
             ${pair.warnings && pair.warnings.length ? `<div style="color:var(--c3)">Cảnh báo: ${pair.warnings.map(esc).join('; ')}</div>` : ''}
             ${pair.tide_notice ? `<small style="color:var(--muted)">${esc(pair.tide_notice)}</small>` : ''}
-            <div>Ngưỡng mây đã dùng: <b>${fmt(pair.cloud_threshold_used ?? cloudThreshold, 0)}%</b></div>
+            <div>Ngưỡng mây đã dùng: <b>${fmt(usedCloud, 0)}%</b></div>
             <div><button type="button" class="btn small" id="btn-pair-info">Tải thông tin cặp cảnh (JSON)</button></div>
           </div>
         </div>`;
-      box.className = '';
 
-      const saveBlob = (blob, name) => {
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = name;
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 10000);
-      };
       const scenes = { before: b, after: a };
       Object.entries(scenes).forEach(([role, scene]) => {
         const host = box.querySelector(`[data-scene="${role}"]`);
-        api.getSentinel2SceneImage({ sceneId: scene.scene_id, sceneDate: scene.date, aoi, kind: 'preview' })
-          .then((blob) => {
-            const img = document.createElement('img');
-            img.alt = `Ảnh xem trước cảnh Sentinel-2 ngày ${scene.date}`;
-            img.style.cssText = 'width:100%;height:auto;max-height:360px;object-fit:contain;background:var(--card)';
-            img.src = URL.createObjectURL(blob);
-            host.textContent = '';
-            host.appendChild(img);
-          })
-          .catch((ex) => { host.textContent = 'Không tải được ảnh xem trước: ' + (ex.message || 'lỗi không xác định.'); });
         const button = box.querySelector(`[data-dl="${role}"]`);
         button.onclick = async () => {
           const label = button.textContent;
           button.disabled = true;
           button.textContent = 'Đang tạo tệp, vui lòng chờ...';
           try {
-            const blob = await api.getSentinel2SceneImage({ sceneId: scene.scene_id, sceneDate: scene.date, aoi, kind: 'geotiff' });
+            const blob = await api.getSentinel2SceneImage({ sceneId: scene.scene_id, sceneDate: scene.date, aoi: st.pairAoi || parseAoi(), kind: 'geotiff' });
             saveBlob(blob, `${scene.scene_id}.tif`);
           } catch (ex) {
             host.insertAdjacentHTML('beforeend', `<div class="err" role="alert">${esc(ex.message || 'Không tải được tệp.')}</div>`);
@@ -799,23 +1127,79 @@ function newSentinel2Page() {
       $('#btn-pair-info').onclick = () => {
         saveBlob(new Blob([JSON.stringify(pair, null, 2)], { type: 'application/json' }), `cap_canh_${b.date}_${a.date}.json`);
       };
-    } catch (err) {
-      currentPair = null;
-      box.className = 'err';
-      showSentinel2Error(box, err);
-    } finally {
-      findingPair = false;
-      setFindingState(false);
     }
+
+    if (st.pair) {
+      ['before', 'after'].forEach((role) => {
+        renderPreviewHost(box.querySelector(`[data-scene="${role}"]`), role, st.pair[role]);
+      });
+    }
+  };
+
+  const syncS2Ui = () => {
+    setFindingState(st.findingPair || st.busy);
+    const goBtn = $('#go');
+    if (goBtn) {
+      goBtn.disabled = st.busy || st.findingPair;
+      goBtn.textContent = st.busy ? 'Đang gửi…' : 'Gửi tính toán';
+    }
+    const errEl = $('#e');
+    if (errEl) {
+      if (st.errObj) showSentinel2Error(errEl, st.errObj);
+      else errEl.textContent = st.err || '';
+    }
+    renderPairBox();
+  };
+
+  tabListeners.sentinel2 = syncS2Ui;
+  syncS2Ui();
+
+  const findPair = () => {
+    if (st.findingPair) return;
+    const box = $('#pair-result-box');
+    if (!validateTargetDate()) {
+      st.pairErr = new Error('Ngày phải nằm trong khoảng 23/06/2015 đến hôm nay');
+      st.pair = null;
+      renderPairBox();
+      return;
+    }
+    const dateVal = dateInput.value;
+    let cloudThreshold;
+    try {
+      cloudThreshold = readThreshold();
+    } catch (err) {
+      st.pairErr = err;
+      st.pair = null;
+      renderPairBox();
+      return;
+    }
+    let aoi;
+    try {
+      aoi = parseAoi();
+    } catch (err) {
+      st.pairErr = err;
+      st.pair = null;
+      renderPairBox();
+      return;
+    }
+    box.className = '';
+    runSentinel2FindPair(dateVal, aoi, cloudThreshold);
   };
 
   $('#btn-find-pair').onclick = findPair;
   dateInput.addEventListener('blur', validateTargetDate);
-  dateInput.addEventListener('change', () => { if (validateTargetDate()) findPair(); });
+  dateInput.addEventListener('input', () => { st.form.targetDate = dateInput.value; saveTabStore(); });
+  dateInput.addEventListener('change', () => {
+    st.form.targetDate = dateInput.value;
+    saveTabStore();
+    if (validateTargetDate()) findPair();
+  });
 
-  $('#f').onsubmit = async (e) => {
+  $('#f').onsubmit = (e) => {
     e.preventDefault();
-    if (busy) return;
+    if (st.busy) return;
+    st.err = '';
+    st.errObj = null;
     const err = $('#e');
     err.textContent = '';
     const v = (id) => $(id).value.trim();
@@ -842,33 +1226,23 @@ function newSentinel2Page() {
       return;
     }
 
-    busy = true; $('#go').disabled = true;
-    try {
-      if (!created) {
-        created = await api.createJob({
-          job_type: 'sentinel2',
-          name,
-          params: {
-            target_date: targetDate,
-            aoi,
-            cloud_threshold: cloudThreshold,
-          },
-          metadata: {
-            area_name: v('#khu') || 'Thái Thụy, Thái Bình',
-            captured_before: currentPair ? currentPair.before.date : undefined,
-            captured_after: currentPair ? currentPair.after.date : targetDate,
-            operator_name: v('#nguoi'),
-            organization: v('#donvi'),
-            note: v('#ghichu'),
-          },
-        });
-      }
-      await api.submitJob(created.submit_url);
-      go('#/jobs/' + created.job.job_id);
-    } catch (ex) {
-      showSentinel2Error(err, ex);
-      busy = false; $('#go').disabled = false;
-    }
+    runSentinel2Submit({
+      job_type: 'sentinel2',
+      name,
+      params: {
+        target_date: targetDate,
+        aoi,
+        cloud_threshold: cloudThreshold,
+      },
+      metadata: {
+        area_name: v('#khu') || 'Thái Thụy, Thái Bình',
+        captured_before: st.pair ? st.pair.before.date : undefined,
+        captured_after: st.pair ? st.pair.after.date : targetDate,
+        operator_name: v('#nguoi'),
+        organization: v('#donvi'),
+        note: v('#ghichu'),
+      },
+    });
   };
 }
 
@@ -1170,11 +1544,15 @@ function bindEarthEngine() {
 
 // ---------- kết quả ----------
 async function jobPage(id) {
+  const seq = routeSeq;
   app.innerHTML = `<div class="page">${BG}</div>`;
   const poll = async () => {
+    clearTimeout(timer);
+    if (seq !== routeSeq) return;
     let job;
     try { job = await api.getJob(id); }
-    catch (err) { renderJobError(err); return; }
+    catch (err) { if (seq === routeSeq) renderJobError(err); return; }
+    if (seq !== routeSeq) return;
     renderJob(job);
     if (['submitted', 'queued', 'running'].includes(job.status)) timer = setTimeout(poll, 3000);
   };
@@ -1608,21 +1986,24 @@ async function startGlobe() {
 
 // ---------- định tuyến ----------
 async function route() {
+  routeSeq += 1;
   clearTimeout(timer);
+  timer = null;
+  tabListeners = {};
   stopGlobe();
   const hash = location.hash || '#/jobs';
   if (user === null && hash !== '#/login') {
     try { user = await api.me(); } catch { go('#/login'); return; }
   }
-  if (hash === '#/login') { user = null; loginPage(); startGlobe(); return; }
+  if (hash === '#/login') { currentRouteView = 'login'; user = null; loginPage(); startGlobe(); return; }
   const m = hash.match(/^#\/jobs\/([^/]+)$/);
-  if (m) jobPage(m[1]);
-  else if (hash === '#/new') newPage();
-  else if (hash === '#/new/flycam') newFlycamPage();
-  else if (hash === '#/new/sentinel2') newSentinel2Page();
-  else if (hash === '#/profile/password') changePasswordPage();
-  else if (hash === '#/profile') profilePage();
-  else jobsPage();
+  if (m) { currentRouteView = 'job'; jobPage(m[1]); }
+  else if (hash === '#/new') { currentRouteView = 'uav'; newPage(); }
+  else if (hash === '#/new/flycam') { currentRouteView = 'flycam'; newFlycamPage(); }
+  else if (hash === '#/new/sentinel2') { currentRouteView = 'sentinel2'; newSentinel2Page(); }
+  else if (hash === '#/profile/password') { currentRouteView = 'password'; changePasswordPage(); }
+  else if (hash === '#/profile') { currentRouteView = 'profile'; profilePage(); }
+  else { currentRouteView = 'jobs'; jobsPage(); }
   startGlobe();
   requestAnimationFrame(() => { const h = $('h1'); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } });
 }
