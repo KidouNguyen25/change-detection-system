@@ -1117,8 +1117,10 @@ function renderJobError(err) {
 
 const S2_VECTOR_FILE = 's2_bien_dong.geojson';
 const S2_DOWNLOADS = [
+  ['s2_truy_van.json', 'Tệp truy vấn JSON'],
   ['s2_thong_ke.csv', 'Thống kê CSV'],
   ['s2_vung_bien_dong.csv', 'Vùng biến động CSV'],
+  ['s2_vung_bien_dong.gpkg', 'GeoPackage (.gpkg)'],
   ['s2_vung_bien_dong.txt', 'Vùng biến động TXT'],
   ['s2_vung_bien_dong.shp', 'Vùng biến động SHP'],
   ['s2_vung_bien_dong.kml', 'Vùng biến động KML'],
@@ -1306,10 +1308,22 @@ function renderJob(job) {
         <small>Phủ xanh ${fmt(it.green_cover_pct, 1)} %. ${it.source === 'model' ? `Số tán phát hiện: ${fmt(it.crown_count, 0)}` : `Tán vùng gần ống kính: khoảng ${fmt(it.crown_count, 0)}`} (ước lượng, không đổi ra diện tích).</small>
         <small><a class="link" href="${api.fileUrl(id, it.json, true)}" download="${esc(it.json)}">Khung bao (JSON)</a> <a class="link" href="${api.fileUrl(id, it.png, true)}" download="${esc(it.png)}">Ảnh PNG</a></small>`}
       </div></div>`).join('');
+    const flyFiles = Array.isArray(job.files) ? job.files : null;
+    const flyDownloads = [
+      ['thong_ke.json', 'Thống kê JSON', true],
+      ['flycam_khung_bao.csv', 'Khung bao CSV', false],
+      ['flycam_khung_bao.zip', 'SHP (zip)', false],
+      ...(flyFiles && !flyFiles.includes('flycam_khung_bao.zip') && flyFiles.includes('flycam_khung_bao.shp')
+        ? [['flycam_khung_bao.shp', 'Khung bao SHP', false]]
+        : []),
+    ].filter(([name]) => !flyFiles || flyFiles.includes(name));
+    const flyLinks = flyDownloads.map(([name, label, primary]) =>
+      `<a class="btn dl small${primary ? ' primary' : ''}" href="${api.fileUrl(id, name, true)}" download="${esc(name)}">${label}</a>`
+    ).join('');
     extra = `<section class="res-sec"><h2>Ảnh</h2>${imgs}
         <small>${esc(r.note || '')} Ảnh bên trái: vùng xanh (xanh lá), khung bao tán (đỏ), vạch ngang là ranh giới vùng gần ống kính (chỉ có ý nghĩa khi chưa dùng model). Ảnh bên phải: mật độ phủ xanh tương đối.</small></section>
       ${info}
-      <section class="res-sec"><h2>Tải về</h2><div class="dl-grid"><a class="btn dl small primary" href="${api.fileUrl(id, 'thong_ke.json', true)}" download="thong_ke.json">Thống kê JSON</a></div>${del}</section>`;
+      <section class="res-sec"><h2>Tải về</h2><div class="dl-grid">${flyLinks}</div>${del}</section>`;
   } else if (done && s2) {
     const r = job.result || {};
     const availableDownloads = [
@@ -1352,7 +1366,7 @@ function renderJob(job) {
         <div class="arow total"><span>Tổng biến động</span><span>${fmt(total, 1)}</span><span>${fmt(total / 10000, 3)}</span></div></section>
       ${info}
       <section class="res-sec"><h2>Tải về</h2><div class="dl-grid">
-        ${dl('ket_qua.zip', 'SHP (zip)', true)}${dl('ban_do_bien_dong.png', 'Bản đồ PNG')}${dl('bao_cao.json', 'Báo cáo JSON')}${dl('dien_tich.csv', 'Diện tích CSV')}</div>${del}</section>`;
+        ${dl('ket_qua.zip', 'SHP (zip)', true)}${dl('ban_do_bien_dong.png', 'Bản đồ PNG')}${dl('bao_cao.json', 'Báo cáo JSON')}${dl('dien_tich.csv', 'Diện tích CSV')}${Array.isArray(job.files) && job.files.includes('danh_sach_vung.csv') ? dl('danh_sach_vung.csv', 'Danh sách vùng CSV') : ''}</div>${del}</section>`;
   } else {
     extra = `${info}<section class="res-sec">${del}</section>`;
   }
