@@ -250,4 +250,4 @@ Tham số: `date`, `aoi`, `cloud_threshold` (0–100, mặc định 10). Chọn 
 
 ## 6. Route ngoài phạm vi
 
-Các route `/api/library`, `/api/regions/*`, `/api/sentinel2/*`, `/api/auth/tbu/*` và route đồng bộ TBU không tồn tại trong phiên bản này. Không dùng các trường metadata địa giới để suy ra có danh mục hoặc xác thực tỉnh/huyện.
+Các route `/api/library`, `/api/regions/*`, `/api/auth/tbu/*` và route đồng bộ TBU không tồn tại trong phiên bản này. Không dùng các trường metadata địa giới để suy ra có danh mục hoặc xác thực tỉnh/huyện.
