@@ -17,6 +17,7 @@ du-lieu-mau/
 │   ├── sample_params_target_date.json    # Chế độ chọn cặp theo ngày mục tiêu
 │   ├── sample_params_explicit_pair.json  # Chế độ chọn cặp cảnh cụ thể
 │   └── sample_aoi.geojson                # AOI mẫu vùng Thái Thủy
+├── tao_anh_uav_mau.py      # Sinh lại cặp ảnh UAV mẫu
 ├── run_sample_jobs.py      # Script chạy việc thử UAV/Flycam qua API
 ```
 
