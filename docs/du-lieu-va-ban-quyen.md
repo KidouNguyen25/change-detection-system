@@ -9,7 +9,7 @@
 ## 1. Nguyên tắc chung
 
 - **Bản quyền:** Thuộc nhóm tác giả (Author Group). Không giấy phép mở. Xem tệp `NOTICE`.
-- **Dữ liệu của thầy hướng dẫn:** Chỉ đưa vào repo phần **tối thiểu cần thiết để chạy và tái lập** hệ thống. Bản đầy đủ do đơn vị nhận tự nạp từ Earth Engine hoặc nhận chuyển giao riêng.
+- **Dữ liệu của người hướng dẫn:** Chỉ đưa vào repo phần **tối thiểu cần thiết để chạy và tái lập** hệ thống. Bản đầy đủ do đơn vị vận hành tự nạp từ Earth Engine hoặc nhận chuyển giao riêng.
 - **Không commit:** Khóa bí mật, mật khẩu, token, JSON khóa Earth Engine, đường dẫn cá nhân, email, tài khoản thử.
 
 ---
@@ -20,7 +20,7 @@
 
 | Tệp | Đường dẫn | Kích thước | Định dạng | Nguồn | Vai trò |
 |---|---|---|---|---|---|
-| `mau_huanluyen_nguong70_v2.geojson` | `cds/sentinel2/data/mau_huanluyen_nguong70_v2.geojson` | 162 KB | GeoJSON FeatureCollection | Thầy hướng dẫn (UAV flights Thái Thụy, 2026-02-26) | Mẫu huấn luyện bộ phân loại Random Forest retrained (500 cây, seed 42) cho 4 lớp: rừng, nước, bùn, thực vật khác |
+| `mau_huanluyen_nguong70_v2.geojson` | `cds/sentinel2/data/mau_huanluyen_nguong70_v2.geojson` | 162 KB | GeoJSON FeatureCollection | Người hướng dẫn hướng dẫn (UAV flights Thái Thụy, 2026-02-26) | Mẫu huấn luyện bộ phân loại Random Forest retrained (500 cây, seed 42) cho 4 lớp: rừng, nước, bùn, thực vật khác |
 
 **Chi tiết kỹ thuật:**
 - 10,000+ điểm mẫu từ các chuyến bay UAV `ThaiBinh-1-5` đến `ThaiBinh-4-6` (ngày 2026-02-26)
@@ -56,7 +56,7 @@
 
 ## 3. Dữ liệu và mô hình trên Earth Engine (KHÔNG trong repo)
 
-Các asset sau **không nằm trong repo**, phải cấu hình trên Earth Engine của đơn vị nhận:
+Các asset sau **không nằm trong repo**, phải cấu hình trên Earth Engine của đơn vị vận hành:
 
 | Asset | Đường dẫn Earth Engine | Vai trò | Quyền cần |
 |---|---|---|---|
@@ -65,7 +65,7 @@ Các asset sau **không nằm trong repo**, phải cấu hình trên Earth Engin
 | Dữ liệu Cloud Score+ | `GOOGLE/CLOUD_SCORE_PLUS/V1/S2_HARMONIZED` | Lọc mây | Public (Google) |
 | Tập ảnh Sentinel-2 SR | `COPERNICUS/S2_SR_HARMONIZED` | Ảnh nguồn | Public (Copernicus) |
 
-> **Lưu ý:** Service account của đơn vị nhận phải được cấp quyền `Reader` trên thư mục `RNM_TB_UAV2026` trong project `mimetic-gravity-459606-a5` (hoặc project riêng của đơn vị nhận với asset đã sao chép).
+> **Lưu ý:** Service account của đơn vị vận hành phải được cấp quyền `Reader` trên thư mục `RNM_TB_UAV2026` trong project `mimetic-gravity-459606-a5` (hoặc project riêng của đơn vị vận hành với asset đã sao chép).
 
 ---
 
