@@ -1,122 +1,145 @@
-# Tài liệu kiến trúc phần mềm - Hệ thống biến động
+# Tài liệu kiến trúc phần mềm (SAD) - Hệ thống biến động
 
 | Mục | Giá trị |
 |---|---|
-| Phiên bản | 0.2 |
-| Ngày | 2026-11-10 |
-| Trạng thái | Mô tả kiến trúc đang có trong mã |
-| Tài liệu liên quan | [SRS](srs.md), [API Specification](api-specification.md), [Test Plan](test-plan.md), [Test Cases](test-cases.md) |
+| Phiên bản | 1.0.0 |
+| Ngày | 2026-11-15 |
+| Trạng thái | Mô tả kiến trúc thực tế của bản phát hành 1.0.0 |
+| Tài liệu liên quan | [SRS](srs.md), [API Specification](api-specification.md), [ERD](erd.md), [Hướng dẫn phát triển](huong-dan-phat-trien.md) |
+
+---
 
 ## 1. Mục đích và phạm vi
 
-Tài liệu mô tả hệ thống trong mã nguồn hiện tại: API và web, tài khoản, khóa API, client, xử lý job UAV/flycam và lưu trữ kết quả. TBU, Sentinel-2/Earth Engine và danh mục địa giới ngoài phạm vi bản này; không có tích hợp hoặc đồng bộ các hệ thống đó.
+Tài liệu này mô tả kiến trúc tổng thể của Hệ thống phát hiện biến động rừng ngập mặn và tán cây phiên bản 1.0.0. Hệ thống là một giải pháp hoàn chỉnh, độc lập, không phụ thuộc vào phần mềm bên ngoài như QGIS hay các broker hàng đợi phức tạp. 
 
-## 2. Bối cảnh hệ thống
+Hệ thống cung cấp:
+- Giao diện Web tương tác và API REST chuẩn hóa.
+- Quản lý tài khoản nội bộ và khóa API máy trạm.
+- Ba luồng xử lý dữ liệu chuyên biệt: **UAV RGB** (ảnh trực giao có tọa độ), **Flycam** (ảnh chụp thường không tọa độ) và **Sentinel-2** (ảnh vệ tinh quang học qua Google Earth Engine).
+- Cơ chế bảo mật lưu trữ thông tin xác thực Google Earth Engine cô lập theo từng người dùng.
+- Chính sách quản trị vòng đời và lưu trữ dữ liệu tự động.
+
+---
+
+## 2. Bối cảnh hệ thống (System Context)
 
 ```mermaid
-flowchart LR
-    user["Người dùng<br/>trình duyệt"]
-    client["Client API"]
-    admin["Quản trị<br/>CLI trên máy chủ"]
-    app["Dịch vụ CDS<br/>FastAPI và web tĩnh"]
-    db[("PostgreSQL")]
-    worker["Worker"]
-    child["Tiến trình con"]
-    files[("Thư mục dữ liệu")]
-    algorithm["Thuật toán UAV/flycam"]
+flowchart TD
+    user["Người dùng Web<br/>(Trình duyệt)"]
+    client["Máy trạm / Client API<br/>(Python Script, QGIS...)"]
+    admin["Quản trị viên<br/>(CLI trên máy chủ / Docker)"]
+    
+    subgraph CDS["Hệ thống biến động (CDS)"]
+        app["Dịch vụ Ứng dụng<br/>FastAPI + Web Assets"]
+        db[("Cơ sở dữ liệu<br/>PostgreSQL 16 + PostGIS")]
+        worker["Worker hàng đợi<br/>(Background Task)"]
+        subprocess["Tiến trình con tính toán<br/>(Child Process)"]
+        storage[("Thư mục dữ liệu<br/>data/jobs/<id>")]
+        secrets["Quản lý bí mật<br/>Fernet + HKDF"]
+    end
 
-    user -->|HTTP(S), cookie hoặc khóa API| app
-    client -->|HTTP API, khóa Bearer| app
+    gee["Google Earth Engine<br/>(Dịch vụ viễn thám)"]
+    tide["Trạm Hải văn / Open-Meteo<br/>(Dữ liệu thủy triều)"]
+
+    user -->|HTTP(S), Cookie phiên| app
+    client -->|REST API, Bearer Key| app
     admin -->|cds CLI| db
+    
     app --> db
-    app --> files
+    app --> storage
+    app --> secrets
     app --> worker
-    worker --> db
-    worker --> child
-    child --> algorithm
-    child --> files
+    
+    worker -->|FOR UPDATE SKIP LOCKED| db
+    worker --> subprocess
+    
+    subprocess --> storage
+    subprocess -->|Earth Engine API| gee
+    subprocess -->|Dữ liệu triều| tide
 ```
 
-Hệ thống là một gói Python duy nhất, không phụ thuộc QGIS, broker hàng đợi hay dịch vụ bên ngoài để xử lý UAV/flycam. PostgreSQL lưu tài khoản, phiên, khóa API và trạng thái/metadata job; ảnh tải lên và tệp kết quả nằm trong thư mục dữ liệu theo job.
+Hệ thống được đóng gói thành container Docker tự chứa hoặc triển khai trực tiếp bằng công cụ `uv`. Mọi dữ liệu phân tích, ảnh tải lên và tệp đầu ra được lưu trữ có cấu trúc trong thư mục dữ liệu cục bộ; cơ sở dữ liệu PostgreSQL chịu trách nhiệm quản lý phiên, khóa API, hàng đợi và siêu dữ liệu việc.
 
-## 3. Thành phần và cấu trúc mã
+---
 
-| Thành phần | Trách nhiệm |
+## 3. Thành phần và cấu trúc mã nguồn
+
+Mã nguồn được phân tách theo các trách nhiệm rõ ràng:
+
+| Thành phần | Trách nhiệm chính |
 |---|---|
-| `cds/app.py` | Tạo ứng dụng FastAPI, xác thực, route API, khởi tạo DB/worker theo vai trò và phục vụ web tĩnh |
-| `cds/cli.py` | Lệnh `serve`, `create-user`, `key create|list|revoke`, `init-db` |
-| `cds/db.py` | Kết nối PostgreSQL, khởi tạo schema và xác định thư mục dữ liệu/job |
-| `cds/worker.py` | Lấy job đã xếp hàng, chạy tiến trình con, cập nhật trạng thái và ghi log |
-| `cds/algorithm/` | Phân tích ảnh UAV và xuất tệp kết quả |
-| `cds/flycam/` | Phân tích ảnh flycam; có thể dùng detector ONNX nếu được cấu hình |
-| `client/` | Client gọi API |
-| `web/` | Giao diện tĩnh HTML/CSS/JavaScript dùng API |
+| `cds/app.py` | Điểm vào ứng dụng FastAPI, xử lý định tuyến HTTP, xác thực cookie/Bearer, phục vụ tài nguyên web tĩnh và quản lý vòng đời ứng dụng |
+| `cds/cli.py` | Giao diện dòng lệnh `cds`: `serve`, `create-user`, `key`, `init-db` |
+| `cds/db.py` | Quản lý kết nối PostgreSQL qua `psycopg`, khởi tạo schema và thực thi hàm dọn dẹp dữ liệu `purge()` |
+| `cds/worker.py` | Vòng lặp lấy việc từ hàng đợi CSDL, cô lập việc thực thi vào tiến trình con độc lập và cập nhật tiến độ |
+| `cds/algorithm/` | Thuật toán đối soát cặp ảnh UAV trực giao, phân tích hồi quy 4 lớp và xuất bộ sản phẩm bản đồ/báo cáo |
+| `cds/flycam/` | Thuật toán đối soát ảnh flycam không tọa độ, phát hiện tăng/mất cây và xuất thống kê |
+| `cds/sentinel2/` | Tích hợp viễn thám Sentinel-2: chọn cặp cảnh tối ưu quang học và mực triều, phân loại Random Forest, xuất dữ liệu vector đa định dạng (GPKG, SHP, KML/KMZ, GeoJSON) |
+| `cds/secrets.py` | Cơ chế mã hóa và giải mã khóa Google Earth Engine Service Account của người dùng |
+| `cds/data/` | Dữ liệu tĩnh phục vụ tra cứu địa giới 63 tỉnh/thành phố và quận/huyện |
+| `client/` | Thư viện client Python độc lập (`cds_client.py`) sử dụng thuần thư viện chuẩn |
+| `web/` | Giao diện người dùng Web SPA (HTML5, Tailwind CSS, JavaScript thuần) |
 
-Không có mô-đun quét thư mục inbox, liên kết tài khoản TBU, đồng bộ địa giới hoặc xử lý Sentinel-2.
+---
 
-## 4. Tiến trình và khởi động
+## 4. Quá trình vận hành và Vai trò tiến trình (Process Roles)
 
-Lệnh `cds serve` khởi động ứng dụng FastAPI bằng Uvicorn, mặc định ở `127.0.0.1:8765`. `--host`, `--port` và `--role` có thể đặt trên dòng lệnh. Ứng dụng khởi tạo schema khi bắt đầu.
+Lệnh `cds serve` khởi động máy chủ ASGI (Uvicorn). Hệ thống hỗ trợ phân tách vai trò qua tham số `--role`:
 
-| `--role` | Hành vi |
+| Vai trò (`--role`) | Chức năng thực hiện |
 |---|---|
-| `all` | Chạy API/web và khởi chạy worker; mặc định |
-| `api` | Chạy API/web, không khởi chạy worker |
-| `worker` | Chạy API/web và khởi chạy worker |
+| `all` (Mặc định) | Chạy đồng thời cả API Server phục vụ người dùng và Worker xử lý việc nền trong cùng một tiến trình |
+| `api` | Chỉ chạy API Server phục vụ yêu cầu HTTP và giao diện web, không chạy worker xử lý tính toán |
+| `worker` | Chạy worker liên tục kiểm tra hàng đợi CSDL để thực thi việc nền |
 
-Vai trò chỉ quyết định việc ứng dụng có khởi chạy worker hay không; kể cả `worker`, tiến trình `cds serve` vẫn mở API. Chạy nhiều bản sao vai trò worker không tạo giới hạn đồng thời chung ngoài cơ chế claim job trong PostgreSQL.
+Trong môi trường container Docker chuẩn, cấu hình mặc định sử dụng `--role all` để triển khai một lệnh duy nhất. Trong các mô hình mở rộng quy mô lớn, có thể chạy riêng container API và các container Worker độc lập cùng trỏ về một cơ sở dữ liệu PostgreSQL chung.
 
-## 5. Luồng job
+---
 
-1. Client tạo job qua `POST /api/jobs`; job chờ ảnh ở trạng thái `waiting_images`.
-2. Ảnh UAV được tải theo vai trò `before`/`after`; flycam nhận ảnh theo số thứ tự. Hệ thống giới hạn mỗi ảnh 4 GB.
-3. Client gọi `POST /api/jobs/{job_id}/submit`; job đủ ảnh được đưa vào hàng đợi PostgreSQL.
-4. Worker claim một job bằng khóa hàng (`FOR UPDATE SKIP LOCKED`), cập nhật trạng thái và chạy thuật toán trong tiến trình con.
-5. Worker lưu trạng thái, kết quả và tệp. Job `done` sẽ được dọn thư mục `in/`; job `failed` giữ ảnh đầu vào để phục vụ điều tra.
-6. Giới hạn chạy mỗi job là 120 phút. Khi quá hạn, worker dừng tiến trình con và đánh dấu job `failed`.
+## 5. Vòng đời và Luồng xử lý việc (Job Workflow)
 
-Trạng thái sử dụng: `waiting_images`, `submitted`, `queued`, `running`, `done`, `failed`. Dữ liệu hàng đợi nằm trong DB; tính phục hồi sau khi khởi động lại cần được kiểm chứng bằng ca kiểm thử tương ứng.
+### 5.1 Luồng xử lý việc UAV và Flycam
+1. **Khởi tạo**: Người dùng tạo việc qua `POST /api/jobs`, hệ thống cấp mã định danh `job_id` ở trạng thái `waiting_images`.
+2. **Tải dữ liệu**: Ảnh được truyền trực tiếp qua `PUT /api/jobs/{job_id}/images/{role}` vào thư mục tạm `in/`.
+3. **Xếp hàng**: Người dùng gọi `POST /api/jobs/{job_id}/submit`. Khi đủ điều kiện ảnh, job chuyển sang trạng thái `queued`.
+4. **Nhận việc (Claim)**: Worker sử dụng câu lệnh `SELECT ... FOR UPDATE SKIP LOCKED` để nhận độc quyền một job, chuyển trạng thái sang `running`.
+5. **Thực thi cô lập**: Worker khởi chạy một tiến trình con riêng biệt (`multiprocessing.Process`) để chạy thuật toán tính toán nhằm tránh rò rỉ bộ nhớ và đảm bảo an toàn tiến trình chính.
+6. **Hoàn tất và xuất kết quả**: Kết quả phân tích được lưu vào thư mục `out/`, cập nhật kết quả tóm tắt vào trường `result` và chuyển trạng thái sang `done`. Các tệp tạm trong `in/` được tự động thu dọn.
+7. **Bảo vệ thời gian chạy**: Mỗi job bị giới hạn thời gian chạy tối đa 120 phút. Quá thời hạn trên, worker sẽ tự động ngắt tiến trình con và đánh dấu `failed`.
 
-## 6. Xác thực và quyền
+### 5.2 Luồng xử lý viễn thám Sentinel-2
+1. **Tra cứu & Chọn cặp cảnh**: Người dùng nhập vùng nghiên cứu (AOI), ngày mục tiêu và ngưỡng mây. Hệ thống gọi `GET /api/sentinel2/pair` để tìm kiếm cặp cảnh cùng mùa tối ưu nhất (thỏa mãn mây thấp và mực triều thuộc 30% thấp nhất).
+2. **Khởi tạo & Tự động xếp hàng**: Job Sentinel-2 được tạo và tự động chuyển sang `queued`.
+3. **Thực thi trên Cloud**: Worker giải mã khóa Earth Engine của người dùng, kết nối Google Earth Engine API, thực hiện lọc ảnh, phân loại lớp phủ bằng mô hình Random Forest (500 cây quyết định) huấn luyện từ tập mẫu thực địa.
+4. **Trích xuất Vector & Bản đồ**: Tải dữ liệu phân loại và chuyển đổi thành các định dạng vector: GeoPackage (`.gpkg`), Shapefile (`.shp`), KML/KMZ, GeoJSON, CSV và ảnh bản đồ PNG.
 
-- Tài khoản được quản trị tạo bằng `cds create-user`; không có API tự đăng ký.
-- Đăng nhập tạo cookie phiên `HttpOnly`, `SameSite=Lax`; khi cấu hình HTTPS cookie có `Secure`.
-- Khóa API gửi qua `Authorization: Bearer`. Cơ sở dữ liệu lưu hash, khóa bí mật chỉ được trả một lần lúc tạo. Mỗi tài khoản có tối đa 10 khóa đang hoạt động.
-- Khóa Bearer có quyền của tài khoản nhưng không được dùng để quản lý khóa hay đổi mật khẩu; các thao tác đó yêu cầu cookie phiên.
-- Chủ job và quản trị được xóa job; job đang chạy không thể xóa.
-- Đăng nhập bị giới hạn: sau 5 lần sai trong 15 phút theo tên đăng nhập chuẩn hóa và IP, lần tiếp theo trả `429`.
-- Đổi mật khẩu yêu cầu mật khẩu hiện tại; mật khẩu mới 12–128 ký tự, phải khác mật khẩu cũ. Sau đổi, các phiên hiện có bị xóa.
+---
 
-## 7. Dữ liệu và API
+## 6. Kiến trúc Bảo mật và Quyền hạn
 
-API hiện có các nhóm route:
+Hệ thống được thiết kế theo các nguyên tắc bảo mật phòng thủ chiều sâu (Defense-in-Depth):
 
-| Nhóm | Chức năng |
-|---|---|
-| `/api/health` | Kiểm tra dịch vụ |
-| `/api/auth/*` | Đăng nhập, đăng xuất, xem tài khoản, đổi mật khẩu |
-| `/api/keys` | Tạo, liệt kê và thu hồi khóa API |
-| `/api/jobs` | Tạo, liệt kê, xem, xóa job; tải ảnh, submit và tải tệp kết quả |
+### 6.1 Xác thực và Phiên làm việc
+- Mật khẩu người dùng được băm bằng thuật toán **Argon2id** với tham số an toàn cao.
+- Phiên đăng nhập web sử dụng cookie `cds_session` với các cờ `HttpOnly`, `SameSite=Lax` và tự động kích hoạt `Secure` khi phát hiện HTTPS.
+- Phòng chống tấn công dò mật khẩu (Brute-force): Giới hạn 5 lần đăng nhập thất bại trong 15 phút trên mỗi cặp `(username, IP)`.
 
-Chi tiết request/response và lỗi nằm trong [API Specification](api-specification.md). API dùng tên trường tiếng Anh `snake_case`; lỗi có dạng `{"error": "..."}` với thông báo tiếng Việt.
+### 6.2 Quản lý Khóa API máy trạm
+- Khóa bí mật (`secret`) chỉ được hiển thị **duy nhất một lần** cho người tạo.
+- Cơ sở dữ liệu chỉ lưu trữ mã băm SHA-256 (`key_hash`) và tiền tố nhận dạng 8 ký tự (`prefix`).
+- Khóa Bearer API bị ngăn chặn thực hiện các thao tác quản trị nhạy cảm (đổi mật khẩu, cấp/thu hồi khóa API).
 
-Job và metadata được lưu trong PostgreSQL. Ảnh tải lên và kết quả được lưu trong thư mục dữ liệu theo job; xóa job xóa bản ghi liên quan và thử dọn thư mục đó. Không có thư viện ảnh máy chủ hay danh mục tỉnh/huyện.
+### 6.3 Cô lập Bí mật Earth Engine theo Người dùng
+- Thông tin tài khoản dịch vụ Google Earth Engine của người dùng được mã hóa đối xứng bằng thuật toán **Fernet (AES-128-CBC + HMAC-SHA256)**.
+- Khóa mã hóa được dẫn xuất riêng biệt cho từng người dùng bằng thuật toán **HKDF SHA-256** kết hợp giữa khóa chủ máy chủ (`CDS_SECRETS_KEY`) và định danh người dùng (`user_id`).
+- Hệ thống **tuyệt đối không bao giờ** trả lại nội dung khóa qua API sau khi đã lưu.
 
-## 8. Thuật toán và giới hạn
+---
 
-- **UAV:** so sánh hai ảnh có tọa độ, đưa về lưới chung, phân lớp biến động và xuất các tệp raster/vector/báo cáo theo mã hiện có. Giới hạn mặc định là 16 triệu ô; `CDS_SO_O_TOI_DA` cấu hình ngưỡng, còn VPS dự kiến dùng 4 triệu ô.
-- **Flycam:** xử lý ảnh không tọa độ, xuất PNG và JSON theo từng ảnh cùng thống kê. Đây không phải phép đo diện tích thực địa.
-- **Độ chính xác:** hồi quy bốn lớp trên dữ liệu giả lập dùng để phát hiện thay đổi giữa các phiên bản; chưa chứng minh độ chính xác trên dữ liệu thật.
+## 7. Chính sách Quản trị Dữ liệu (Retention Policy)
 
-## 9. Lỗi, nhật ký và cấu hình
-
-Lỗi HTTP được trả dưới dạng JSON với trường `error`. Worker ghi lỗi và traceback qua logger; khi chạy bằng cấu hình triển khai, đầu ra tiến trình được chuyển vào nhật ký máy chủ. Cấu hình kết nối DB, thư mục dữ liệu, giới hạn thuật toán và detector đọc từ cấu hình/môi trường theo mã hiện tại; xem [Runbook](runbook.md).
-
-## 10. Các điểm chưa kiểm chứng
-
-| Điểm | Trạng thái |
-|---|---|
-| Độ chính xác UAV/flycam trên ảnh thực địa có nhãn chuẩn | Chưa kiểm chứng |
-| Thời lượng và bộ nhớ trên VPS mục tiêu | Chưa kiểm chứng |
-| Phục hồi job khi khởi động lại, chạy nhiều worker và tranh chấp claim | Cần chạy ca tích hợp trong [Test Cases](test-cases.md) |
-| Trang đổi mật khẩu trên trình duyệt | Cần kiểm chứng end-to-end |
+Hệ thống quản trị vòng đời tệp việc tự động qua hàm `purge()` trong `cds/db.py`:
+- **Việc thông thường**: Tự động dọn dẹp sau **7 ngày** kể từ khi hoàn thành (`finished_at`).
+- **Việc được đánh dấu "Lưu" (`saved_at`)**: Được bảo vệ lưu trữ an toàn trong vòng **30 ngày**.
+- **Việc bị "Xóa mềm" (`archived_at`)**: Ngay lập tức ẩn khỏi giao diện người dùng và tự động xóa sạch vĩnh viễn trên đĩa sau **7 ngày**.
