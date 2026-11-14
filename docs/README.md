@@ -9,6 +9,7 @@ Hệ thống tài liệu kỹ thuật, kiến trúc, thuật toán, hướng d�
 | Tài liệu | Đối tượng | Mô tả nội dung |
 |---|---|---|
 | **[huong-dan-cai-dat.md](huong-dan-cai-dat.md)** | Quản trị viên, DevOps | Hướng dẫn cài đặt trọn gói hệ thống bằng Docker Compose (3 bước) hoặc cài đặt trực tiếp trên máy chủ với Python 3.12, `uv` và PostGIS. |
+| **[huong-dan-quan-tri.md](huong-dan-quan-tri.md)** | Quản trị viên | Tài khoản, khóa API, khóa Earth Engine từng người, `CDS_SECRETS_KEY`, lưu việc 7/30 ngày, dung lượng, sự cố thường gặp. |
 | **[trien-khai-vps.md](trien-khai-vps.md)** | DevOps, Quản trị hệ thống | Hướng dẫn triển khai chuẩn hóa trên Windows Server: Scheduled Task `CDSWeb`, tài khoản dịch vụ hạn chế `cdsapp`, Reverse Proxy HTTPS với Caddy và thiết lập tường lửa. |
 | **[ci.md](ci.md)** | DevOps, Lập trình viên | Đặc tả quy trình CI/CD trên GitHub Actions với đầy đủ 6 jobs tự động: `lint`, `test` (216 tests), `security`, `api-contract`, `docker` và `build`. |
 
