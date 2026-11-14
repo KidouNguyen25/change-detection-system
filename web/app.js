@@ -1,7 +1,7 @@
 import * as api from './api.js';
 
 const app = document.getElementById('app');
-const BG = '<img class="bg" alt="" src="assets/nen-toi.jpg"><div class="bg-globe" aria-hidden="true"></div>';
+const BG = '<img class="bg" alt="Cảnh quan rừng ngập mặn Thái Bình" src="assets/thai-binh-bg.png"><div class="bg-globe" aria-hidden="true"></div>';
 const TYPES = { uav: 'UAV', flycam: 'Flycam', sentinel2: 'Sentinel-2' };
 const CLASSES = [
   { id: '1', name: 'Tăng cây', sub: 'Xanh lên trên nền trống, bùn, lỗ tán' },
