@@ -19,7 +19,7 @@ Bản đầu cần tra ngày có ảnh, tính biến động NDVI và hiện b�
 
 - Phụ thuộc hạn mức của Google Cloud project.
 - Ranh giới hành chính lấy từ nguồn công khai bản cũ, có thể không khớp 34 tỉnh, nên phải hiện cảnh báo.
-- Nội dung thầy muốn "điều chỉnh" chưa rõ, nên phần này có thể phải sửa.
+- Nội dung người hướng dẫn muốn "điều chỉnh" chưa rõ, nên phần này có thể phải sửa.
 
 ## Phương án đã loại
 
