@@ -59,6 +59,10 @@ def connect() -> psycopg.Connection:
     return psycopg.connect(dsn, row_factory=dict_row, connect_timeout=5)
 
 
-def init_db() -> None:
+def init_db() -> str:
     with connect() as conn:
         conn.execute(SCHEMA.read_text(encoding="utf-8"))
+        info = conn.info
+        host = info.host or "localhost"
+        port = f":{info.port}" if info.port else ""
+        return f"{host}{port}/{info.dbname}"

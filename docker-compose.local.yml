@@ -1,5 +1,7 @@
+# Override cho local preview: cho phép upload khóa EE qua HTTP.
+# Dùng: docker compose -f docker-compose.yml -f docker-compose.local.yml up -d
+# Khóa CDS_SECRETS_KEY do entrypoint tự sinh và lưu trong volume cds-secrets nếu không đặt.
 services:
   app:
     environment:
-      CDS_SECRETS_KEY: ${CDS_SECRETS_KEY:?set CDS_SECRETS_KEY}
       CDS_ALLOW_INSECURE_SECRETS: "1"
