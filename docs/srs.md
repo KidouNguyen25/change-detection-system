@@ -13,7 +13,7 @@
 | Toan Nguyen | 2026-11-09 | Chốt phạm vi bản đầu: tài khoản riêng, subdomain, PostGIS, flycam, Sentinel-2 | 0.3 |
 | Toan Nguyen | 2026-11-09 | Bổ sung yêu cầu bảo mật NFR-19 đến NFR-28 theo tài liệu Security | 0.4 |
 | Nhóm phát triển | 2026-11-10 | Cập nhật theo mã: UAV, flycam, API, khóa API và tài khoản | 0.5 |
-| Aegis | 2026-11-12 | Bổ sung Sentinel-2 vào phạm vi: chọn cảnh tùy chỉnh ngưỡng mây, khóa EE từng người dùng, xuất vector SHP/CSV/TXT/KML-KMZ, yêu cầu bảo mật | 0.6 |
+| Kiểm thử | 2026-11-12 | Bổ sung Sentinel-2 vào phạm vi: chọn cảnh tùy chỉnh ngưỡng mây, khóa EE từng người dùng, xuất vector SHP/CSV/TXT/KML-KMZ, yêu cầu bảo mật | 0.6 |
 | Nhóm tác giả | 2026-11-15 | Bản 1.0.0 bàn giao: hỗ trợ đầy đủ 3 luồng UAV, Flycam, Sentinel-2; tích hợp danh mục địa giới 63 tỉnh/thành; chính sách lưu việc 30 ngày / dọn 7 ngày; cô lập bí mật Earth Engine; gỡ bỏ toàn bộ liên kết phụ thuộc bên ngoài | 1.0.0 |
 
 ## Mục lục (Table of Contents)
