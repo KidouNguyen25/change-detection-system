@@ -9,3 +9,10 @@ docs
 tests_cds
 client
 tools
+# Không cho bí mật vào image
+.env
+.env.*
+*.pem
+*.key
+*-service-account.json
+secrets/
