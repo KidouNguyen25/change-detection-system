@@ -123,7 +123,38 @@ vị 99,8% của từng băng, đọc trên ảnh thu nhỏ tối đa 2048 cột
 12. **Xuất kết quả.** `xuat_tat_ca` ghi raster, đa giác, bảng, JSON, ảnh xem,
     bản đồ và gói ZIP vào thư mục `out`.
 
-### 2.4. Output
+### 2.4. Bảng tham số UAV mặc định
+
+Các giá trị dưới đây lấy trực tiếp từ `THAM_SO_MAC_DINH`. Chỉ
+`dien_tich_toi_thieu_m2` nhận từ API; tham số này ghi đè bằng `min_area_m2`.
+
+| Tham số | Giá trị | Vai trò |
+|---|---:|---|
+| `do_phan_giai_m` | `0.25` | Kích thước ô phân tích mong muốn (m) |
+| `so_o_toi_da` | `16_000_000` | Giới hạn số ô; đổi bằng `CDS_SO_O_TOI_DA` |
+| `dien_tich_toi_thieu_m2` | `50.0` | Diện tích thay đổi tối thiểu |
+| `k_thap`, `k_cao` | `1.2`, `2.0` | Ngưỡng thấp/cao hysteresis |
+| `lam_tron_o` | `0.7` | Sigma làm trơn vector thay đổi (ô) |
+| `san_xanh`, `san_a`, `san_b`, `san_L` | `0.8`, `1.0`, `1.0`, `2.0` | Sàn nhiễu cho đặc trưng |
+| `san_nham_ti_le` | `0.115` | Sàn nhiễu độ nhám theo độ lệch tán |
+| `xanh_toi_thieu` | `1.0` | Độ xanh thay đổi tối thiểu |
+| `ti_le_thuc_vat` | `0.3` | Tỷ lệ thực vật tối thiểu trong vùng |
+| `ban_kinh_dong_o` | `2` | Bán kính đóng hình thái |
+| `nguong_cat_vien` | `0.6` | Ngưỡng giữ viền thay đổi |
+| `ban_kinh_vien_o` | `2` | Bán kính kiểm tra viền |
+| `lo_toi_da_m2` | `5.0` | Lỗ nhỏ hơn giá trị này được lấp |
+| `ban_kinh_dac_trung_o` | `3.5` | Sigma đặc trưng vùng |
+| `nguong_nham_ti_le` | `0.385` | Tỷ lệ độ nhám dùng gán lớp |
+| `nguong_z` | `0.5` | Ngưỡng thay đổi L* + b* |
+| `bien_xanh` | `1.0` | Biên xác định có tán |
+| `uu_the_vung` | `1.0` | Tỷ lệ ưu thế lớp trong vùng |
+| `ban_kinh_dong_nhat_o` | `1.5` | Sigma lọc lớp cuối |
+| `dang_ky` | `True` | Bật đăng ký hình học |
+| `chuan_hoa` | `True` | Bật chuẩn hóa bức xạ hai vòng |
+| `doi_xanh_lop3` | `2.5` | Độ xanh tối thiểu cho lớp 3 |
+| `sigma_sang_m` | `10.0` | Sigma sửa sáng cục bộ (m) |
+
+### 2.5. Output
 
 `bao_cao.json` có các trường:
 
@@ -140,21 +171,25 @@ Các tệp kết quả UAV:
   NoData `255`, có bảng màu.
 - `bien_dong.shp`, `.shx`, `.dbf`, `.prj`, `.cpg`: đa giác liên thông 4 của
   lớp 1–3. Trường SHP là `CLASS`, `CLASS_NAME`, `AREA_M2`.
+- `change_polygons.gpkg`: tệp vector chuẩn GeoPackage OGC chứa đầy đủ các lớp
+  đa giác biến động, hỗ trợ mở trực tiếp trên QGIS và ArcGIS.
 - `dien_tich.csv`: `class`, `class_name`, `area_m2`, `area_ha`.
 - `danh_sach_vung.csv`: `id`, `class`, `area_m2`, `centroid_lon`,
   `centroid_lat`.
 - `bao_cao.json`: thống kê tổng hợp ở trên.
+- `bao_cao_nhanh.pdf`: báo cáo kết quả tóm tắt trực quan định dạng PDF.
 - `ban_do_bien_dong.png`: bản đồ nền ảnh sau, lớp màu, chú giải diện tích,
   thước tỷ lệ, mũi tên bắc, CRS và phiên bản thuật toán.
+- `preview_matrix.png`: ảnh ma trận tổng hợp ảnh trước, ảnh sau và lớp phủ.
 - `xem_anh_truoc.jpg`, `xem_anh_sau.jpg`: ảnh thu nhỏ để xem trên web.
 - `xem_lop_phu.png`: lớp phủ RGBA trong suốt.
-- `ket_qua.zip`: gồm SHP, TIF, hai CSV, JSON và bản đồ PNG.
+- `ket_qua.zip`: gồm SHP, GPKG, TIF, hai CSV, JSON, PDF và bản đồ PNG.
 
 API trả `areas`, trạng thái, tiến độ, bước hiện tại, cảnh báo, metadata và danh
 sách tệp. Ảnh trước/sau hiển thị bằng `xem_anh_truoc.jpg` và
 `xem_anh_sau.jpg`; bộ chọn ảnh trên UI dùng `aria-pressed` để đổi ảnh đang xem.
 
-### 2.5. Lỗi thường gặp
+### 2.6. Lỗi thường gặp
 
 - Không mở được ảnh, thiếu băng, thiếu CRS hoặc transform chưa nắn.
 - Hai ảnh không chồng lấp, phần giao nhỏ hơn `40 x 40` ô hoặc có dưới `1000`
