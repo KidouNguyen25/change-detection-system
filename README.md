@@ -1,89 +1,140 @@
-# Hệ thống biến động
+# Change Detection System (CDS)
 
-Dịch vụ tính vùng biến động cây từ ảnh UAV, ảnh flycam và Sentinel-2. Kết quả gồm bản đồ, SHP và báo cáo diện tích. Hệ thống chạy độc lập với QGIS, trên Windows và Linux.
+Hệ thống phát hiện biến động bề mặt đất (Change Detection System - CDS) phiên bản **1.0.0**.
 
-> **Trạng thái:** bản 0.2.0 chạy được: UAV 4 lớp, flycam, khóa API, client dòng lệnh, web. Sentinel-2 chưa có, để trống cho người phát triển sau. Thuật toán chưa kiểm trên dữ liệu thật. Xem [Trạng thái dự án](docs/trang-thai-du-an.md). Bản 1.0.0 dự kiến ngày 2026-11-12.
->
-> Repo vẫn còn plugin QGIS `ndvi_change` cho đến khi được gỡ theo [ADR-0012](docs/adr/0012-go-plugin-qgis.md). Tài liệu của plugin nằm trong tag `v0.1.2`.
+Dịch vụ độc lập cung cấp các thuật toán tính toán và phân tích biến động bề mặt đất, thảm thực vật và rừng ngập mặn từ đa nguồn dữ liệu ảnh: ảnh UAV độ phân giải cao có tọa độ, chùm ảnh chụp từ thiết bị bay Flycam không tọa độ và ảnh viễn thám vệ tinh Sentinel-2 tích hợp Google Earth Engine.
 
-## Chức năng
+Kết quả phân tích được số hóa tự động thành các lớp bản đồ chuyên đề GeoTIFF, định dạng vector chuẩn OGC GeoPackage/Shapefile, báo cáo tóm tắt PDF và gói dữ liệu tổng hợp ZIP.
 
-| Nguồn | Đầu vào | Kết quả |
-|---|---|---|
-| UAV | 2 ảnh có tọa độ của 2 thời kỳ | SHP, raster, bản đồ, báo cáo diện tích |
-| Flycam | Nhiều ảnh không tọa độ, xử lý từng ảnh | Phủ xanh, mật độ tương đối, khung bao tán gần ống kính (PNG, JSON). Xem `docs/flycam-nhan-dien.md` |
-| Sentinel-2 | Vùng tính và 2 khoảng thời gian | Chưa có (thiết kế trong SRS) |
+---
 
-Các lớp biến động:
+## 1. Năng lực xử lý chính
 
-| Mã | Lớp | `THAY_DOI` |
-|---|---|---|
-| 0 | Không thay đổi | 0 |
-| 1 | Tăng cây | 1 |
-| 2 | Mất cây | 1 |
-| 3 | Thay đổi trên tán cũ | 1 |
+| Nguồn ảnh | Dữ liệu đầu vào | Phương pháp xử lý | Định dạng kết quả xuất |
+|---|---|---|---|
+| **UAV (Trắc địa)** | Cặp ảnh GeoTIFF RGB có tọa độ GIS (hệ mét hoặc WGS84) | Chuẩn hóa bức xạ 2 vòng, đăng ký hình học, sửa sáng cục bộ và phân loại 4 lớp biến động | GeoPackage (`.gpkg`), Shapefile (`.shp`), GeoTIFF (`.tif`), Báo cáo PDF, PNG bản đồ, CSV |
+| **Flycam** | Một hoặc nhiều ảnh chụp (JPEG/PNG/TIFF) không gắn tọa độ | Trích xuất đặc trưng điểm, căn khớp ảnh cục bộ, tính tỷ lệ phủ xanh và phân tích theo pixel | Ảnh ghép bản đồ mật độ PNG, báo cáo thống kê JSON |
+| **Sentinel-2** | Tọa độ vùng quan tâm (AOI) và cặp mốc thời gian | Lọc mây quang học Cloud Score+ ($\ge 0.60$), lọc chu kỳ triều rút ($\le 30\%$) trong $\pm 60$ ngày từ mô hình hải văn, phân loại Random Forest | GeoJSON, Shapefile, KML, KMZ, PNG xem trước, CSV diện tích (ha) |
 
-Thay đổi nhỏ hơn 50 m² không được xét. Hệ thống không đánh giá sinh trưởng tốt hay xấu.
+### 4 lớp biến động bề mặt đất (UAV):
+- **Lớp 1:** Tăng thực vật (từ đất trống/nước sang có tán cây xanh).
+- **Lớp 2:** Mất thực vật (từ có tán xanh sang mất tán và mất kết cấu).
+- **Lớp 3:** Biến động trên tán cũ / thực vật khác (sinh trưởng hoặc suy giảm độ xanh nhưng còn kết cấu thảm).
+- **Lớp 0:** Không thay đổi.
 
-## Bắt đầu nhanh
+---
 
-Cần Python 3.12, [`uv`](https://docs.astral.sh/uv/) và Docker Compose.
+## 2. Bắt đầu nhanh trong 3 bước với Docker (Khuyến nghị)
 
+Chỉ cần cài đặt sẵn **Git** và **Docker** (kèm Docker Compose v2):
+
+### Bước 1: Sao chép kho mã nguồn
 ```bash
-uv sync
+git clone https://github.com/KidouNguyen25/change-detection-system.git
+cd change-detection-system
 ```
 
+### Bước 2: Thiết lập tệp cấu hình môi trường
+Sao chép `.env.example` thành `.env` (có thể điều chỉnh cổng `CDS_APP_PORT`, `CDS_DB_PORT` và tài khoản quản trị nếu cần):
 ```bash
+# Trên Linux / macOS:
+cp .env.example .env
+
+# Trên Windows (PowerShell):
+Copy-Item .env.example .env
+```
+
+### Bước 3: Khởi chạy hệ thống
+```bash
+docker compose up -d --build
+```
+
+Mở trình duyệt truy cập giao diện ứng dụng tại:
+```text
+http://localhost:8765/
+```
+Đăng nhập bằng tài khoản quản trị viên được thiết lập trong `.env` (`admin` / mật khẩu cấu hình).
+
+Kiểm tra trạng thái sức khỏe dịch vụ qua API:
+```bash
+curl http://localhost:8765/api/health
+```
+
+---
+
+## 3. Khởi chạy môi trường phát triển (Python + uv)
+
+Nếu muốn phát triển hoặc chạy trực tiếp trên máy chủ không qua Docker:
+
+```bash
+# 1. Cài đặt các gói phụ thuộc (kèm hỗ trợ Google Earth Engine)
+uv sync --extra earth-engine
+
+# 2. Khởi động dịch vụ PostGIS nền
 docker compose up -d db
-```
 
-```bash
+# 3. Khởi tạo cơ sở dữ liệu
 uv run cds init-db
-```
 
-```bash
-uv run cds create-user quantri --admin
-```
+# 4. Tạo tài khoản quản trị viên ban đầu
+uv run cds create-user admin --admin
 
-```bash
+# 5. Khởi chạy máy chủ API và Worker
 uv run cds serve --role all
 ```
 
-Mở `http://127.0.0.1:8765/`. Cấu hình và vận hành: [Runbook](docs/runbook.md). Chạy trên VPS Windows: [Triển khai VPS](docs/trien-khai-vps.md). Test: xem mục 6 của [Trạng thái dự án](docs/trang-thai-du-an.md).
-
-## Tài liệu
-
-| Tài liệu | Nội dung |
-|---|---|
-| [SRS](docs/srs.md) | Đặc tả yêu cầu phần mềm |
-| [SAD](docs/sad.md) | Kiến trúc phần mềm |
-| [ERD](docs/erd.md) | Mô hình dữ liệu |
-| [ADR](docs/adr/README.md) | Các quyết định kiến trúc |
-| [API Specification](docs/api-specification.md) | Đặc tả API |
-| [Trạng thái dự án](docs/trang-thai-du-an.md) | Đã có gì, kiểm chứng đến đâu, việc còn mở, yêu cầu từ thầy |
-| [Runbook](docs/runbook.md) | Cài đặt, vận hành, xử lý sự cố |
-| [Triển khai VPS](docs/trien-khai-vps.md) | Chạy, dừng, giám sát, bảo mật trên VPS Windows |
-| [Nhận diện flycam](docs/flycam-nhan-dien.md), [Huấn luyện flycam](docs/flycam-huan-luyen.md) | Đếm tán cây từ ảnh flycam, quy trình gán nhãn và huấn luyện |
-| [Security](docs/security.md) | Mối đe dọa, biện pháp bảo mật, xử lý sự cố |
-| [Test Plan](docs/test-plan.md) | Kế hoạch kiểm thử |
-| [Test Cases](docs/test-cases.md) | Các ca kiểm thử |
-| [CI](docs/ci.md) | Đặc tả pipeline |
-| [Release Note 1.0.0](docs/release-notes/1.0.0.md) | Nội dung phiên bản, bản dự thảo |
-| [PLAN](PLAN.md) | Kế hoạch và các quyết định |
-
-## Cấu trúc
-
-```text
-cds/             mã nguồn backend (app, worker, db, cli, algorithm, flycam)
-web/             giao diện web
-client/          client dòng lệnh và test
-tools/           đo thuật toán UAV, gán nhãn tán cây, huấn luyện Kaggle
-tests_cds/       kiểm thử backend
-docs/            tài liệu
-Dockerfile, docker-compose.yml   PostGIS và ứng dụng
-ndvi_change/, installer/, scripts/, tests/   plugin QGIS cũ (sẽ gỡ)
+Chạy toàn bộ 216 bài kiểm thử tự động để xác nhận môi trường:
+```bash
+uv run pytest tests_cds -q
 ```
 
-## Giới hạn hiện tại
+---
 
-Độ chính xác chưa được nghiệm thu trên dữ liệu thật. Các số liệu sai số hiện có đến từ dữ liệu giả lập. Ảnh tải lên chưa tự xóa sau khi tính, nên cần dọn việc cũ để khỏi đầy đĩa (xem [Runbook](docs/runbook.md)).
+## 4. Cấu trúc thư mục dự án
+
+```text
+cds/                 Mã nguồn lõi backend (FastAPI app, worker, database, cli)
+  algorithm/         Thuật toán phân tích biến động UAV và xuất kết quả
+  flycam/            Thuật toán khớp ảnh và xử lý ảnh Flycam không tọa độ
+  sentinel2/         Thuật toán tích hợp Google Earth Engine và mô hình triều
+web/                 Giao diện người dùng Web SPA (HTML5, Vanilla JavaScript, CSS)
+client/              Thư viện dòng lệnh client Python độc lập (cds_client.py)
+tests_cds/           Bộ 216 bài kiểm thử tự động (Unit, Integration, Security)
+du-lieu-mau/         Bộ dữ liệu mẫu chạy thử nghiệm (UAV, Flycam, Sentinel-2 offline)
+docs/                Hệ thống tài liệu kỹ thuật và hướng dẫn vận hành chi tiết
+Dockerfile           Đóng gói ứng dụng container hóa đa nền tảng
+docker-compose.yml   Cấu hình dịch vụ ứng dụng và cơ sở dữ liệu PostGIS
+```
+
+---
+
+## 5. Mục lục tài liệu kỹ thuật
+
+Toàn bộ tài liệu được biên soạn chi tiết bằng tiếng Việt trong thư mục `docs/`:
+
+| Tài liệu | Nội dung chi tiết |
+|---|---|
+| **[Hướng dẫn cài đặt](docs/huong-dan-cai-dat.md)** | Hướng dẫn triển khai Docker, cài đặt trực tiếp, cấu hình cổng và môi trường. |
+| **[Hướng dẫn vận hành](docs/van-hanh.md)** | Giám sát container, sao lưu/phục hồi CSDL, quản trị đĩa và Retention Policy. |
+| **[Sổ tay vận hành (Runbook)](docs/runbook.md)** | Hướng dẫn tác vụ hằng ngày, quản trị CLI, xử lý sự cố và quy trình nghiệm thu. |
+| **[Hướng dẫn phát triển](docs/huong-dan-phat-trien.md)** | Cấu trúc mã, luồng chạy test, quy ước Conventional Commits, thêm tính năng mới. |
+| **[Đặc tả API](docs/api-specification.md)** | Chi tiết 20 endpoints RESTful, request/response, mã lỗi và OpenAPI 3.1. |
+| **[Đặc tả kiến trúc (SAD)](docs/sad.md)** | Kiến trúc phần mềm Modular Monolith, phân tầng, mô hình hàng đợi Worker. |
+| **[Đặc tả yêu cầu (SRS)](docs/srs.md)** | Yêu cầu chức năng và phi chức năng chi tiết của hệ thống. |
+| **[Mô hình CSDL (ERD)](docs/erd.md)** | Sơ đồ Mermaid ERD 6 bảng, kiểu dữ liệu, quan hệ khóa ngoại và chỉ mục không gian. |
+| **[Đặc tả an toàn & bảo mật](docs/security.md)** | Mô hình STRIDE, Argon2id, mã hóa khóa GEE per-user qua Fernet/HKDF, Whitelist tải tệp. |
+| **[Thuật toán UAV & Flycam](docs/dac-ta-uav-flycam.md)** | Chi tiết toán học các bước xử lý ảnh UAV 4 lớp và thuật toán Flycam. |
+| **[Thuật toán Sentinel-2](docs/thuat-toan-sentinel2.md)** | Tích hợp Earth Engine, lọc mây Cloud Score+, mô hình triều Open-Meteo Marine. |
+| **[Đặc tả CI/CD](docs/ci.md)** | Pipeline GitHub Actions 6 jobs tự động hóa kiểm thử và kiểm tra chất lượng. |
+| **[Kế hoạch kiểm thử](docs/test-plan.md)** | Mục tiêu, phạm vi và chiến lược kiểm thử phần mềm. |
+| **[Danh mục ca kiểm thử](docs/test-cases.md)** | Chi tiết ma trận 216 ca kiểm thử tự động. |
+| **[Rủi ro và hạn chế](docs/ban-giao/rui-ro-va-han-che.md)** | Báo cáo các giới hạn kỹ thuật đã biết và khuyến cáo an toàn khi bàn giao. |
+| **[Trạng thái dự án](docs/trang-thai-du-an.md)** | Báo cáo trạng thái hiện thực thực tế của phiên bản 1.0.0. |
+| **[Ghi chú phát hành 1.0.0](docs/release-notes/1.0.0.md)** | Tổng kết tính năng và thông tin phiên bản phát hành 1.0.0. |
+| **[Quyết định kiến trúc (ADR)](docs/adr/README.md)** | Tổng hợp các biên bản ghi nhận quyết định kiến trúc từ 0001 đến 0013. |
+
+---
+
+## 6. Bản quyền
+
+Bản quyền thuộc về Nhóm tác giả. Mọi quyền được bảo lưu theo thông tin trong tệp `NOTICE`.
