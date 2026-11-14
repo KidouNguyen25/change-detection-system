@@ -7,7 +7,7 @@ Thư mục này chứa dữ liệu mẫu giả (synthetic) để chạy thử h�
 ```
 du-lieu-mau/
 ├── uav/                    # Ảnh UAV mẫu (GeoTIFF)
-│   ├── before.tif          # Ảnh trước (100x100 px, 3 bands, UTM 48N)
+│   ├── before.tif          # Ảnh trước (400x400 px, 3 bands, UTM 48N)
 │   └── after.tif           # Ảnh sau (có biến động thực tế)
 ├── flycam/                 # Ảnh Flycam mẫu (JPEG)
 │   ├── image1.jpg          # Vùng thực vật
@@ -18,16 +18,15 @@ du-lieu-mau/
 │   ├── sample_params_explicit_pair.json  # Chế độ chọn cặp cảnh cụ thể
 │   └── sample_aoi.geojson                # AOI mẫu vùng Thái Thủy
 ├── run_sample_jobs.py      # Script chạy việc thử UAV/Flycam qua API
-└── results/                # Thư mục kết quả (tự tạo khi chạy script)
 ```
 
 ## Mô tả dữ liệu
 
 ### UAV (uav/)
-- **before.tif** / **after.tif**: Hai ảnh GeoTIFF 100x100 pixel, 3 bands (RGB), EPSG:32648 (UTM 48N), độ phân giải 0.25m/pixel.
-- Vị trí: Vị trí giả lập ở khu vực Thái Thụy, Thái Bình (106.5° E, 20.5° N).
-- `after.tif` chứa 2 vùng biến động giả: mất cây (vùng 20x20 pixel) và tăng cây (vùng 15x15 pixel).
-- Kích thước: ~32-33 KB/file.
+- **before.tif** / **after.tif**: Hai ảnh GeoTIFF 400x400 pixel, 3 bands (RGB), EPSG:32648 (UTM 48N), độ phân giải 0.25m/pixel.
+- Vị trí giả lập gần Thái Thụy, Thái Bình, tọa độ UTM 48N (x=656000, y=2267100 là góc trên trái).
+- `after.tif` có một mảng mất cây (90x90 pixel) và ba tán cây mới.
+- Kích thước: khoảng 330 KB mỗi tệp. Sinh lại bằng `uv run python du-lieu-mau/tao_anh_uav_mau.py`.
 - CRS: EPSG:32648 (UTM Zone 48N), độ phân giải 0.25m/pixel.
 
 ### Flycam (flycam/)
@@ -49,41 +48,22 @@ Các tệp JSON mẫu để test API Sentinel-2 **không cần khóa Earth Engin
 Script này chạy tự động 2 việc mẫu (UAV và Flycam) qua API CDS.
 
 ### Yêu cầu
-- Server CDS đang chạy tại `http://127.0.0.1:8765` (hoặc URL trong `CDS_BASE_URL`).
+- Server CDS đang chạy tại `http://127.0.0.1:8765` (hoặc địa chỉ trong `CDS_URL`).
 - Database PostgreSQL đang chạy (cổng mặc định 5432).
 - Python 3.12+ với các gói: `requests`, `rasterio`, `Pillow`, `pytest`.
 
 ### Cách chạy
 
-```bash
-# 1. Khởi động server CDS (nếu chưa chạy)
-cd /path/to/change-detection-system
-uv run cds serve --role all
+Cần hệ thống đang chạy và một tài khoản (xem hướng dẫn cài đặt). Script chỉ dùng thư viện chuẩn của Python.
 
-# 2. Chạy script mẫu
-cd du-lieu-mau
-python run_sample_jobs.py
+```bash
+export CDS_URL=http://127.0.0.1:8765   # mặc định
+export CDS_USERNAME=<tên đăng nhập>
+export CDS_PASSWORD=<mật khẩu>
+python du-lieu-mau/run_sample_jobs.py
 ```
 
-Script sẽ:
-1. Tự tạo user test nếu chưa có.
-2. Đăng nhập.
-3. Tạo và chạy job UAV (upload before/after.tif, submit, chờ xong, tải kết quả).
-4. Tạo và chạy job Flycam (upload 3 ảnh, submit, chờ xong, tải kết quả).
-5. Lưu kết quả vào thư mục `results/`.
-
-### Biến môi trường tùy chọn
-```bash
-export CDS_BASE_URL=http://127.0.0.1:8765  # Mặc định
-export CDS_TEST_USER=my_test_user          # Tùy chọn
-export CDS_TEST_PASS=my_password           # Tùy chọn
-```
-
-## Kết quả mong đợi
-
-Sau khi chạy xong, thư mục `results/` sẽ chứa:
-- `uav_<job_id>/`: PNG bản đồ biến động, SHP, CSV, JSON thống kê.
-- `flycam_<job_id>/`: PNG phủ xanh, JSON thống kê, khung bao.
+Script đăng nhập, tạo việc UAV (hai ảnh trước/sau) và việc Flycam (ba ảnh), chờ xong và in trạng thái cùng danh sách tệp kết quả. Thoát với mã 0 khi cả hai việc xong. Tải kết quả bằng giao diện web hoặc `client/cds_client.py`.
 
 ## Chạy test tự động
 

@@ -26,14 +26,14 @@ def test_uav_sample_images():
     import rasterio
 
     with rasterio.open(before_path) as src:
-        assert src.width == 100
-        assert src.height == 100
+        assert src.width == 400
+        assert src.height == 400
         assert src.count == 3
         assert src.crs.to_epsg() == 32648
 
     with rasterio.open(after_path) as src:
-        assert src.width == 100
-        assert src.height == 100
+        assert src.width == 400
+        assert src.height == 400
         assert src.count == 3
         assert src.crs.to_epsg() == 32648
 
