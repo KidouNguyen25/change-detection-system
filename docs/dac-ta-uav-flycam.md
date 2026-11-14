@@ -171,19 +171,17 @@ Các tệp kết quả UAV:
   NoData `255`, có bảng màu.
 - `bien_dong.shp`, `.shx`, `.dbf`, `.prj`, `.cpg`: đa giác liên thông 4 của
   lớp 1–3. Trường SHP là `CLASS`, `CLASS_NAME`, `AREA_M2`.
-- `change_polygons.gpkg`: tệp vector chuẩn GeoPackage OGC chứa đầy đủ các lớp
-  đa giác biến động, hỗ trợ mở trực tiếp trên QGIS và ArcGIS.
 - `dien_tich.csv`: `class`, `class_name`, `area_m2`, `area_ha`.
 - `danh_sach_vung.csv`: `id`, `class`, `area_m2`, `centroid_lon`,
   `centroid_lat`.
 - `bao_cao.json`: thống kê tổng hợp ở trên.
-- `bao_cao_nhanh.pdf`: báo cáo kết quả tóm tắt trực quan định dạng PDF.
+- `bao_cao.html`: báo cáo HTML tóm tắt kết quả.
 - `ban_do_bien_dong.png`: bản đồ nền ảnh sau, lớp màu, chú giải diện tích,
   thước tỷ lệ, mũi tên bắc, CRS và phiên bản thuật toán.
-- `preview_matrix.png`: ảnh ma trận tổng hợp ảnh trước, ảnh sau và lớp phủ.
+- `ban_do_bien_dong.pdf`: bản đồ A4 ngang có chú giải diện tích và tỷ lệ.
 - `xem_anh_truoc.jpg`, `xem_anh_sau.jpg`: ảnh thu nhỏ để xem trên web.
 - `xem_lop_phu.png`: lớp phủ RGBA trong suốt.
-- `ket_qua.zip`: gồm SHP, GPKG, TIF, hai CSV, JSON, PDF và bản đồ PNG.
+- `ket_qua.zip`: gồm SHP, TIF, hai CSV, JSON, HTML, PDF và bản đồ PNG.
 
 API trả `areas`, trạng thái, tiến độ, bước hiện tại, cảnh báo, metadata và danh
 sách tệp. Ảnh trước/sau hiển thị bằng `xem_anh_truoc.jpg` và
