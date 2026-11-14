@@ -307,14 +307,14 @@ function jobRow(j) {
   const expiresAt = j.expires_at ? fmtDateTime(j.expires_at) : (j.status === 'done' ? (saved ? '—' : '7 ngày sau hoàn thành') : '—');
   const saveBtn = j.status === 'done' && !running
     ? saved
-      ? `<button type="button" class="sm-danger" data-unsave="${j.job_id}" data-name="${esc(j.name)}" title="Bỏ lưu (chuyển về 7 ngày)">Bỏ lưu</button>`
-      : `<button type="button" class="btn primary sm" data-save="${j.job_id}" data-name="${esc(j.name)}" title="Lưu (giữ 30 ngày)">Lưu</button>`
+      ? `<button type="button" class="btn small" data-unsave="${j.job_id}" data-name="${esc(j.name)}" title="Bỏ lưu (chuyển về 7 ngày)">Bỏ lưu</button>`
+      : `<button type="button" class="btn primary small" data-save="${j.job_id}" data-name="${esc(j.name)}" title="Lưu (giữ 30 ngày)">Lưu</button>`
     : '';
   const archiveBtn = !running
-    ? `<button type="button" class="sm-danger" data-del="${j.job_id}" data-name="${esc(j.name)}">Xóa</button>`
+    ? `<button type="button" class="btn sm-danger" data-del="${j.job_id}" data-name="${esc(j.name)}">Xóa</button>`
     : '';
   const savedBadge = saved ? `<span class="chip done" style="margin-left:6px">Đã lưu</span>` : '';
-  const expiresInfo = j.status === 'done' && !running ? `<span class="date" style="margin-left:8px" title="Hết hạn xóa">${esc(expiresAt)}</span>` : '';
+  const expiresInfo = j.status === 'done' && !running ? `<span class="date row-expire" title="Hết hạn xóa">${esc(expiresAt)}</span>` : '';
   return `<div class="row">
     <a class="name" href="#/jobs/${j.job_id}">${esc(j.name || 'Không tên')}</a>
     <span>${esc(TYPES[j.job_type] || j.job_type)}</span>
@@ -324,7 +324,7 @@ function jobRow(j) {
     <span>${esc((j.metadata && j.metadata.area_name) || '')}</span>
     <span class="date">${fmtDate(j.created_at)}</span>
     <span>${esc(j.created_by && j.created_by.username)}</span>
-    <span>${saveBtn}${archiveBtn}${expiresInfo}</span>
+    <span class="row-actions">${saveBtn}${archiveBtn}${expiresInfo}</span>
   </div>`;
 }
 
@@ -1791,8 +1791,8 @@ function renderJob(job) {
   const canDelete = job.status !== 'running';
   const saveBtn = done && !job.archived_at
     ? saved
-      ? `<button type="button" class="btn sm-danger" id="unsave" title="Bỏ lưu (chuyển về 7 ngày)">Bỏ lưu</button>`
-      : `<button type="button" class="btn primary sm" id="save" title="Lưu (giữ 30 ngày)">Lưu</button>`
+      ? `<button type="button" class="btn small" id="unsave" title="Bỏ lưu (chuyển về 7 ngày)">Bỏ lưu</button>`
+      : `<button type="button" class="btn primary small" id="save" title="Lưu (giữ 30 ngày)">Lưu</button>`
     : '';
   const archiveBtn = canDelete ? `<button type="button" class="btn danger" id="del">Xóa</button>` : '';
   const savedBadge = saved ? `<span class="chip done" style="margin-left:8px">Đã lưu</span>` : '';

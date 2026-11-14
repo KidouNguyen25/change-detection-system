@@ -88,7 +88,9 @@ input[type=range]:focus{box-shadow:none;background:transparent}
 .btn.small{height:32px;padding:0 13px;font-size:12px;border-radius:8px}
 .btn.danger,.btn.sm-danger{background:rgba(244,63,94,.12);border:1px solid rgba(255,107,107,.35);color:var(--danger);font-family:inherit;font-weight:600;box-shadow:none}
 .btn.danger:hover:not(:disabled),.btn.sm-danger:hover:not(:disabled){background:rgba(244,63,94,.22);border-color:rgba(255,107,107,.6)}
-.btn.sm-danger{height:30px;padding:0 11px;font-size:12px;border-radius:8px}
+.btn.sm-danger{height:32px;padding:0 13px;font-size:12px;border-radius:8px}
+.row-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.row-expire{flex-basis:100%}
 .link{font-size:13px;font-weight:600;color:var(--text);padding:6px 10px;border-radius:8px;transition:background-color .2s ease}
 .link:hover{background:var(--card)}
 
