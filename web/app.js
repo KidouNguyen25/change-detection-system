@@ -1892,15 +1892,15 @@ function renderJob(job) {
     if (!(await confirmDialog('Lưu trữ việc', `Lưu trữ việc "${job.name || 'Không tên'}"? Việc bị ẩn khỏi danh sách, dữ liệu được giữ 7 ngày rồi xóa hẳn.`, 'Lưu trữ'))) return;
     try { await api.deleteJob(id); go('#/jobs'); } catch (err) { alert(err.message); }
   };
-  const saveBtn = $('#save');
-  if (saveBtn) {
-    saveBtn.onclick = async () => {
+  const saveBtnEl = $('#save');
+  if (saveBtnEl) {
+    saveBtnEl.onclick = async () => {
       try { await api.saveJob(id); go('#/jobs/' + id); } catch (err) { alert(err.message); }
     };
   }
-  const unsaveBtn = $('#unsave');
-  if (unsaveBtn) {
-    unsaveBtn.onclick = async () => {
+  const unsaveBtnEl = $('#unsave');
+  if (unsaveBtnEl) {
+    unsaveBtnEl.onclick = async () => {
       try { await api.unsaveJob(id); go('#/jobs/' + id); } catch (err) { alert(err.message); }
     };
   }
