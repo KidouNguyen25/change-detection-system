@@ -51,7 +51,6 @@
 | Tệp | Đường dẫn | Ghi chú |
 |---|---|---|
 | `mau_huanluyen_nguong70_v2.geojson` | `cds/sentinel2/data/mau_huanluyen_nguong70_v2.geojson` | Đã liệt kê ở 2.1 |
-| `nen-toi.jpg` | `web/assets/nen-toi.jpg` | Ảnh nền cũ (242 KB), **có thể xóa** khi bàn giao vì đã thay bằng `thai-binh-dong-chau.jpg` |
 
 ---
 
