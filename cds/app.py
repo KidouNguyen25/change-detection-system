@@ -161,7 +161,6 @@ def user_json(u):
         "username": u["username"],
         "display_name": u["display_name"],
         "role": u["role"],
-        "tbu_link": None,
     }
 
 
