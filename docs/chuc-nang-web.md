@@ -22,7 +22,7 @@ Tài liệu này tổng hợp các chức năng hiện có trong mã nguồn gia
 | Xem danh sách việc: tên việc, loại (`UAV`, `Flycam`, `Sentinel-2`), trạng thái, khu vực, ngày tạo, người tạo | Đã có |
 | Bộ lọc theo tên việc, trạng thái, loại phân tích và chỉ xem **Việc của tôi** | Đã có |
 | Lưu việc (`Lưu` — giữ 30 ngày) và bỏ lưu (`Bỏ lưu` — chuyển về hạn 7 ngày), hiển thị nhãn **Đã lưu** và thời điểm hết hạn xóa | Đã có |
-| Lưu trữ việc (`Lưu trữ` — ẩn khỏi danh sách ngay và xóa hẳn sau 7 ngày) | Đã có |
+| Xóa việc (`Xóa` — ẩn khỏi danh sách ngay và xóa hẳn sau 7 ngày) | Đã có |
 | Nút tạo việc mới (**Phân tích mới**) | Đã có |
 
 ---
@@ -62,7 +62,7 @@ Giao diện giữ trạng thái nhập liệu và tiến độ chạy nền khi 
 
 | Loại việc | Chức năng xem và tải kết quả |
 |---|---|
-| **Chung** | Xem trạng thái, tiến độ, thông tin việc, trạng thái lưu (7 ngày / 30 ngày), nút **Lưu** / **Bỏ lưu** và **Lưu trữ** |
+| **Chung** | Xem trạng thái, tiến độ, thông tin việc, trạng thái lưu (7 ngày / 30 ngày), nút **Lưu** / **Bỏ lưu** và **Xóa** |
 | **UAV** | Chuyển đổi ảnh trước/sau, thanh trượt **Độ mờ lớp** biến động, phóng to/thu nhỏ, bảng diện tích 4 lớp (m² và ha), tải `ket_qua.zip`, `ban_do_bien_dong.png`, `bao_cao.json`, `dien_tich.csv`, `danh_sach_vung.csv` |
 | **Flycam** | Chuyển xem từng ảnh kết quả (vùng xanh lá + khung bao đỏ), phóng to/thu nhỏ, thống kê độ phủ xanh và số tán ước lượng, tải `thong_ke.json`, `flycam_khung_bao.csv`, `flycam_khung_bao.zip` (hoặc `.shp`), ảnh PNG và khung bao JSON từng ảnh |
 | **Sentinel-2** | Bản đồ Leaflet hiển thị lớp biến động (Rừng tăng / Rừng mất), cảnh báo triều (nếu là cặp dự phòng), bảng thống kê diện tích, lưu ý giới hạn mô hình RF, tải `s2_bien_dong.png`, `s2_thong_ke.json`, `s2_truy_van.json`, `s2_thong_ke.csv`, `s2_vung_bien_dong.csv`, `s2_vung_bien_dong.gpkg`, `s2_vung_bien_dong.txt`, `s2_vung_bien_dong.shp`, `s2_vung_bien_dong.kml`, `s2_vung_bien_dong.kmz`, `s2_truoc.png`, `s2_sau.png` |
