@@ -14,7 +14,7 @@ Bảng `jobs` đồng thời là hàng đợi. Worker lấy job bằng `SELECT .
 ## Hệ quả
 
 - Không cần thêm broker.
-- Tăng số worker chỉ cần đổi cấu hình `CDS_WORKER_CONCURRENCY`.
+- Tăng số worker bằng cách chạy thêm tiến trình `cds serve --role worker`.
 - Worker phải thăm dò DB theo chu kỳ, độ trễ vài giây là chấp nhận được.
 
 ## Phương án đã loại
