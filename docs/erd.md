@@ -1,281 +1,252 @@
-# Entity Relationship Diagram - Hệ thống biến động
+# Sơ đồ quan hệ thực thể (ERD) - Hệ thống biến động
 
 | Mục | Giá trị |
 |---|---|
-| Phiên bản | 0.1, bản nháp |
-| Ngày | 2026-11-09 |
-| Cơ sở dữ liệu | PostgreSQL có PostGIS |
-| Trạng thái | Thiết kế. Migration chưa được viết |
+| Phiên bản | 1.0.0 |
+| Ngày | 2026-11-15 |
+| Cơ sở dữ liệu | PostgreSQL 16 có tiện ích mở rộng PostGIS |
+| Tệp định nghĩa DDL | `cds/schema.sql` |
+| Quản lý kết nối | `psycopg` (v3) với `dict_row` connection pool |
 
-## 1. Sơ đồ
+Tài liệu này mô tả chi tiết mô hình dữ liệu thực tế đang vận hành trong cơ sở dữ liệu PostgreSQL của Hệ thống biến động.
+
+---
+
+## 1. Sơ đồ thực thể liên kết (Mermaid ERD)
 
 ```mermaid
 erDiagram
-    users ||--o{ sessions : "có"
-    users ||--o| tbu_links : "liên kết"
+    users ||--o{ sessions : "sở hữu"
     users ||--o{ jobs : "tạo"
-    jobs ||--o| job_metadata : "mô tả"
-    jobs ||--o| sentinel2_requests : "tham số"
-    jobs ||--o{ change_polygons : "kết quả"
-    provinces ||--o{ districts : "gồm"
-    provinces ||--o{ areas : "chứa"
-    districts ||--o{ areas : "chứa"
-    provinces ||--o{ job_metadata : "gắn"
-    districts ||--o{ job_metadata : "gắn"
-    admin_boundaries ||--o{ sentinel2_requests : "chọn vùng"
+    users ||--o{ api_keys : "cấp"
+    users ||--o| user_secrets : "lưu khóa bí mật"
+    login_attempts }o--|| users : "ghi nhận truy cập"
 
     users {
-        uuid id PK
-        citext username UK
-        text password_hash
-        text display_name
-        text role
-        boolean is_active
-        timestamptz created_at
-        timestamptz updated_at
-        timestamptz last_login_at
+        uuid id PK "gen_random_uuid()"
+        text username "Tên đăng nhập chuẩn hóa"
+        text password_hash "Mã băm Argon2id"
+        text display_name "Tên hiển thị"
+        text role "'user' hoặc 'admin'"
+        boolean is_active "Trạng thái hoạt động"
+        timestamptz created_at "Thời điểm tạo"
+        timestamptz last_login_at "Lần đăng nhập cuối"
     }
+
     sessions {
-        uuid id PK
-        uuid user_id FK
-        text token_hash UK
-        timestamptz created_at
-        timestamptz expires_at
-        timestamptz last_seen_at
+        uuid id PK "gen_random_uuid()"
+        uuid user_id FK "Tham chiếu users.id"
+        text token_hash UK "SHA-256 băm token cookie"
+        timestamptz created_at "Thời điểm tạo phiên"
+        timestamptz expires_at "Thời điểm hết hạn (8h)"
     }
-    tbu_links {
-        uuid id PK
-        uuid user_id FK,UK
-        integer tbu_user_id UK
-        text tbu_username
-        timestamptz linked_at
-    }
+
     jobs {
-        uuid id PK
-        text name
-        text job_type
-        text status
-        text source
-        numeric progress
-        text step
-        text message
-        jsonb params
-        text before_image
-        text after_image
-        text source_crs
-        jsonb warnings
-        jsonb result_summary
-        text result_dir
-        uuid created_by FK
-        text worker_id
-        integer attempts
-        timestamptz created_at
-        timestamptz queued_at
-        timestamptz started_at
-        timestamptz finished_at
+        uuid id PK "gen_random_uuid()"
+        text name "Tên việc xử lý"
+        text job_type "'uav', 'flycam', 'sentinel2'"
+        text status "waiting_images, submitted, queued, running, done, failed"
+        text source "'web', 'api', 'scan'"
+        double_precision progress "Tiến độ 0.0 - 1.0"
+        text step "Bước đang xử lý"
+        text message "Thông báo hiện thời"
+        jsonb params "Tham số thuật toán"
+        jsonb metadata "Metadata địa bàn, người bay"
+        text before_image "Đường dẫn ảnh trước"
+        text after_image "Đường dẫn ảnh sau"
+        jsonb warnings "Cảnh báo chất lượng"
+        jsonb result "Kết quả tóm tắt"
+        uuid created_by FK "Tham chiếu users.id"
+        integer attempts "Số lần thử chạy"
+        timestamptz created_at "Thời điểm tạo"
+        timestamptz queued_at "Thời điểm vào hàng đợi"
+        timestamptz started_at "Thời điểm bắt đầu chạy"
+        timestamptz finished_at "Thời điểm hoàn thành/lỗi"
+        timestamptz saved_at "Thời điểm đánh dấu Lưu (giữ 30 ngày)"
+        timestamptz archived_at "Thời điểm Xóa mềm (dọn sau 7 ngày)"
     }
-    job_metadata {
-        uuid job_id PK,FK
-        text area_name
-        uuid province_id FK
-        uuid district_id FK
-        date captured_before
-        date captured_after
-        text operator_name
-        text organization
-        text note
+
+    api_keys {
+        uuid id PK "gen_random_uuid()"
+        uuid user_id FK "Tham chiếu users.id"
+        text name "Tên gợi nhớ của khóa"
+        text prefix "Tiền tố hiển thị (cds_xxxxxxxx)"
+        text key_hash UK "Mã băm SHA-256 của secret"
+        timestamptz created_at "Thời điểm cấp"
+        timestamptz expires_at "Thời điểm hết hạn"
+        timestamptz last_used_at "Lần sử dụng gần nhất"
+        timestamptz revoked_at "Thời điểm thu hồi"
     }
-    sentinel2_requests {
-        uuid job_id PK,FK
-        geometry aoi
-        text aoi_source
-        uuid boundary_id FK
-        date before_start
-        date before_end
-        date after_start
-        date after_end
-        numeric cloud_max
+
+    login_attempts {
+        uuid id PK "gen_random_uuid()"
+        text username "Tên tài khoản thử đăng nhập"
+        text ip "Địa chỉ IP client"
+        boolean success "Thành công hay thất bại"
+        timestamptz created_at "Thời điểm thực hiện"
     }
-    change_polygons {
-        bigint id PK
-        uuid job_id FK
-        smallint class_code
-        smallint changed
-        double area_m2
-        geometry geom
-    }
-    provinces {
-        uuid id PK
-        text name
-        numeric central_meridian
-        timestamptz synced_at
-    }
-    districts {
-        uuid id PK
-        uuid province_id FK
-        text name
-        timestamptz synced_at
-    }
-    areas {
-        integer id PK
-        text name
-        double latitude
-        double longitude
-        uuid province_id FK
-        uuid district_id FK
-        text area_type
-        timestamptz synced_at
-    }
-    admin_boundaries {
-        uuid id PK
-        text level
-        text name
-        text source
-        geometry geom
-        timestamptz imported_at
+
+    user_secrets {
+        uuid id PK "gen_random_uuid()"
+        uuid user_id FK "Tham chiếu users.id"
+        text kind "Loại khóa: 'earth_engine'"
+        text ciphertext "Bản mã Fernet chứa Service Account"
+        text key_fingerprint "Fingerprint khóa chủ"
+        text ee_project "Mã Google Cloud Project"
+        timestamptz created_at "Thời điểm tạo"
+        timestamptz updated_at "Thời điểm cập nhật"
     }
 ```
 
-## 2. Từ điển dữ liệu
+---
 
-### 2.1 `users`
+## 2. Chi tiết các bảng cơ sở dữ liệu
 
-| Cột | Kiểu | Ràng buộc | Ghi chú |
+### 2.1 Bảng `users` (Tài khoản người dùng)
+Lưu thông tin định danh và phân quyền của tài khoản trong hệ thống.
+
+| Tên cột | Kiểu dữ liệu | Ràng buộc | Ý nghĩa |
 |---|---|---|---|
-| `id` | `uuid` | PK | |
-| `username` | `citext` | NOT NULL, UNIQUE | Không phân biệt hoa thường |
-| `password_hash` | `text` | NOT NULL | Argon2 |
-| `display_name` | `text` | | |
-| `role` | `text` | NOT NULL, CHECK `user`, `admin` | Mặc định `user` |
-| `is_active` | `boolean` | NOT NULL | Mặc định `true` |
-| `created_at`, `updated_at` | `timestamptz` | NOT NULL | |
-| `last_login_at` | `timestamptz` | | |
+| `id` | `uuid` | `PRIMARY KEY DEFAULT gen_random_uuid()` | Khóa chính duy nhất |
+| `username` | `text` | `NOT NULL` | Tên đăng nhập (chỉ số duy nhất không phân biệt hoa thường) |
+| `password_hash` | `text` | `NOT NULL` | Chuỗi băm mật khẩu bằng thuật toán Argon2id |
+| `display_name` | `text` | `NOT NULL DEFAULT ''` | Tên hiển thị người dùng |
+| `role` | `text` | `NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'admin'))` | Vai trò: `user` (người dùng) hoặc `admin` (quản trị) |
+| `is_active` | `boolean` | `NOT NULL DEFAULT true` | Trạng thái kích hoạt tài khoản |
+| `created_at` | `timestamptz` | `NOT NULL DEFAULT now()` | Thời điểm tạo tài khoản |
+| `last_login_at` | `timestamptz` | `NULL` | Thời điểm đăng nhập thành công gần nhất |
 
-### 2.2 `sessions`
+**Chỉ mục (Indexes):**
+- `users_username_key`: `UNIQUE INDEX ON users (lower(username))` đảm bảo tính duy nhất không phân biệt chữ hoa/thường.
 
-| Cột | Kiểu | Ràng buộc | Ghi chú |
+---
+
+### 2.2 Bảng `sessions` (Phiên làm việc web)
+Quản lý phiên đăng nhập trên trình duyệt qua cookie `cds_session`.
+
+| Tên cột | Kiểu dữ liệu | Ràng buộc | Ý nghĩa |
 |---|---|---|---|
-| `id` | `uuid` | PK | |
-| `user_id` | `uuid` | FK `users`, ON DELETE CASCADE | |
-| `token_hash` | `text` | NOT NULL, UNIQUE | SHA-256 của giá trị cookie |
-| `created_at`, `expires_at`, `last_seen_at` | `timestamptz` | NOT NULL | |
+| `id` | `uuid` | `PRIMARY KEY DEFAULT gen_random_uuid()` | Khóa chính của phiên |
+| `user_id` | `uuid` | `NOT NULL REFERENCES users(id) ON DELETE CASCADE` | Tài khoản sở hữu phiên |
+| `token_hash` | `text` | `NOT NULL UNIQUE` | Mã băm SHA-256 của chuỗi token lưu trong cookie |
+| `created_at` | `timestamptz` | `NOT NULL DEFAULT now()` | Thời điểm bắt đầu phiên |
+| `expires_at` | `timestamptz` | `NOT NULL` | Thời điểm hết hạn phiên (mặc định 8 giờ kể từ lúc tạo) |
 
-### 2.3 `tbu_links`
+---
 
-Mỗi tài khoản riêng liên kết tối đa một tài khoản TBU, và ngược lại. Không có cột mật khẩu hoặc token TBU.
+### 2.3 Bảng `jobs` (Việc xử lý phân tích biến động)
+Bảng trung tâm lưu trữ toàn bộ vòng đời của các việc phân tích ảnh UAV, Flycam và viễn thám Sentinel-2.
 
-| Cột | Kiểu | Ràng buộc | Ghi chú |
+| Tên cột | Kiểu dữ liệu | Ràng buộc | Ý nghĩa |
 |---|---|---|---|
-| `id` | `uuid` | PK | |
-| `user_id` | `uuid` | FK `users`, UNIQUE, ON DELETE CASCADE | |
-| `tbu_user_id` | `integer` | NOT NULL, UNIQUE | `id` từ `auth/me` |
-| `tbu_username` | `text` | | Chỉ để hiển thị |
-| `linked_at` | `timestamptz` | NOT NULL | |
+| `id` | `uuid` | `PRIMARY KEY DEFAULT gen_random_uuid()` | Định danh duy nhất của job |
+| `name` | `text` | `NOT NULL DEFAULT ''` | Tên gợi nhớ của job |
+| `job_type` | `text` | `NOT NULL CHECK (job_type IN ('uav', 'flycam', 'sentinel2'))` | Loại việc |
+| `status` | `text` | `NOT NULL DEFAULT 'waiting_images' CHECK (...)` | Trạng thái: `waiting_images`, `submitted`, `queued`, `running`, `done`, `failed` |
+| `source` | `text` | `NOT NULL DEFAULT 'web' CHECK (...)` | Nguồn tạo: `web`, `api`, `scan` |
+| `progress` | `double precision` | `NOT NULL DEFAULT 0 CHECK (progress BETWEEN 0 AND 1)` | Tiến độ từ 0.0 đến 1.0 |
+| `step` | `text` | `NOT NULL DEFAULT ''` | Tên bước kỹ thuật đang thực thi |
+| `message` | `text` | `NOT NULL DEFAULT ''` | Thông báo trạng thái người dùng |
+| `params` | `jsonb` | `NOT NULL DEFAULT '{}'` | Tham số phân tích (`min_area_m2`, `aoi`, `cloud_threshold`...) |
+| `metadata` | `jsonb` | `NOT NULL DEFAULT '{}'` | Siêu dữ liệu (`area_name`, `province_id`, `district_id`, `operator_name`...) |
+| `before_image` | `text` | `NULL` | Đường dẫn tệp ảnh trước |
+| `after_image` | `text` | `NULL` | Đường dẫn tệp ảnh sau |
+| `warnings` | `jsonb` | `NOT NULL DEFAULT '[]'` | Danh sách cảnh báo chất lượng ảnh hoặc thủy triều |
+| `result` | `jsonb` | `NULL` | Kết quả tổng hợp sau khi xử lý thành công |
+| `created_by` | `uuid` | `REFERENCES users(id) ON DELETE SET NULL` | Người tạo việc |
+| `attempts` | `integer` | `NOT NULL DEFAULT 0` | Số lần worker đã nhận chạy việc này |
+| `created_at` | `timestamptz` | `NOT NULL DEFAULT now()` | Thời điểm tạo |
+| `queued_at` | `timestamptz` | `NULL` | Thời điểm xếp vào hàng đợi |
+| `started_at` | `timestamptz` | `NULL` | Thời điểm worker bắt đầu chạy |
+| `finished_at` | `timestamptz` | `NULL` | Thời điểm hoàn thành hoặc báo lỗi |
+| `saved_at` | `timestamptz` | `NULL` | Mốc thời gian đánh dấu Lưu (bảo lưu 30 ngày) |
+| `archived_at` | `timestamptz` | `NULL` | Mốc thời gian xóa mềm (ẩn khỏi UI, dọn vĩnh viễn sau 7 ngày) |
 
-### 2.4 `jobs`
+**Chỉ mục (Indexes):**
+- `jobs_queue_idx`: `ON jobs (status, queued_at)` tối ưu hóa việc lấy job trong hàng đợi (`FOR UPDATE SKIP LOCKED`).
+- `jobs_created_idx`: `ON jobs (created_at DESC)` tăng tốc hiển thị danh sách việc theo thời gian.
+- `jobs_created_by_idx`: `ON jobs (created_by)` phục vụ lọc việc theo chủ sở hữu (`created_by=me`).
+- `jobs_saved_idx`: `ON jobs (saved_at)` tối ưu hóa truy vấn kiểm tra việc được bảo lưu.
 
-| Cột | Kiểu | Ràng buộc | Ghi chú |
+---
+
+### 2.4 Bảng `api_keys` (Khóa xác thực API)
+Quản lý khóa API cấp cho các hệ thống máy trạm hoặc ứng dụng tích hợp bên ngoài.
+
+| Tên cột | Kiểu dữ liệu | Ràng buộc | Ý nghĩa |
 |---|---|---|---|
-| `id` | `uuid` | PK | Trả ra API là `job_id` |
-| `name` | `text` | NOT NULL | |
-| `job_type` | `text` | NOT NULL, CHECK `uav`, `flycam`, `sentinel2` | |
-| `status` | `text` | NOT NULL, CHECK sáu trạng thái | Xem SAD §6.1 |
-| `source` | `text` | NOT NULL, CHECK `web`, `api`, `scan` | |
-| `progress` | `numeric(4,3)` | NOT NULL, 0 đến 1 | |
-| `step`, `message` | `text` | | Tiếng Việt |
-| `params` | `jsonb` | NOT NULL | Mặc định `{}` |
-| `before_image`, `after_image` | `text` | | Tên hiển thị của ảnh |
-| `source_crs` | `text` | | CRS gốc của kết quả |
-| `warnings` | `jsonb` | NOT NULL | Mặc định `[]` |
-| `result_summary` | `jsonb` | | Diện tích hoặc số pixel theo lớp |
-| `result_dir` | `text` | | Tương đối với thư mục dữ liệu |
-| `created_by` | `uuid` | FK `users`, ON DELETE SET NULL | NULL với job từ thư mục quét |
-| `worker_id` | `text` | | Worker đang giữ job |
-| `attempts` | `integer` | NOT NULL | Mặc định 0 |
-| `created_at` | `timestamptz` | NOT NULL | |
-| `queued_at`, `started_at`, `finished_at` | `timestamptz` | | |
+| `id` | `uuid` | `PRIMARY KEY DEFAULT gen_random_uuid()` | Khóa chính của bản ghi khóa |
+| `user_id` | `uuid` | `NOT NULL REFERENCES users(id) ON DELETE CASCADE` | Tài khoản sở hữu khóa |
+| `name` | `text` | `NOT NULL CHECK (char_length(name) <= 60)` | Tên định danh của khóa |
+| `prefix` | `text` | `NOT NULL` | 8 ký tự đầu để nhận dạng (ví dụ `cds_a1B2c3D4`) |
+| `key_hash` | `text` | `NOT NULL UNIQUE` | Mã băm SHA-256 của chuỗi secret |
+| `created_at` | `timestamptz` | `NOT NULL DEFAULT now()` | Thời điểm tạo |
+| `expires_at` | `timestamptz` | `NULL` | Thời điểm hết hạn (null nếu vô thời hạn) |
+| `last_used_at` | `timestamptz` | `NULL` | Thời điểm gọi API gần nhất |
+| `revoked_at` | `timestamptz` | `NULL` | Thời điểm thu hồi khóa (null nếu đang hoạt động) |
 
-Chỉ mục: `(status, queued_at)` cho hàng đợi, `(created_at DESC)` cho danh sách, `(created_by)`.
+**Chỉ mục (Indexes):**
+- `api_keys_user_idx`: `ON api_keys (user_id)` tối ưu hóa liệt kê khóa của người dùng.
 
-Worker lấy job:
+---
+
+### 2.5 Bảng `login_attempts` (Nhật ký chống tấn công dò mật khẩu)
+Theo dõi các lượt đăng nhập để thực thi chính sách Rate Limiting.
+
+| Tên cột | Kiểu dữ liệu | Ràng buộc | Ý nghĩa |
+|---|---|---|---|
+| `id` | `uuid` | `PRIMARY KEY DEFAULT gen_random_uuid()` | Khóa chính |
+| `username` | `text` | `NOT NULL` | Tên đăng nhập được thử |
+| `ip` | `text` | `NOT NULL` | Địa chỉ IP gửi yêu cầu |
+| `success` | `boolean` | `NOT NULL` | Kết quả đăng nhập (`true`/`false`) |
+| `created_at` | `timestamptz` | `NOT NULL DEFAULT now()` | Thời điểm thực hiện |
+
+**Chỉ mục (Indexes):**
+- `login_attempts_check_idx`: `ON login_attempts (username, ip, created_at)` phục vụ đếm số lần thất bại trong cửa sổ 15 phút.
+
+---
+
+### 2.6 Bảng `user_secrets` (Khóa bí mật mã hóa cá nhân)
+Lưu trữ thông tin xác thực Google Earth Engine của từng người dùng ở dạng mã hóa an toàn.
+
+| Tên cột | Kiểu dữ liệu | Ràng buộc | Ý nghĩa |
+|---|---|---|---|
+| `id` | `uuid` | `PRIMARY KEY DEFAULT gen_random_uuid()` | Khóa chính |
+| `user_id` | `uuid` | `NOT NULL REFERENCES users(id) ON DELETE CASCADE` | Người dùng sở hữu khóa |
+| `kind` | `text` | `NOT NULL CHECK (kind IN ('earth_engine'))` | Phân loại bí mật |
+| `ciphertext` | `text` | `NOT NULL` | Chuỗi mã hóa Fernet của Service Account JSON |
+| `key_fingerprint` | `text` | `NOT NULL` | Fingerprint của khóa chủ để phát hiện đổi khóa |
+| `ee_project` | `text` | `NULL` | Tên dự án Google Cloud Platform |
+| `created_at` | `timestamptz` | `NOT NULL DEFAULT now()` | Thời điểm tạo |
+| `updated_at` | `timestamptz` | `NOT NULL DEFAULT now()` | Thời điểm cập nhật gần nhất |
+
+**Ràng buộc & Chỉ mục:**
+- `user_secrets_user_kind`: `UNIQUE (user_id, kind)` mỗi người dùng có tối đa 1 bản ghi cho mỗi loại bí mật.
+- `user_secrets_user_idx`: `ON user_secrets (user_id)`.
+
+---
+
+## 3. Chính sách lưu trữ và dọn dẹp dữ liệu (Retention Policy)
+
+Hàm dọn dẹp `purge()` trong `cds/db.py` thực thi tự động theo các tiêu chuẩn sau:
 
 ```sql
-SELECT id FROM jobs
-WHERE status = 'queued'
-ORDER BY queued_at
-FOR UPDATE SKIP LOCKED
-LIMIT 1;
+DELETE FROM jobs
+WHERE (archived_at IS NOT NULL AND archived_at < now() - make_interval(days => 7))
+   OR (finished_at IS NOT NULL AND saved_at IS NULL AND finished_at < now() - make_interval(days => 7))
+   OR (saved_at IS NOT NULL AND saved_at < now() - make_interval(days => 30))
+RETURNING id;
 ```
 
-### 2.5 `job_metadata`
+1. **Việc đã xóa mềm (`archived_at`):**
+   - Khi chủ việc bấm "Xóa", hệ thống gán `archived_at = now()`.
+   - Việc ngay lập tức bị ẩn khỏi màn hình danh sách của người dùng.
+   - Sau **7 ngày** kể từ lúc xóa mềm, dữ liệu CSDL và toàn bộ thư mục tệp tương ứng trên đĩa (`data/jobs/<id>`) sẽ bị xóa vĩnh viễn.
 
-Form thông tin việc (REQ-DB-1). Một dòng cho mỗi job.
+2. **Việc hoàn thành nhưng chưa lưu (`finished_at` hợp lệ, `saved_at IS NULL`):**
+   - Mặc định sau **7 ngày** kể từ khi việc kết thúc, hệ thống sẽ tự động dọn dẹp để tiết kiệm dung lượng lưu trữ.
 
-| Cột | Kiểu | Ràng buộc | Ghi chú |
-|---|---|---|---|
-| `job_id` | `uuid` | PK, FK `jobs`, ON DELETE CASCADE | |
-| `area_name` | `text` | | |
-| `province_id` | `uuid` | FK `provinces`, ON DELETE SET NULL | |
-| `district_id` | `uuid` | FK `districts`, ON DELETE SET NULL | |
-| `captured_before`, `captured_after` | `date` | | |
-| `operator_name`, `organization`, `note` | `text` | | |
-
-### 2.6 `sentinel2_requests`
-
-| Cột | Kiểu | Ràng buộc | Ghi chú |
-|---|---|---|---|
-| `job_id` | `uuid` | PK, FK `jobs`, ON DELETE CASCADE | |
-| `aoi` | `geometry(MultiPolygon, 4326)` | NOT NULL | Index GIST |
-| `aoi_source` | `text` | NOT NULL, CHECK `upload`, `draw`, `boundary` | |
-| `boundary_id` | `uuid` | FK `admin_boundaries`, ON DELETE SET NULL | Khi chọn tỉnh/huyện |
-| `before_start`, `before_end`, `after_start`, `after_end` | `date` | NOT NULL | Kỳ trước kết thúc trước kỳ sau |
-| `cloud_max` | `numeric(5,2)` | NOT NULL | Mặc định 10 |
-
-### 2.7 `change_polygons`
-
-Polygon kết quả của UAV và Sentinel-2. Flycam không có dòng trong bảng này.
-
-| Cột | Kiểu | Ràng buộc | Ghi chú |
-|---|---|---|---|
-| `id` | `bigint` | PK, identity | |
-| `job_id` | `uuid` | FK `jobs`, ON DELETE CASCADE | Index |
-| `class_code` | `smallint` | NOT NULL, CHECK 1 đến 3 | 1 tăng cây, 2 mất cây, 3 thay đổi trên tán cũ |
-| `changed` | `smallint` | NOT NULL, CHECK 0, 1 | Trường `THAY_DOI` trong SHP |
-| `area_m2` | `double precision` | NOT NULL | Tính ở CRS mét |
-| `geom` | `geometry(MultiPolygon, 4326)` | NOT NULL | Index GIST |
-
-### 2.8 `provinces`, `districts`, `areas`
-
-Đồng bộ từ route công khai của TBU. Khóa chính giữ nguyên giá trị từ TBU.
-
-| Bảng | Nguồn |
-|---|---|
-| `provinces` | `areas/public/provinces` |
-| `districts` | `areas/public/districts` |
-| `areas` | `areas/public/all`; chỉ lấy `province` và `district` dạng id |
-
-Dòng không còn trong nguồn được giữ lại, vì `job_metadata` có thể đang tham chiếu.
-
-### 2.9 `admin_boundaries`
-
-Ranh giới từ nguồn công khai, có thể không khớp 34 tỉnh. Nhập bằng `cds boundaries import`.
-
-| Cột | Kiểu | Ràng buộc | Ghi chú |
-|---|---|---|---|
-| `id` | `uuid` | PK | |
-| `level` | `text` | NOT NULL, CHECK `province`, `district` | |
-| `name` | `text` | NOT NULL | |
-| `source` | `text` | NOT NULL | Tên và phiên bản nguồn |
-| `geom` | `geometry(MultiPolygon, 4326)` | NOT NULL | Index GIST |
-| `imported_at` | `timestamptz` | NOT NULL | |
-
-## 3. Quy tắc toàn vẹn
-
-- Xóa job xóa theo `job_metadata`, `sentinel2_requests`, `change_polygons`; thư mục kết quả do dịch vụ job xóa.
-- Không xóa được job đang `running`. Quy tắc này nằm ở tầng dịch vụ.
-- Ảnh trong thư viện máy chủ không có bản ghi và không bao giờ bị xóa.
-- Xóa tài khoản không xóa job; `created_by` thành NULL.
-
-## 4. Extension cần có
-
-`postgis`, `citext`, `pgcrypto`.
+3. **Việc đã đánh dấu Lưu (`saved_at IS NOT NULL`):**
+   - Khi chủ việc bấm "Lưu", hệ thống gán `saved_at = now()`.
+   - Việc được bảo vệ và lưu giữ trong vòng **30 ngày** kể từ thời điểm lưu.
+   - Khi hết hạn 30 ngày, việc sẽ được tự động dọn dẹp.
