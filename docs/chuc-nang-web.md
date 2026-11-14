@@ -1,88 +1,79 @@
-# Chức năng hiện có trên web CDS
+# Chức năng trên giao diện web (phiên bản 1.0.0)
 
-Tài liệu này mô tả giao diện trong `web/` ở thời điểm 11/11/2026. “Đã có” chỉ xác nhận chức năng có trong mã giao diện; không khẳng định dịch vụ bên ngoài như Earth Engine đang truy cập được.
+Tài liệu này tổng hợp các chức năng hiện có trong mã nguồn giao diện `web/` của hệ thống phát hiện biến động rừng ngập mặn và tán cây phiên bản 1.0.0.
 
-## Đăng nhập
+---
 
-| Chức năng | Trạng thái |
-|---|---|
-| Đăng nhập bằng tên tài khoản và mật khẩu; báo lỗi khi đăng nhập thất bại | Đã có |
-| Đăng xuất và chuyển về màn hình đăng nhập khi phiên hết hạn | Đã có |
-| Tự đăng ký, quên hoặc đặt lại mật khẩu qua email | Chưa có |
-
-## Danh sách việc
+## 1. Đăng nhập và phiên làm việc (`#/login`)
 
 | Chức năng | Trạng thái |
 |---|---|
-| Xem danh sách việc, loại phân tích, trạng thái, khu vực, ngày tạo và người tạo | Đã có |
-| Lọc theo tên, trạng thái, loại UAV/Flycam/Sentinel-2 và việc của tôi | Đã có |
-| Xem tiến độ và thông báo lỗi của việc đang chạy hoặc thất bại | Đã có |
-| Tạo việc phân tích mới; xóa việc không còn chạy sau xác nhận | Đã có |
+| Đăng nhập bằng tên tài khoản và mật khẩu; thông báo lỗi khi sai thông tin | Đã có |
+| Nền trang đăng nhập kết hợp ảnh cảnh quan Thái Bình (biển Đồng Châu) và quả địa cầu 3D (`globe.gl`) chạy offline | Đã có |
+| Đăng xuất và tự chuyển về màn hình đăng nhập khi phiên hết hạn | Đã có |
+| Tự đăng ký hoặc quên mật khẩu qua email | Không có (tài khoản do quản trị viên tạo qua CLI `cds create-user`) |
 
-## Phân tích mới
+---
 
-| Loại | Chức năng | Trạng thái |
-|---|---|---|
-| UAV | Chọn/tải lên hai ảnh GeoTIFF trước-sau; nhập tên, khu vực, địa giới, ngày ảnh, người thực hiện, đơn vị, ghi chú và diện tích tối thiểu; xem tiến độ tải | Đã có |
-| UAV | Tự động xác nhận ảnh đã tải lên có chồng lấp hay chưa trên form | Chưa có; form đang ghi “Chưa kiểm tra” |
-| Flycam | Chọn hoặc kéo-thả nhiều ảnh JPEG/PNG/TIFF; đặt tên từng ảnh; đặt ngưỡng vùng tối thiểu theo pixel; nhập thông tin việc và xem tiến độ tải | Đã có |
-| Sentinel-2 | Nhập AOI GeoJSON, chọn ngày trước và sau, tìm cảnh theo từng ngày, xem ngày chụp/% mây/% sạch AOI và tự chọn cảnh trong danh sách | Đã có |
-| Sentinel-2 | Kiểm tra đầu vào trên form, gửi việc và hiện lỗi API (bao gồm thông báo Earth Engine trả về) | Đã có |
-| Sentinel-2 | Tự chọn cảnh gần ngày nhất, tự ghép cùng mùa/cùng ngưỡng triều, hoặc chỉ chọn cảnh có mây dưới 10% | Chưa có; người dùng hiện tự tìm và chọn cảnh |
-| Sentinel-2 | Tự cấu hình/lưu khóa Earth Engine từ trang web | Đang làm; giao diện đã có, phần lưu mã hóa và dùng khóa đang được kiểm thử |
-
-## Chi tiết việc và kết quả
+## 2. Danh sách việc (`#/jobs`)
 
 | Chức năng | Trạng thái |
 |---|---|
-| Xem trạng thái, tiến độ, thông tin việc; tự làm mới khi việc đang xếp hàng/chạy | Đã có |
-| Xóa việc sau xác nhận (không cho xóa khi đang chạy) | Đã có |
-| UAV: xem ảnh trước và lớp biến động chồng phủ, chỉnh độ mờ; xem diện tích theo lớp | Đã có |
-| Flycam: chọn ảnh kết quả, xem ảnh phủ xanh/khung bao và thông tin phát hiện | Đã có |
-| Sentinel-2: chuyển giữa ảnh phân loại trước/sau và bản đồ biến động; phóng to, thu nhỏ, kéo bản đồ | Đã có |
-| Sentinel-2: bảng rừng tăng, rừng mất, rừng ổn định theo m²/ha; hiển thị tỷ lệ pixel không hợp lệ/mây nếu có | Đã có |
-| Sentinel-2: hiển thị thông tin ngày/cảnh đã chọn và lưu ý giới hạn mô hình | Đã có |
-| Bản đồ tương tác có nền Google Maps | Chưa có; hiện dùng ảnh xem trước PNG |
-| Vector biến động tăng/giảm hiển thị trên bản đồ kết quả Sentinel-2 | Chưa có |
+| Xem danh sách việc: tên việc, loại (`UAV`, `Flycam`, `Sentinel-2`), trạng thái, khu vực, ngày tạo, người tạo | Đã có |
+| Bộ lọc theo tên việc, trạng thái, loại phân tích và chỉ xem **Việc của tôi** | Đã có |
+| Lưu việc (`Lưu` — giữ 30 ngày) và bỏ lưu (`Bỏ lưu` — chuyển về hạn 7 ngày), hiển thị nhãn **Đã lưu** và thời điểm hết hạn xóa | Đã có |
+| Lưu trữ việc (`Lưu trữ` — ẩn khỏi danh sách ngay và xóa hẳn sau 7 ngày) | Đã có |
+| Nút tạo việc mới (**Phân tích mới**) | Đã có |
 
-## Tải kết quả
+---
 
-| Loại | Tệp hiện có trên giao diện |
-|---|---|
-| UAV | Gói SHP ZIP, bản đồ PNG, báo cáo JSON, diện tích CSV |
-| Flycam | Thống kê JSON; ảnh PNG và khung bao JSON theo từng ảnh thành công |
-| Sentinel-2 | PNG biến động, PNG phân loại trước/sau, thống kê JSON và CSV |
-| Sentinel-2 | TXT, SHP, KML/KMZ | Chưa có |
+## 3. Phân tích mới (`#/new`)
 
-## Hồ sơ, khóa API và mật khẩu
+Giao diện giữ trạng thái nhập liệu và tiến độ chạy nền khi chuyển qua lại giữa các tab phân tích.
+
+### Tab UAV, có tọa độ (`#/new`)
 
 | Chức năng | Trạng thái |
 |---|---|
-| Xem tên đăng nhập, tên hiển thị, vai trò và mô tả quyền | Đã có |
-| Tạo khóa API; chọn hạn 30/90/365 ngày hoặc không hết hạn; hiện bí mật một lần và sao chép | Đã có |
-| Xem danh sách khóa API, tiền tố, ngày tạo/hết hạn, lần dùng cuối; thu hồi khóa | Đã có |
-| Đổi mật khẩu, kiểm tra xác nhận và buộc đăng nhập lại sau khi đổi | Đã có |
-| Nhập Project ID, dán/chọn Service Account JSON; xem trạng thái và fingerprint; xóa khóa tại Hồ sơ | Đã có trên giao diện |
-| Lưu mã hóa và dùng khóa Earth Engine theo tài khoản cho truy vấn Sentinel-2 | Đang làm; backend chưa qua kiểm thử bảo mật và nghiệm thu |
+| Tải lên 2 ảnh GeoTIFF trước và sau (`before.tif`, `after.tif`), hiển thị tiến độ tải | Đã có |
+| Chọn **Tỉnh / Thành phố** và **Quận / Huyện** từ danh mục 63 tỉnh thành và 696 quận huyện (`/api/regions/*`) | Đã có |
+| Nhập tên việc, khu vực, ngày chụp trước/sau (có kiểm tra định dạng ngày), người làm, đơn vị, ghi chú, ngưỡng diện tích tối thiểu (m²) | Đã có |
 
-## Đối chiếu yêu cầu thầy ngày 11/11
+### Tab Flycam, không tọa độ (`#/new/flycam`)
 
-| Yêu cầu | Trạng thái hiện tại trên web |
+| Chức năng | Trạng thái |
 |---|---|
-| Người dùng chọn ngày phân tích | Đã có; chọn hai ngày trước/sau |
-| Tự chọn cảnh có mây dưới 10% | Chưa có; danh sách hiển thị % mây để người dùng tự chọn |
-| Cảnh năm liền trước cùng mùa và cùng ngưỡng triều | Chưa có |
-| Tự tìm ngày có ảnh gần nhất nếu ngày yêu cầu không có ảnh | Chưa có; hiện tìm cảnh theo đúng ngày được chọn |
-| Mô hình đầu ra 0–1 (rừng/không rừng) | Chưa có trên luồng hiện tại; giao diện cảnh báo mô hình RF Sentinel-2 hiện có |
-| Bản đồ nền Google Maps | Chưa có |
-| Vector khu vực rừng tăng/giảm | Chưa có trên kết quả Sentinel-2 |
-| Tải thống kê TXT | Chưa có |
-| Tải thống kê CSV | Đã có |
-| Tải SHP | Chưa có trên Sentinel-2; giao diện UAV có gói SHP ZIP |
-| Tải KML/KMZ | Chưa có |
-| Bảng thống kê diện tích tăng/giảm | Đã có; thêm diện tích ổn định, hiển thị m² và ha |
-| Tỷ lệ mây/pixel không hợp lệ | Đã có; giao diện hiển thị tỷ lệ pixel không hợp lệ/mây nếu kết quả cung cấp |
-| Ngày chụp ảnh trước và sau | Đã có |
-| Mực triều tại thời điểm chụp | Chưa có |
+| Chọn hoặc kéo-thả nhiều ảnh JPEG/PNG/TIFF, đặt tên từng ảnh, hiển thị tiến độ tải | Đã có |
+| Nhập ngưỡng vùng tối thiểu (pixel), tên việc, khu vực, người làm, đơn vị, ghi chú | Đã có |
 
-**Lưu ý:** giao diện Sentinel-2 đã có nhưng khả năng chạy phân tích thật còn phụ thuộc cấu hình và quyền truy cập Earth Engine, classifier và asset ranh giới. Giao diện quản lý khóa Earth Engine cũng đã có; cơ chế lưu và sử dụng khóa theo người dùng chưa được nghiệm thu. Tài liệu này không xem các phần đó là đã nghiệm thu vận hành.
+### Tab Sentinel-2, Vệ tinh (`#/new/sentinel2`)
+
+| Chức năng | Trạng thái |
+|---|---|
+| Xác định vùng nghiên cứu (AOI): tải tệp (Shapefile `.zip`, KML, KMZ, GeoJSON), dán GeoJSON, hoặc dùng ranh mặc định Thái Thụy, có bản đồ Leaflet xem trước AOI và tính diện tích (ha) | Đã có |
+| Tìm cặp cảnh tối ưu tự động theo ngày mục tiêu và ngưỡng mây (%) trong cửa sổ ±60 ngày, kèm ảnh xem trước cảnh trước/sau | Đã có |
+| Chế độ dự phòng (fallback) khi không có cặp triều thấp (≤ 30%): trả cặp gần nhất kèm khung cảnh báo vàng và phân vị triều từng cảnh | Đã có |
+| Chọn chế độ chỉ định cặp cảnh thủ công (tìm danh sách cảnh theo ngày) | Đã có |
+| Báo lỗi rõ khi khóa Earth Engine chưa cấu hình hoặc không đọc được (**HTTP 409**) kèm nút **Mở Hồ sơ để tải lại khóa** | Đã có |
+
+---
+
+## 4. Chi tiết việc và kết quả (`#/jobs/<job_id>`)
+
+| Loại việc | Chức năng xem và tải kết quả |
+|---|---|
+| **Chung** | Xem trạng thái, tiến độ, thông tin việc, trạng thái lưu (7 ngày / 30 ngày), nút **Lưu** / **Bỏ lưu** và **Lưu trữ** |
+| **UAV** | Chuyển đổi ảnh trước/sau, thanh trượt **Độ mờ lớp** biến động, phóng to/thu nhỏ, bảng diện tích 4 lớp (m² và ha), tải `ket_qua.zip`, `ban_do_bien_dong.png`, `bao_cao.json`, `dien_tich.csv`, `danh_sach_vung.csv` |
+| **Flycam** | Chuyển xem từng ảnh kết quả (vùng xanh lá + khung bao đỏ), phóng to/thu nhỏ, thống kê độ phủ xanh và số tán ước lượng, tải `thong_ke.json`, `flycam_khung_bao.csv`, `flycam_khung_bao.zip` (hoặc `.shp`), ảnh PNG và khung bao JSON từng ảnh |
+| **Sentinel-2** | Bản đồ Leaflet hiển thị lớp biến động (Rừng tăng / Rừng mất), cảnh báo triều (nếu là cặp dự phòng), bảng thống kê diện tích, lưu ý giới hạn mô hình RF, tải `s2_bien_dong.png`, `s2_thong_ke.json`, `s2_truy_van.json`, `s2_thong_ke.csv`, `s2_vung_bien_dong.csv`, `s2_vung_bien_dong.gpkg`, `s2_vung_bien_dong.txt`, `s2_vung_bien_dong.shp`, `s2_vung_bien_dong.kml`, `s2_vung_bien_dong.kmz`, `s2_truoc.png`, `s2_sau.png` |
+
+---
+
+## 5. Hồ sơ cá nhân (`#/profile`)
+
+| Chức năng | Trạng thái |
+|---|---|
+| Xem thông tin tài khoản (tên đăng nhập, tên hiển thị, vai trò, quyền) | Đã có |
+| Đổi mật khẩu (bắt buộc đăng nhập lại sau khi đổi) | Đã có |
+| Tải tệp JSON Service Account Google Earth Engine để lưu mã hóa riêng theo tài khoản, xem trạng thái (`Chưa cấu hình` / `Đã cấu hình` / `Không đọc được`), xóa khóa | Đã có |
+| Tạo khóa API (hạn 30 / 90 / 365 ngày hoặc không hết hạn), hiển thị khóa một lần để sao chép, thu hồi khóa | Đã có |
