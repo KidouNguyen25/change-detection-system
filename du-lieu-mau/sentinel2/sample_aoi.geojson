@@ -1,0 +1,34 @@
+{
+  "type": "Feature",
+  "properties": {
+    "name": "Thai Thuy Study Area",
+    "description": "Mangrove forest monitoring area in Thai Binh"
+  },
+  "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+      [
+        [
+          106.5,
+          20.5
+        ],
+        [
+          106.6,
+          20.5
+        ],
+        [
+          106.6,
+          20.6
+        ],
+        [
+          106.5,
+          20.6
+        ],
+        [
+          106.5,
+          20.5
+        ]
+      ]
+    ]
+  }
+}
