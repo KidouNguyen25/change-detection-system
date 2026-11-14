@@ -9,7 +9,7 @@ import re
 import secrets
 import threading
 from contextlib import asynccontextmanager
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Literal
 from urllib.parse import unquote, urlparse
@@ -698,6 +698,14 @@ def out_files(job_id, flycam=False, sentinel2=False):
 def job_json(j, detail=False):
     done = j["status"] == "done"
     result = j["result"] or {}
+    saved = j.get("saved_at") is not None
+    expires_at = None
+    if saved:
+        expires_at = iso(j["saved_at"] + timedelta(days=30))
+    elif j.get("finished_at") is not None:
+        expires_at = iso(j["finished_at"] + timedelta(days=7))
+    elif j.get("archived_at") is not None:
+        expires_at = iso(j["archived_at"] + timedelta(days=7))
     out = {
         "job_id": str(j["id"]),
         "job_type": j["job_type"],
@@ -717,6 +725,9 @@ def job_json(j, detail=False):
         "queued_at": iso(j["queued_at"]),
         "started_at": iso(j["started_at"]),
         "finished_at": iso(j["finished_at"]),
+        "saved": saved,
+        "saved_at": iso(j.get("saved_at")),
+        "expires_at": expires_at,
         "warnings": j["warnings"],
         "metadata": j["metadata"],
         "areas": result.get("areas") if done else None,
@@ -728,7 +739,7 @@ def job_json(j, detail=False):
 
 
 def get_job(conn, job_id):
-    j = conn.execute(JOB_SELECT + " WHERE j.id = %s AND j.archived_at IS NULL", (job_id,)).fetchone()
+    j = conn.execute(JOB_SELECT + " WHERE j.id = %s", (job_id,)).fetchone()
     if not j:
         raise err(404, "Không tìm thấy việc.")
     return j
@@ -1080,9 +1091,13 @@ def list_jobs(
     status: str | None = None,
     job_type: str | None = None,
     created_by: str | None = None,
+    include_archived: bool = Query(False),
+    include_saved: bool = Query(False),
     user=Depends(current_user),
 ):
-    where, args = ["j.archived_at IS NULL"], []
+    where, args = [], []
+    if not include_archived:
+        where.append("j.archived_at IS NULL")
     if status:
         where.append("j.status = %s")
         args.append(status)
@@ -1092,6 +1107,8 @@ def list_jobs(
     if created_by == "me":
         where.append("j.created_by = %s")
         args.append(user["id"])
+    if include_saved:
+        where.append("j.saved_at IS NOT NULL")
     clause = " WHERE " + " AND ".join(where) if where else ""
     with connect() as conn:
         total = conn.execute(f"SELECT count(*) AS n FROM jobs j{clause}", args).fetchone()["n"]
@@ -1104,7 +1121,10 @@ def list_jobs(
 @api.get("/jobs/{job_id}")
 def read_job(job_id: UUID, user=Depends(current_user)):
     with connect() as conn:
-        return job_json(get_job(conn, job_id), detail=True)
+        j = get_job(conn, job_id)
+    if j["archived_at"] is not None and j["created_by"] != user["id"]:
+        raise err(404, "Không tìm thấy việc.")
+    return job_json(j, detail=True)
 
 
 @api.delete("/jobs/{job_id}", status_code=204)
@@ -1117,6 +1137,32 @@ def delete_job(job_id: UUID, user=Depends(current_user)):
             raise err(409, "Việc đang chạy, chưa thể lưu trữ.")
         conn.execute("UPDATE jobs SET archived_at = now() WHERE id = %s", (job_id,))
     return Response(status_code=204)
+
+
+@api.post("/jobs/{job_id}/save")
+def save_job(job_id: UUID, user=Depends(current_user)):
+    """Lưu việc: đánh dấu việc đã lưu, hạn xóa 30 ngày kể từ lúc lưu. Chỉ chủ việc."""
+    with connect() as conn:
+        j = get_job(conn, job_id)
+        if j["created_by"] != user["id"]:
+            raise err(403, "Chỉ chủ việc mới có quyền lưu việc này.")
+        if j["status"] != "done":
+            raise err(400, "Chỉ lưu được việc đã hoàn thành.")
+        conn.execute("UPDATE jobs SET saved_at = now() WHERE id = %s", (job_id,))
+        j = get_job(conn, job_id)
+    return job_json(j, detail=True)
+
+
+@api.delete("/jobs/{job_id}/save")
+def unsave_job(job_id: UUID, user=Depends(current_user)):
+    """Bỏ lưu việc: chuyển về hạn 7 ngày sau finished_at. Chỉ chủ việc."""
+    with connect() as conn:
+        j = get_job(conn, job_id)
+        if j["created_by"] != user["id"]:
+            raise err(403, "Chỉ chủ việc mới có quyền bỏ lưu việc này.")
+        conn.execute("UPDATE jobs SET saved_at = NULL WHERE id = %s", (job_id,))
+        j = get_job(conn, job_id)
+    return job_json(j, detail=True)
 
 
 @api.get("/jobs/{job_id}/files/{name}")

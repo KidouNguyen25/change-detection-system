@@ -192,7 +192,9 @@ def test_delete_archives_then_purges_after_7_days(client):
     (job_dir(job_id) / "out").mkdir(parents=True)
     (job_dir(job_id) / "out" / "x.txt").write_text("giu lai")
     assert client.delete(f"/api/jobs/{job_id}").status_code == 204
-    assert client.get(f"/api/jobs/{job_id}").status_code == 404
+    # Owner can still access their archived job
+    assert client.get(f"/api/jobs/{job_id}").status_code == 200
+    # But job is hidden from list
     assert job_id not in [j["job_id"] for j in client.get("/api/jobs").json()["items"]]
     assert (job_dir(job_id) / "out" / "x.txt").exists()
     purge_archived()
@@ -201,6 +203,107 @@ def test_delete_archives_then_purges_after_7_days(client):
         conn.execute("UPDATE jobs SET archived_at = now() - interval '8 days' WHERE id = %s", (job_id,))
     purge_archived()
     assert not job_dir(job_id).exists()
+
+
+def test_job_save_unsave_and_expiration(client):
+    owner = make_user()
+    other = make_user()
+    login(client, owner)
+    job_id = client.post("/api/jobs", json={"job_type": "uav"}).json()["job"]["job_id"]
+
+    # Ban đầu chưa hoàn thành: chưa lưu và chưa có hạn xóa
+    res = client.get(f"/api/jobs/{job_id}").json()
+    assert res["saved"] is False
+    assert res["expires_at"] is None
+
+    # Không thể lưu việc chưa hoàn thành
+    assert client.post(f"/api/jobs/{job_id}/save").status_code == 400
+
+    # Giả lập việc đã hoàn thành
+    with connect() as conn:
+        conn.execute("UPDATE jobs SET status = 'done', finished_at = now() WHERE id = %s", (job_id,))
+
+    # Việc đã hoàn thành chưa lưu: hạn xóa là 7 ngày sau finished_at
+    res = client.get(f"/api/jobs/{job_id}").json()
+    assert res["saved"] is False
+    assert res["expires_at"] is not None
+
+    # Người khác không có quyền lưu
+    login(client, other)
+    assert client.post(f"/api/jobs/{job_id}/save").status_code == 403
+    assert client.delete(f"/api/jobs/{job_id}/save").status_code == 403
+
+    # Chủ việc lưu thành công: hạn xóa chuyển thành 30 ngày
+    login(client, owner)
+    save_res = client.post(f"/api/jobs/{job_id}/save")
+    assert save_res.status_code == 200
+    save_data = save_res.json()
+    assert save_data["saved"] is True
+    assert save_data["saved_at"] is not None
+    assert save_data["expires_at"] is not None
+
+    # Kiểm tra list_jobs trả về đúng trạng thái đã lưu
+    items = client.get("/api/jobs").json()["items"]
+    matched = [j for j in items if j["job_id"] == job_id]
+    assert len(matched) == 1
+    assert matched[0]["saved"] is True
+    assert matched[0]["expires_at"] == save_data["expires_at"]
+
+    # Chủ việc bỏ lưu thành công: chuyển về hạn 7 ngày sau finished_at
+    unsave_res = client.delete(f"/api/jobs/{job_id}/save")
+    assert unsave_res.status_code == 200
+    unsave_data = unsave_res.json()
+    assert unsave_data["saved"] is False
+    assert unsave_data["saved_at"] is None
+    assert unsave_data["expires_at"] == res["expires_at"]
+
+
+def test_purge_saved_and_unsaved_jobs(client):
+    from cds.db import job_dir, purge
+
+    owner = make_user()
+    login(client, owner)
+
+    # Job 1: Hoàn thành 8 ngày trước, chưa lưu -> Phải bị xóa
+    j1 = client.post("/api/jobs", json={"job_type": "uav"}).json()["job"]["job_id"]
+    (job_dir(j1) / "out").mkdir(parents=True)
+    (job_dir(j1) / "out" / "file1.txt").write_text("j1")
+    with connect() as conn:
+        conn.execute("UPDATE jobs SET status = 'done', finished_at = now() - interval '8 days' WHERE id = %s", (j1,))
+
+    # Job 2: Hoàn thành 8 ngày trước, nhưng đã lưu 2 ngày trước -> KHÔNG bị xóa
+    j2 = client.post("/api/jobs", json={"job_type": "uav"}).json()["job"]["job_id"]
+    (job_dir(j2) / "out").mkdir(parents=True)
+    (job_dir(j2) / "out" / "file2.txt").write_text("j2")
+    with connect() as conn:
+        conn.execute(
+            "UPDATE jobs SET status = 'done', finished_at = now() - interval '8 days', saved_at = now() - interval '2 days' WHERE id = %s",
+            (j2,),
+        )
+
+    # Job 3: Đã lưu 31 ngày trước -> Phải bị xóa
+    j3 = client.post("/api/jobs", json={"job_type": "uav"}).json()["job"]["job_id"]
+    (job_dir(j3) / "out").mkdir(parents=True)
+    (job_dir(j3) / "out" / "file3.txt").write_text("j3")
+    with connect() as conn:
+        conn.execute(
+            "UPDATE jobs SET status = 'done', finished_at = now() - interval '40 days', saved_at = now() - interval '31 days' WHERE id = %s",
+            (j3,),
+        )
+
+    # Chạy purge
+    purge()
+
+    # Xác nhận kết quả trên đĩa và CSDL
+    assert not job_dir(j1).exists()
+    assert (job_dir(j2) / "out" / "file2.txt").exists()
+    assert not job_dir(j3).exists()
+
+    with connect() as conn:
+        remaining = [r["id"] for r in conn.execute("SELECT id FROM jobs").fetchall()]
+    assert uuid.UUID(j1) not in remaining
+    assert uuid.UUID(j2) in remaining
+    assert uuid.UUID(j3) not in remaining
 
 
 def test_low_disk_blocks_new_jobs_and_uploads(client, monkeypatch):

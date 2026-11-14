@@ -18,6 +18,8 @@ def job_dir(job_id) -> Path:
 
 MIN_FREE_BYTES = 3 * 1024**3
 ARCHIVE_DAYS = 7
+UNSAVED_DAYS = 7
+SAVED_DAYS = 30
 
 
 def free_bytes() -> int:
@@ -26,15 +28,30 @@ def free_bytes() -> int:
     return shutil.disk_usage(d).free
 
 
-def purge_archived() -> int:
-    """Xóa vĩnh viễn việc đã lưu trữ quá ARCHIVE_DAYS ngày (cả CSDL lẫn tệp)."""
+def purge() -> int:
+    """Xóa vĩnh viễn việc hết hạn hoặc đã lưu trữ quá hạn (cả CSDL lẫn tệp).
+
+    - Việc đã lưu trữ: quá ARCHIVE_DAYS (7) ngày kể từ archived_at.
+    - Việc chưa lưu: quá UNSAVED_DAYS (7) ngày kể từ finished_at.
+    - Việc đã lưu: quá SAVED_DAYS (30) ngày kể từ saved_at.
+    """
     with connect() as conn:
         rows = conn.execute(
-            "DELETE FROM jobs WHERE archived_at < now() - make_interval(days => %s) RETURNING id", (ARCHIVE_DAYS,)
+            """
+            DELETE FROM jobs
+            WHERE (archived_at IS NOT NULL AND archived_at < now() - make_interval(days => %s))
+               OR (finished_at IS NOT NULL AND saved_at IS NULL AND finished_at < now() - make_interval(days => %s))
+               OR (saved_at IS NOT NULL AND saved_at < now() - make_interval(days => %s))
+            RETURNING id
+            """,
+            (ARCHIVE_DAYS, UNSAVED_DAYS, SAVED_DAYS),
         ).fetchall()
     for r in rows:
         shutil.rmtree(job_dir(r["id"]), ignore_errors=True)
     return len(rows)
+
+
+purge_archived = purge
 
 
 def connect() -> psycopg.Connection:

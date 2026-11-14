@@ -46,12 +46,15 @@ CREATE TABLE IF NOT EXISTS jobs (
     created_at  timestamptz NOT NULL DEFAULT now(),
     queued_at   timestamptz,
     started_at  timestamptz,
-    finished_at timestamptz
+    finished_at timestamptz,
+    saved_at    timestamptz
 );
 ALTER TABLE jobs ADD COLUMN IF NOT EXISTS archived_at timestamptz;
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS saved_at timestamptz;
 CREATE INDEX IF NOT EXISTS jobs_queue_idx ON jobs (status, queued_at);
 CREATE INDEX IF NOT EXISTS jobs_created_idx ON jobs (created_at DESC);
 CREATE INDEX IF NOT EXISTS jobs_created_by_idx ON jobs (created_by);
+CREATE INDEX IF NOT EXISTS jobs_saved_idx ON jobs (saved_at);
 
 CREATE TABLE IF NOT EXISTS api_keys (
     id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
