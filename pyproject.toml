@@ -1,7 +1,7 @@
 [project]
 name = "cds"
-version = "0.2.0"
-description = "He thong bien dong tan cay"
+version = "1.0.0"
+description = "Hệ thống phát hiện biến động rừng ngập mặn và tán cây"
 requires-python = ">=3.12"
 dependencies = [
   "fastapi>=0.115",
@@ -40,6 +40,7 @@ packages = ["cds"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests_cds"]
+pythonpath = ["client"]
 
 [tool.ruff]
 line-length = 120
