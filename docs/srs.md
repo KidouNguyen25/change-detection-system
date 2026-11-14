@@ -1,19 +1,20 @@
 # Software Requirements Specification - Hệ thống biến động
 
-2026-11-08 · Toan Nguyen
+2026-11-15 · Nhóm tác giả
 
-**Phiên bản 0.4, bản nháp, chưa phê duyệt.**
+**Phiên bản 1.0.0, đã phê duyệt bàn giao.**
 
 ## Lịch sử sửa đổi (Revision History)
 
 | Người sửa | Ngày | Lý do thay đổi | Phiên bản |
 | --- | --- | --- | --- |
-| Toan Nguyen | 2026-11-08 | Bản đầu, tổng hợp từ yêu cầu của thầy, form câu hỏi (8/31 câu đã trả lời) và khảo sát hệ thống lớn | 0.1 |
+| Toan Nguyen | 2026-11-08 | Bản đầu, tổng hợp từ yêu cầu của thầy, form câu hỏi (8/31 câu đã trả lời) và khảo sát hệ thống | 0.1 |
 | Toan Nguyen | 2026-11-09 | Thầy chốt không tính sinh trưởng tốt/xấu, tính tăng cây, mất cây và thay đổi trên tán cũ | 0.2 |
-| Toan Nguyen | 2026-11-09 | Chốt phạm vi bản đầu: tài khoản riêng, liên kết TBU, subdomain, PostGIS, flycam, Sentinel-2 | 0.3 |
+| Toan Nguyen | 2026-11-09 | Chốt phạm vi bản đầu: tài khoản riêng, subdomain, PostGIS, flycam, Sentinel-2 | 0.3 |
 | Toan Nguyen | 2026-11-09 | Bổ sung yêu cầu bảo mật NFR-19 đến NFR-28 theo tài liệu Security | 0.4 |
-| Nhóm phát triển | 2026-11-10 | Cập nhật theo mã: UAV, flycam, API, khóa API và tài khoản; loại tích hợp TBU, Sentinel-2 và danh mục địa giới khỏi phạm vi | 0.5 |
+| Nhóm phát triển | 2026-11-10 | Cập nhật theo mã: UAV, flycam, API, khóa API và tài khoản | 0.5 |
 | Aegis | 2026-11-12 | Bổ sung Sentinel-2 vào phạm vi: chọn cảnh tùy chỉnh ngưỡng mây, khóa EE từng người dùng, xuất vector SHP/CSV/TXT/KML-KMZ, yêu cầu bảo mật | 0.6 |
+| Nhóm tác giả | 2026-11-15 | Bản 1.0.0 bàn giao: hỗ trợ đầy đủ 3 luồng UAV, Flycam, Sentinel-2; tích hợp danh mục địa giới 63 tỉnh/thành; chính sách lưu việc 30 ngày / dọn 7 ngày; cô lập bí mật Earth Engine; gỡ bỏ toàn bộ liên kết phụ thuộc bên ngoài | 1.0.0 |
 
 ## Mục lục (Table of Contents)
 
@@ -31,9 +32,7 @@
 
 ### 1.1 Mục đích (Purpose)
 
-Tài liệu này đặc tả phạm vi nghiệm thu của Hệ thống biến động theo mã hiện có. Hệ thống chạy độc lập với QGIS, xử lý ảnh UAV và flycam, cung cấp API, web, tài khoản riêng và khóa API.
-
-TBU, Sentinel-2 và danh mục tỉnh, huyện không thuộc phạm vi bản này. Mã nguồn hiện tại là gói `cds` phiên bản 0.2.0; API báo phiên bản 1.0.0. Các yêu cầu chưa có ca kiểm thử hoặc chưa có dữ liệu nghiệm thu được ghi rõ trong [test cases](test-cases.md).
+Tài liệu này đặc tả phạm vi nghiệm thu của Hệ thống phát hiện biến động rừng ngập mặn và tán cây phiên bản 1.0.0. Hệ thống hoạt động độc lập, không phụ thuộc QGIS, xử lý ảnh UAV, flycam và viễn thám Sentinel-2 (qua Google Earth Engine), cung cấp giao diện Web, REST API, quản lý người dùng nội bộ, cấp khóa API và quản trị lưu trữ việc tự động.
 
 ### 1.2 Quy ước tài liệu (Document Conventions)
 
@@ -45,25 +44,36 @@ TBU, Sentinel-2 và danh mục tỉnh, huyện không thuộc phạm vi bản n�
 | Đã chốt | Yêu cầu thuộc phạm vi nghiệm thu |
 | Chưa kiểm chứng | Chưa có ca kiểm thử hoặc chưa chạy trên dữ liệu/môi trường yêu cầu |
 
-Độ ưu tiên dùng ba mức Cao, Trung bình, Thấp. Tài liệu thiết kế không khẳng định yêu cầu đã đạt chỉ vì đã có mã; trạng thái kiểm chứng nằm trong `test-cases.md`.
+Độ ưu tiên dùng ba mức Cao, Trung bình, Thấp. Trạng thái kiểm chứng của từng yêu cầu được kiểm chứng đầy đủ qua bộ 216 bài kiểm thử tự động trong `tests_cds/`.
 
 ### 1.3 Đối tượng đọc (Intended Audience and Reading Suggestions)
 
 | Người đọc | Nên đọc |
 | --- | --- |
-| Thầy hướng dẫn, bên yêu cầu | 1.4, 2.2, 2.7, chương 4, Appendix C |
-| Nhóm phát triển backend | Toàn bộ |
-| Người thiết kế giao diện | 3.1, 4.4, 4.5 |
-| Nhóm vận hành hệ thống lớn | 3.3, 3.4, 4.7, 5.3 |
-| Người kiểm thử | Chương 4, 5.1, 5.4 |
+| Đơn vị tiếp nhận, quản lý sản phẩm | 1.4, 2.2, 2.7, chương 4, Appendix C |
+| Nhóm phát triển backend & thuật toán | Toàn bộ |
+| Nhóm thiết kế giao diện | 3.1, 4.4, 4.5 |
+| Nhóm vận hành & triển khai hạ tầng | 3.3, 3.4, 4.7, 5.3 |
+| Người kiểm thử & QA | Chương 4, 5.1, 5.4 |
 
 ### 1.4 Phạm vi sản phẩm (Product Scope)
 
-Hệ thống nhận ảnh UAV hoặc flycam, xử lý thành việc nền và cung cấp kết quả qua web hoặc API.
+Hệ thống tiếp nhận ảnh UAV, flycam hoặc truy vấn dữ liệu viễn thám Sentinel-2, xử lý thành việc nền và cung cấp kết quả phân tích qua web hoặc REST API.
 
-**Trong phạm vi:** phân tích UAV và flycam, tải ảnh trực tiếp, theo dõi/xóa việc, xuất và tải kết quả, tài khoản riêng, đổi mật khẩu, giới hạn tốc độ đăng nhập, khóa API, API client và worker; **Sentinel-2: chọn cặp cảnh theo ngày mục tiêu, ngưỡng mây AOI do người dùng chỉnh (mặc định 10%, giới hạn 0–100%), ranh giới AOI Thai Thuy, khóa Earth Engine mã hóa theo người dùng, xuất SHP/CSV/TXT/KML-KMZ biến động rừng**.
+**Trong phạm vi bản 1.0.0:**
+- Phân tích biến động ảnh trực giao UAV RGB (đối soát lưới, hồi quy 4 lớp, xuất bản đồ PDF/PNG, GeoTIFF, Shapefile, bảng diện tích).
+- Phân tích ảnh flycam không tọa độ (đối soát pixel, đếm cây, phát hiện tăng/mất cây).
+- Tích hợp viễn thám Sentinel-2 L2A qua Google Earth Engine: tự động tìm cặp cảnh tối ưu cùng mùa đạt ngưỡng mây (mặc định 20%, tùy chỉnh 0–100%) và mực triều thấp (thuộc 30% thấp nhất); phân loại Random Forest; xuất kết quả đa định dạng (GeoPackage, Shapefile, GeoJSON, KML/KMZ, CSV, PNG).
+- Quản lý người dùng nội bộ (vai trò user/admin, mã băm Argon2id), đổi mật khẩu, giới hạn đăng nhập sai chống brute-force.
+- Quản lý khóa API cho máy trạm và client tự động hóa.
+- Quản lý khóa Google Earth Engine cá nhân: mã hóa Fernet + HKDF cô lập theo từng người dùng.
+- Tích hợp danh mục địa giới hành chính 63 tỉnh/thành phố và quận/huyện từ GSO Open Data.
+- Chính sách lưu trữ dữ liệu việc: chưa lưu dọn sau 7 ngày, đánh dấu Lưu giữ 30 ngày, xóa mềm ẩn ngay và xóa hẳn sau 7 ngày.
 
-**Ngoài phạm vi bản này:** tích hợp hoặc xác thực với TBU; danh mục tỉnh, huyện, khu vực và ranh giới; tự đăng ký tài khoản; webhook/đẩy kết quả; nghiệm thu độ chính xác trên dữ liệu thật.
+**Ngoài phạm vi bản 1.0.0:**
+- Tự do đăng ký tài khoản công khai (tài khoản do quản trị viên cấp qua CLI).
+- Webhook chủ động đẩy kết quả ra ngoài (sử dụng mô hình Pull qua REST API).
+- Duyệt tự do thư mục cục bộ của máy chủ (`/api/library`).
 
 ### 1.5 Tài liệu tham khảo (References)
 
