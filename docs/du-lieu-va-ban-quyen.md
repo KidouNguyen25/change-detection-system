@@ -26,7 +26,7 @@
 - 10,000+ điểm mẫu từ các chuyến bay UAV `ThaiBinh-1-5` đến `ThaiBinh-4-6` (ngày 2026-02-26)
 - 4 lớp: `0=rung_ngap_man`, `1=nuoc`, `2=bun_dat_trong`, `3=thuc_vat_khac`
 - Thuộc tính: `class`, `class_name`, `rnm`, `thieu_mau`, `flight`, `flight_date`, `frac_rnm`, `frac_lop`, `do_phu`, `nguong`, `nguon`
-- Được phép đưa vào repo theo quyết định Boss. **Không đưa toàn bộ `mau_S2` (103 MB) vào repo.**
+- Được phép đưa vào repo theo quyết định của nhóm tác giả. **Không đưa toàn bộ `mau_S2` (103 MB) vào repo.**
 
 ### 2.2 Dữ liệu hành chính (bắt buộc để chạy)
 
@@ -119,7 +119,7 @@ Các asset sau **không nằm trong repo**, phải cấu hình trên Earth Engin
 - [ ] `.gitignore` loại trừ `.env`, `*.pem`, `*.key`, `service-account*.json`
 - [ ] `.env.example` sạch, chỉ template
 - [ ] Không tệp `.env`, `*.pem`, `*.key`, `service-account*.json` trong lịch sử Git
-- [ ] Service account JSON của Boss **không** trong repo (ngoài repo tại `D:/Downloads/...`)
+- [ ] Tệp JSON khóa service account **không** nằm trong repo (đặt ngoài repo, chỉ khai báo đường dẫn trong `.env`)
 - [ ] Tài liệu không chứa email cá nhân, IP máy chủ, mật khẩu, tên tài khoản thử
 
 ---
