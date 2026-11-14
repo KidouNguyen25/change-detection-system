@@ -78,11 +78,11 @@ Quy ước phân loại:
 
 | Mã ca test | Yêu cầu | Cấp độ | Mức | Bước thực hiện và dữ liệu | Kết quả mong đợi |
 |---|---|---|---|---|---|
-| **TC-OUT-01** | REQ-OUT-1 | `I` | `C` | Kiểm tra thuộc tính Shapefile kết quả UAV | Bảng thuộc tính chứa đủ các trường: `GHI_CHU`, `MA_LOAI`, `LOAI`, `DIEN_TICH`. |
-| **TC-OUT-02** | REQ-OUT-2 | `I` | `C` | Kiểm tra gói GeoPackage (`change_polygons.gpkg`) | Đầy đủ các lớp vector biến động, mở đọc chuẩn trên các phần mềm GIS (QGIS, ArcGIS). |
-| **TC-OUT-03** | REQ-OUT-3 | `I` | `C` | So sánh diện tích trong `thong_ke.csv` với trường `DIEN_TICH` trong Shapefile/GPKG | Khớp số liệu 100%. |
-| **TC-OUT-04** | REQ-OUT-4 | `M` | `C` | Kiểm tra tệp bản đồ xem trước `xem_bien_dong.png` và PDF báo cáo nhanh | Đúng bảng màu 4 lớp, có chú giải, hiển thị rõ ràng đường bao biến động. |
-| **TC-OUT-05** | REQ-OUT-5 | `I` | `C` | Tải gói tổng hợp `ket_qua.zip` | Gói nén chứa đầy đủ ảnh raster, vector, bảng biểu và báo cáo. |
+| **TC-OUT-01** | REQ-OUT-1 | `I` | `C` | Kiểm tra thuộc tính Shapefile kết quả UAV (`bien_dong.shp`) | Bảng thuộc tính chứa đủ các trường: `CLASS`, `CLASS_NAME`, `AREA_M2`. |
+| **TC-OUT-02** | REQ-OUT-2 | `I` | `C` | Kiểm tra bản đồ xuất `ban_do_bien_dong.png` và `ban_do_bien_dong.pdf` | Đúng bảng màu 4 lớp, có chú giải diện tích, thước tỷ lệ, mũi tên bắc. |
+| **TC-OUT-03** | REQ-OUT-3 | `I` | `C` | So sánh diện tích trong `dien_tich.csv` với tổng `AREA_M2` trong `bien_dong.shp` | Khớp số liệu 100%. |
+| **TC-OUT-04** | REQ-OUT-4 | `M` | `C` | Kiểm tra tệp xem trước `xem_anh_truoc.jpg`, `xem_anh_sau.jpg` và `xem_lop_phu.png` | Hiển thị rõ ràng trên giao diện web, lớp phủ RGBA trong suốt. |
+| **TC-OUT-05** | REQ-OUT-5 | `I` | `C` | Tải gói tổng hợp `ket_qua.zip` | Gói nén chứa đầy đủ SHP, TIF, hai CSV, JSON, HTML, PDF và bản đồ PNG. |
 
 ---
 
