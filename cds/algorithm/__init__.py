@@ -1,4 +1,4 @@
-"""Thuật toán phát hiện biến động tán cây từ cặp ảnh UAV RGB (không dùng QGIS/GDAL Python)."""
+"""Thuật toán phát hiện biến động tán cây từ cặp ảnh UAV RGB."""
 
 from .thuat_toan import DataError, tinh_bien_dong
 from .xuat_ket_qua import xuat_tat_ca
