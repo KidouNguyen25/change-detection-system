@@ -7,7 +7,7 @@ Tất cả các quyền được bảo lưu.
 Bản quyền thuộc về nhóm tác giả (Author Group).
 Phần mềm này không được phát hành dưới giấy phép mã nguồn mở.
 
-Dữ liệu của thầy hướng dẫn (teacher's data) bao gồm:
+Dữ liệu của người hướng dẫn (teacher's data) bao gồm:
 - Mẫu huấn luyện Sentinel-2: `cds/sentinel2/data/mau_huanluyen_nguong70_v2.geojson`
 - Ranh giới nghiên cứu: `Ranh_RNM_TB` (trên Earth Engine, không nằm trong repo)
 - Dữ liệu hành chính: `cds/data/provinces.json` (nguồn Tổng cục Thống kê GSO, giấy phép Open Data)
