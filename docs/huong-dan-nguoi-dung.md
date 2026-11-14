@@ -12,7 +12,7 @@ Tài liệu này hướng dẫn người dùng cuối thao tác trên giao diệ
 ![Màn hình đăng nhập](images/dang-nhap.png)
 
 Sau khi đăng nhập, thanh điều hướng bên trái có 3 mục chính:
-- **Việc** (`#/jobs`): xem danh sách việc, lọc, lưu hoặc lưu trữ việc.
+- **Việc** (`#/jobs`): xem danh sách việc, lọc, lưu hoặc xóa việc.
 - **Phân tích** (`#/new`): tạo việc phân tích mới với 3 tab (`UAV, có tọa độ`, `Flycam, không tọa độ`, `Sentinel-2 (Vệ tinh)`).
 - **Hồ sơ** (`#/profile`): đổi mật khẩu, nạp khóa Google Earth Engine và quản lý khóa API.
 
@@ -95,6 +95,9 @@ Bấm vào tên việc có trạng thái **Hoàn thành** trong danh sách để
 ### 5.1. Kết quả UAV
 - **Xem trực quan:** chuyển đổi giữa **Ảnh trước** và **Ảnh sau**, kéo thanh trượt **Độ mờ lớp** để đối chiếu lớp biến động (Tăng cây, Mất cây, Thay đổi trên tán cũ), phóng to/thu nhỏ bản đồ.
 - **Thống kê:** bảng diện tích theo từng lớp tính bằng `m²` và `ha`.
+
+![Kết quả phân tích UAV](images/ket-qua-uav.png)
+
 - **Tệp tải về:**
   - `ket_qua.zip`: gói đầy đủ chứa Shapefile (`bien_dong.shp`, `.shx`, `.dbf`, `.prj`, `.cpg`), ảnh GeoTIFF lớp biến động (`lop_bien_dong.tif`), bản đồ PNG/PDF và báo cáo.
   - `ban_do_bien_dong.png`: bản đồ biến động tổng hợp.
@@ -104,6 +107,9 @@ Bấm vào tên việc có trạng thái **Hoàn thành** trong danh sách để
 
 ### 5.2. Kết quả Flycam
 - **Xem trực quan:** chọn từng ảnh để xem vùng phủ xanh (màu xanh lá) và khung bao tán (khung đỏ), phóng to/thu nhỏ. Lưu ý số liệu Flycam tính theo tỷ lệ và đơn vị **pixel**, không quy đổi ra mét vuông hay hecta.
+
+![Kết quả phân tích Flycam](images/ket-qua-flycam.png)
+
 - **Tệp tải về:**
   - `thong_ke.json`: thống kê tổng hợp toàn bộ ảnh.
   - `flycam_khung_bao.csv`: danh sách khung bao tán theo tọa độ pixel.
@@ -126,7 +132,7 @@ Mỗi việc sau khi **Hoàn thành** có thời hạn lưu trữ tự động �
 
 - **Chưa lưu (mặc định):** kết quả được giữ **7 ngày** kể từ thời điểm hoàn thành, sau đó hệ thống tự động dọn.
 - **Lưu (`Lưu`):** bấm **Lưu** ở danh sách việc hoặc trang chi tiết để gia hạn lưu giữ lên **30 ngày** (hiển thị nhãn **Đã lưu**). Có thể bấm **Bỏ lưu** để đưa lại về hạn 7 ngày.
-- **Lưu trữ / Xóa (`Lưu trữ`):** bấm **Lưu trữ** để ẩn việc khỏi danh sách ngay lập tức (không thực hiện được khi việc đang ở trạng thái đang chạy). Dữ liệu được giữ trên máy chủ thêm **7 ngày** trước khi bị xóa hẳn khỏi đĩa và cơ sở dữ liệu.
+- **Xóa (`Xóa`):** bấm **Xóa** để ẩn việc khỏi danh sách ngay lập tức (không thực hiện được khi việc đang ở trạng thái đang chạy). Dữ liệu được giữ trên máy chủ thêm **7 ngày** trước khi bị xóa hẳn khỏi đĩa và cơ sở dữ liệu.
 
 ---
 
@@ -137,5 +143,5 @@ Mỗi việc sau khi **Hoàn thành** có thời hạn lưu trữ tự động �
 | **HTTP 401** | `Sai tên đăng nhập hoặc mật khẩu.` hoặc tự quay về `#/login` | Sai thông tin đăng nhập hoặc phiên làm việc đã hết hạn. Kiểm tra lại tài khoản hoặc đăng nhập lại. |
 | **HTTP 409** (Sentinel-2) | `Khóa Earth Engine đã lưu không còn đọc được. Vào Hồ sơ và tải lại tệp JSON khóa.` | Khóa mã hóa trên máy chủ thay đổi hoặc khóa lưu bị lỗi. Bấm **Mở Hồ sơ để tải lại khóa** để nạp lại tệp `.json`. |
 | **HTTP 422** (Sentinel-2) | Không tìm được cặp cảnh đạt ngưỡng mây / độ phủ / điểm mẫu sạch | Không có cảnh nào đủ sạch trong cửa sổ ±60 ngày. Thử tăng **Ngưỡng mây (%)** hoặc chọn ngày mục tiêu khác. |
-| **HTTP 507** | Máy chủ không đủ dung lượng trống (dưới 3 GB) | Ổ đĩa máy chủ còn dưới 3 GB trống nên hệ thống chặn tạo việc mới. Xóa/lưu trữ bớt việc cũ hoặc báo quản trị viên giải phóng dung lượng. |
+| **HTTP 507** | Máy chủ không đủ dung lượng trống (dưới 3 GB) | Ổ đĩa máy chủ còn dưới 3 GB trống nên hệ thống chặn tạo việc mới. Xóa bớt việc cũ hoặc báo quản trị viên giải phóng dung lượng. |
 | **Trang chi tiết việc** | Không mở được kết quả sau khi hoàn thành | Kiểm tra lại trạng thái việc trong `#/jobs`; nếu việc báo **Thất bại**, đọc thông báo lỗi chi tiết hoặc kiểm tra định dạng ảnh/hệ tọa độ đầu vào (UAV yêu cầu GeoTIFF có CRS). |
