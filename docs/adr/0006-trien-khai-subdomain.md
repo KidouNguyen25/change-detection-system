@@ -1,23 +1,24 @@
-# ADR-0006: Máy riêng trước, subdomain TBU sau
+# ADR-0006: Triển khai độc lập trong container hoặc máy chủ riêng
 
 - **Trạng thái:** Đã chấp nhận
-- **Ngày:** 2026-11-09
+- **Ngày:** 2026-11-09 (Cập nhật chuẩn hóa: 2026-11-15)
 
 ## Bối cảnh
 
-Bản đầu cần chạy thử sớm, chưa phụ thuộc hạ tầng TBU. Nếu ổn, TBU sẽ tự pull code về triển khai.
+Hệ thống cần có khả năng triển khai linh hoạt trên máy chủ riêng, máy trạm hoặc trong môi trường đám mây độc lập. Cần đảm bảo hệ thống tự chứa, dễ triển khai bằng container và đứng sau Reverse Proxy HTTPS tiêu chuẩn.
 
 ## Quyết định
 
-Giai đoạn 1 chạy trên máy riêng. Giai đoạn 2 do TBU triển khai trên subdomain riêng, sau proxy HTTPS. Mọi cấu hình đọc từ biến môi trường.
+- Đóng gói toàn bộ ứng dụng bằng Docker Compose (`docker-compose.yml`) hoặc chạy trực tiếp bằng công cụ `uv`.
+- Mọi thông số cấu hình (cổng kết nối, CSDL, khóa bí mật) được nạp đồng nhất qua biến môi trường (`.env`).
+- Đặt sau Reverse Proxy (Nginx, Caddy hoặc Traefik) để cung cấp chứng chỉ HTTPS và quản lý tên miền.
 
 ## Hệ quả
 
-- Không bị ràng buộc bởi CSP của host chính.
-- Không dùng chung cookie với TBU; xem [ADR-0005](0005-tai-khoan-rieng-lien-ket-tbu.md).
-- Không gọi API TBU từ trình duyệt, vì TBU từ chối origin lạ. Mọi lời gọi đi từ server.
-- Hướng dẫn cho TBU nằm trong [Runbook](../runbook.md).
+- Triển khai độc lập, tái lập nhanh chóng chỉ với một lệnh (`docker compose up -d`).
+- Tách biệt hoàn toàn chính sách bảo mật cookie và CSP với các hệ thống khác.
+- Dễ dàng nâng cấp hoặc chuyển đổi hạ tầng máy chủ mà không ảnh hưởng mã nguồn.
 
 ## Phương án đã loại
 
-- **Đường dẫn con trên host chính:** cần TBU sửa nginx và chịu chung CSP; một lỗi XSS sẽ ảnh hưởng hệ thống lớn.
+- **Chạy chung trên đường dẫn con của máy chủ khác:** Gây xung đột CSP, xung đột tài nguyên và khó cô lập khi có sự cố.

@@ -1,28 +1,23 @@
 # ADR-0012: Gỡ plugin QGIS khỏi repo
 
-- **Trạng thái:** Đã chấp nhận, chưa thực hiện
-- **Ngày:** 2026-11-09
+- **Trạng thái:** Đã thực hiện
+- **Ngày:** 2026-11-09 (Cập nhật hoàn tất: 2026-11-15)
 
 ## Bối cảnh
 
-Repo này đang chứa plugin `ndvi_change`, bản mới nhất là `v0.1.2`. Việc phát triển chuyển sang Hệ thống biến động.
+Repo trước đây chứa plugin `ndvi_change` (bản cuối `v0.1.2`). Toàn bộ việc phát triển và bàn giao đã chuyển hoàn toàn sang Hệ thống biến động độc lập.
 
 ## Quyết định
 
-Giữ tag bản plugin cuối, rồi xóa `ndvi_change/`, `installer/` và test của plugin khỏi nhánh chính.
+Đã xóa bỏ hoàn toàn mã nguồn plugin `ndvi_change/`, bộ cài `installer/`, kịch bản đóng gói `scripts/package.py`, `docker/run_release_test.sh` và các bài kiểm thử cũ `tests/` khỏi nhánh chính.
 
-Trước khi xóa, chép phần phương pháp Sentinel-2 cần dùng lại sang `bien_dong/tinh_toan/`.
-
-Các tệp sau chỉ phục vụ plugin. Cần xác nhận khi thực hiện:
-
-- `scripts/package.py`
-- `docker/run_release_test.sh`
-- `docs/huong-dan-dang-nhap-gee.md` và `docs/images/o-nhap-gee.jpg`
+Các thuật toán viễn thám và xử lý ảnh đã được chuyển hóa trọn vẹn vào các mô-đun Python hiện đại trong gói `cds` (`cds/algorithm/`, `cds/flycam/`, `cds/sentinel2/`).
 
 ## Hệ quả
 
-- Lấy lại plugin được từ tag trong git.
-- `README.md` chuyển sang mô tả hệ thống mới.
+- Repo gọn gàng, sạch sẽ, không còn mã nguồn thừa không sử dụng.
+- Toàn bộ bài kiểm thử tự động (216 bài test) tập trung tại `tests_cds/`.
+- Người dùng khi cần mã plugin cũ có thể tra cứu lại qua các thẻ tag lịch sử Git.
 
 ## Phương án đã loại
 

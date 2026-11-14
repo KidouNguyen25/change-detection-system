@@ -23,4 +23,4 @@ API hệ thống lớn dùng tiếng Anh cho đường dẫn, tên trường, en
 ## Phương án đã loại
 
 - **Giữ tiếng Việt không dấu:** khó đọc với bên tích hợp.
-- **Chép đúng kiểu đặt tên của TBU:** TBU trộn `snake_case`, `camelCase`, `PascalCase`.
+- **Trộn lẫn các quy ước đặt tên:** gây thiếu nhất quán giữa các endpoint.

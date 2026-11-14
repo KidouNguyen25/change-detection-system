@@ -5,7 +5,7 @@
 
 ## Bối cảnh
 
-Bản mẫu dùng `ThreadingHTTPServer` và định tuyến thủ công bằng regex. Hệ thống cần xác thực cho mọi route, kiểm tra đầu vào và tài liệu API cho TBU.
+Bản mẫu ban đầu dùng `ThreadingHTTPServer` và định tuyến thủ công bằng regex. Hệ thống cần xác thực an toàn cho mọi route, kiểm tra chặt chẽ đầu vào và cung cấp tài liệu API chuẩn hóa cho người dùng và các hệ thống tích hợp.
 
 ## Quyết định
 

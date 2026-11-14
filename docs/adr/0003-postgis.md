@@ -19,5 +19,5 @@ Dùng PostgreSQL có PostGIS, chạy bằng Docker Compose. Migration quản lý
 
 ## Phương án đã loại
 
-- **SQLite:** không cần cài thêm, nhưng người dùng đã chọn PostGIS để lưu polygon và phù hợp khi TBU triển khai.
+- **SQLite:** không cần cài thêm, nhưng người dùng đã chọn PostGIS để lưu polygon và tối ưu khi triển khai sản xuất thực tế.
 - **Giữ tệp JSON:** không đáp ứng được truy vấn và phân quyền.
