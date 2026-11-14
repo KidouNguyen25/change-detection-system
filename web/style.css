@@ -47,7 +47,6 @@ button:disabled{opacity:.45;cursor:default}
 @media (prefers-reduced-motion:reduce){.page::before,.page::after{animation:none}}
 
 .bg{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;opacity:.34;filter:saturate(1.1) brightness(.72);pointer-events:none;z-index:0}
-.bg-globe{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}
 .layout{position:relative;z-index:1;display:flex;flex-wrap:wrap;align-items:flex-start;gap:16px;padding:16px}
 .layout.click-through{pointer-events:none}
 .layout.click-through>*{pointer-events:auto}

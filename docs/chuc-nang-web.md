@@ -9,7 +9,7 @@ Tài liệu này tổng hợp các chức năng hiện có trong mã nguồn gia
 | Chức năng | Trạng thái |
 |---|---|
 | Đăng nhập bằng tên tài khoản và mật khẩu; thông báo lỗi khi sai thông tin | Đã có |
-| Nền trang đăng nhập kết hợp ảnh cảnh quan Thái Bình (biển Đồng Châu) và quả địa cầu 3D (`globe.gl`) chạy offline | Đã có |
+| Nền trang đăng nhập là ảnh cảnh quan Thái Bình (biển Đồng Châu) | Đã có |
 | Đăng xuất và tự chuyển về màn hình đăng nhập khi phiên hết hạn | Đã có |
 | Tự đăng ký hoặc quên mật khẩu qua email | Không có (tài khoản do quản trị viên tạo qua CLI `cds create-user`) |
 
