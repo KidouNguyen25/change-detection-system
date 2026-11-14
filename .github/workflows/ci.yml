@@ -38,7 +38,7 @@ jobs:
           version: '0.5'
           python-version: '3.12'
       - run: uv sync --frozen
-      - run: uv run pytest tests_cds client -q
+      - run: uv run pytest tests_cds -q
 
   integration:
     name: Integration
@@ -68,7 +68,7 @@ jobs:
       - name: Integration tests
         env:
           CDS_DATABASE_URL: postgresql://cds:cds@localhost:5432/cds
-        run: uv run pytest tests_cds client -q
+        run: uv run pytest tests_cds -q
 
   security:
     name: Security
@@ -126,6 +126,16 @@ jobs:
           json.dump(schema, open('/tmp/openapi.json', 'w'), indent=2)
           print('api-contract OK', len(paths), 'paths')
           PY
+
+  docker:
+    name: Docker build and compose config
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate compose files
+        run: docker compose -f docker-compose.yml -f docker-compose.local.yml config --quiet
+      - name: Build image
+        run: docker build -t cds:ci .
 
   build:
     name: Build
