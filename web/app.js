@@ -1676,9 +1676,9 @@ function renderSentinel2Stats(host, stats) {
   }
   if (stats.classification) {
     const label = stats.classification === 'retrained_from_teacher_samples'
-      ? 'Mô hình huấn luyện lại từ mẫu của thầy'
+      ? 'Mô hình huấn luyện lại từ bộ mẫu huấn luyện đi kèm'
       : stats.classification === 'provisional'
-        ? 'Phân loại tạm, chờ thầy xác nhận'
+        ? 'Phân loại tạm, chờ xác nhận chuyên môn'
         : String(stats.classification);
     const note = document.createElement('div');
     note.style.cssText = 'font-size:11px;color:var(--muted);padding-top:4px';
