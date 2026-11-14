@@ -8,7 +8,7 @@ ADR-0010 và SRS 4.2 định nghĩa flycam là so hai ảnh, tự khớp, báo t
 
 ## 2. Dữ liệu thử
 
-Hai ảnh flycam do thầy đưa, 2000 x 1498 điểm ảnh, JPEG, không EXIF, không tọa độ, không độ cao. Chụp xiên, ống kính mắt cá có tối góc, nhiều sương. Có rừng ngập mặn dày, dải cây trồng thưa theo hàng trên bãi bùn, ao nuôi, nước đục. Chưa có nhãn, nên mọi số tán dưới đây chưa được đối chiếu với số đếm tay. Ảnh mẫu không nằm trong git.
+Hai ảnh flycam do người hướng dẫn đưa, 2000 x 1498 điểm ảnh, JPEG, không EXIF, không tọa độ, không độ cao. Chụp xiên, ống kính mắt cá có tối góc, nhiều sương. Có rừng ngập mặn dày, dải cây trồng thưa theo hàng trên bãi bùn, ao nuôi, nước đục. Chưa có nhãn, nên mọi số tán dưới đây chưa được đối chiếu với số đếm tay. Ảnh mẫu không nằm trong git.
 
 ## 3. So sánh phương pháp
 
@@ -71,6 +71,6 @@ Sau khi các model có sẵn không dùng được, hướng được chọn là
 
 ## 7. Dữ liệu cần để đi tiếp
 
-- Nhãn tán cây do người dùng hoặc thầy gán, ít nhất vài trăm tán trên chục ảnh, đủ vùng gần ống kính, tán thưa và tán dày. Có nhãn mới đo được sai số đếm và mới tinh chỉnh được model nhỏ (mốc 4, chưa làm).
+- Nhãn tán cây do người dùng hoặc người hướng dẫn gán, ít nhất vài trăm tán trên chục ảnh, đủ vùng gần ống kính, tán thưa và tán dày. Có nhãn mới đo được sai số đếm và mới tinh chỉnh được model nhỏ (mốc 4, chưa làm).
 - Nếu muốn có số cây trên diện tích: độ cao bay và thông số camera, hoặc ít nhất một vật có kích thước biết trước trong ảnh.
 - Quyết định về ADR-0010 (mục 1).
