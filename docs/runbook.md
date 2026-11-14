@@ -131,8 +131,8 @@ Cấu trúc thư mục công việc trong `data/jobs/`:
 ```text
 data/jobs/<id>/
   in/     ảnh gốc tải lên (before.tif, after.tif hoặc danh sách ảnh Flycam)
-  out/    kết quả: lop_bien_dong.tif, bien_dong.shp, change_polygons.gpkg,
-          bao_cao.json, preview_matrix.png, ket_qua.zip,...
+  out/    kết quả: lop_bien_dong.tif, bien_dong.shp, ban_do_bien_dong.png,
+          bao_cao.json, dien_tich.csv, ket_qua.zip,...
 ```
 
 Chính sách dọn dẹp dữ liệu tự động (`cds/db.py`):
@@ -192,4 +192,4 @@ Khi bàn giao hệ thống cho đơn vị vận hành hoặc người dùng mớ
 3. **Khởi chạy nghiệm thu:** Chạy `docker compose up -d --build`.
 4. **Kiểm tra sức khỏe:** Gọi `GET /api/health`, xác nhận các chỉ số `status: ok` và `database: ok`.
 5. **Chạy thử nghiệm:** Đăng nhập giao diện Web, sử dụng dữ liệu mẫu trong `du-lieu-mau/` (UAV, Flycam hoặc Sentinel-2) để chạy thử một quy trình phân tích hoàn chỉnh.
-6. **Kiểm tra xuất dữ liệu:** Tải về gói kết quả ZIP, mở tệp GeoPackage (`change_polygons.gpkg`) hoặc Shapefile trên QGIS để kiểm tra độ chính xác của các vùng biến động.
+6. **Kiểm tra xuất dữ liệu:** Tải về gói kết quả ZIP, mở tệp Shapefile (`bien_dong.shp`) hoặc tệp GeoTIFF trên QGIS để kiểm tra độ chính xác của các vùng biến động.
