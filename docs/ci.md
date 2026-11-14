@@ -1,80 +1,89 @@
-# CI Specification - Hệ thống biến động
+# Đặc tả CI/CD (Continuous Integration Specification) - CDS
 
-Phiên bản 0.2, ngày 2026-11-11. Đặc tả khớp tệp `.github/workflows/ci.yml` hiện có. Workflow chưa chạy trên GitHub vì mã chưa được đẩy lên `main`; đã kiểm tra cú pháp YAML và các lệnh chính ở máy cục bộ.
+Phiên bản **1.0.0**, cập nhật ngày 2026-11-14. Đặc tả mô tả chi tiết quy trình kiểm thử tự động, kiểm tra chất lượng mã nguồn và bảo mật theo tệp cấu hình `.github/workflows/ci.yml`.
 
-## 1. Nền tảng
+---
 
-GitHub Actions, trên repo `KidouNguyen25/change-detection-system`. Workflow đặt trong `.github/workflows/`.
+## 1. Nền tảng và kích hoạt
 
-| Workflow | Kích hoạt |
-|---|---|
-| `ci.yml` | Pull request vào `main`, push lên `main` |
+- **Nền tảng:** GitHub Actions.
+- **Sự kiện kích hoạt:**
+  - Pull request vào nhánh `main`.
+  - Push trực tiếp lên nhánh `main`.
+- **Cơ chế kiểm soát:** Tự động hủy lần chạy cũ khi có commit mới trên cùng nhánh (`cancel-in-progress: true`).
 
-Chưa có `accuracy.yml` (đo sai số hồi quy tự động) và `release.yml` (phát hành khi push tag). Cả hai ngoài phạm vi bản này; xem mục 4 và 5.
+---
 
-## 2. Pipeline `ci.yml`
+## 2. Pipeline `ci.yml` (6 Jobs)
+
+Pipeline gồm 6 công việc (jobs) độc lập và tuần tự, đảm bảo mã nguồn vượt qua toàn bộ các tiêu chuẩn kiểm thử, chất lượng, bảo mật và khả năng đóng gói.
 
 ```mermaid
-flowchart LR
-    lint["lint"]
-    security["security"]
-    unit["unit<br/>Ubuntu, Windows"]
-    integration["integration<br/>PostGIS"]
-    contract["api-contract"]
-    build["build"]
+flowchart TD
+    lint["1. lint<br/>Ruff check & format"]
+    test["2. test<br/>PostGIS Container & Pytest 216 tests"]
+    security["3. security<br/>Gitleaks, pip-audit, Block config"]
+    contract["4. api-contract<br/>OpenAPI 20 routes validation"]
+    docker["5. docker<br/>Compose config & Docker build"]
+    build["6. build<br/>uv build (Wheel & sdist)"]
 
     lint --> build
-    unit --> build
-    integration --> build
+    test --> build
     security --> build
     contract --> build
+    docker --> build
 ```
 
-| Job | Môi trường | Nội dung | Đạt khi |
-|---|---|---|---|
-| `lint` | Ubuntu | `ruff check`, `ruff format --check` trên `cds client tests_cds` (cấu hình trong `pyproject.toml`). Chưa kiểm tra liên kết trong `docs/` | Không có lỗi |
-| `security` | Ubuntu | Quét bí mật bằng `gitleaks`, quét phụ thuộc bằng `pip-audit`, chặn tệp cấu hình cá nhân và `.env` | Không có phát hiện mức cao |
-| `unit` | Ubuntu, Windows; Python 3.12 | `pytest tests_cds client -q` (không có test đánh dấu `integration`; test cần cơ sở dữ liệu tự bỏ qua khi không có `CDS_DATABASE_URL`) | Mọi test đạt |
-| `integration` | Ubuntu, service `postgis/postgis:16-3.4` | `cds init-db`, rồi `pytest tests_cds client -q` với `CDS_DATABASE_URL` | Mọi test đạt, không bị bỏ qua |
-| `api-contract` | Ubuntu | Sinh OpenAPI từ `create_app()`, kiểm đủ 12 đường dẫn có trong [API Specification](api-specification.md). Chưa so tên trường | Không thiếu đường dẫn |
-| `build` | Ubuntu, chạy sau `lint`, `unit`, `integration`, `security`, `api-contract` | `uv build` | Tạo được gói |
+### Bảng chi tiết các công việc trong CI
 
-Cài đặt phụ thuộc bằng `uv sync --frozen`, dùng cache của `uv`. Lần chạy mới trên cùng nhánh hủy lần chạy cũ.
+| Thứ tự | Job | Môi trường | Nội dung thực thi | Tiêu chí đạt |
+|---|---|---|---|---|
+| 1 | **`lint`** | Ubuntu Latest | - `uv sync --frozen`<br/>- `uvx ruff check cds client tests_cds`<br/>- `uvx ruff format --check cds client tests_cds` | Không có lỗi cú pháp, style hoặc import thừa. |
+| 2 | **`test`** | Ubuntu Latest<br/>*(Service: `postgis/postgis:16-3.4`)* | - Khởi tạo CSDL: `uv run cds init-db`<br/>- Chạy trọn vẹn bộ kiểm thử tự động: `uv run pytest tests_cds -q` | Toàn bộ 216 bài kiểm thử đơn vị, tích hợp và thuật toán đạt 100%. |
+| 3 | **`security`** | Ubuntu Latest | - Chặn tệp cấu hình cá nhân hoặc nhạy cảm: không cho phép `.env`, `.claude/`, `.codex/`, `.gemini/`<br/>- Quét rò rỉ bí mật qua `gitleaks-action`<br/>- Quét lỗ hổng phụ thuộc qua `uvx pip-audit --strict` | Không có lỗ hổng phụ thuộc đã biết và không phát hiện bí mật. |
+| 4 | **`api-contract`** | Ubuntu Latest | - Sinh schema OpenAPI từ `create_app().openapi()`<br/>- Đối chiếu và xác thực sự hiện diện của **20 endpoint chuẩn** của hệ thống | Đủ 20 routes, không thiếu bất kỳ endpoint nào so với hợp đồng. |
+| 5 | **`docker`** | Ubuntu Latest | - Xác thực tính toàn vẹn của tệp cấu hình: `docker compose config --quiet`<br/>- Thử nghiệm build Docker image: `docker build -t cds:ci .` | Build Docker image thành công không lỗi. |
+| 6 | **`build`** | Ubuntu Latest<br/>*(Chạy sau 5 jobs trên)* | - Đóng gói thư viện mã nguồn và wheel: `uv build` | Tạo thành công gói phân phối `.whl` và `.tar.gz` trong thư mục `dist/`. |
 
-## 3. Bí mật
+---
 
-| Bí mật | Dùng ở | Ghi chú |
+## 3. Quản lý bí mật và biến môi trường trong CI
+
+| Tên biến / Bí mật | Phạm vi sử dụng | Ghi chú |
 |---|---|---|
-| `GITLEAKS_LICENSE` | Job `security` | Tùy chọn, chỉ cần với kho thuộc tổ chức |
+| `GITLEAKS_LICENSE` | Job `security` | Tùy chọn, sử dụng khi chạy trong tổ chức có bản quyền doanh nghiệp. |
+| `POSTGRES_*` | Job `test` | Cấu hình dịch vụ tạm thời nội bộ container (`cds:cds`), chỉ tồn tại trong phiên CI và bị hủy ngay sau khi kết thúc. |
 
-Không có bí mật nào được truyền vào workflow chạy từ pull request.
+---
 
-Mật khẩu PostgreSQL trong CI là giá trị tạm, chỉ tồn tại trong service container.
+## 4. Danh sách các endpoint được kiểm tra trong Job `api-contract`
 
-## 4. Pipeline `accuracy.yml` (chưa có, ngoài phạm vi bản này)
+Job `api-contract` tự động đối chiếu schema sinh từ mã nguồn với danh mục 20 route cốt lõi:
+1. `/api/health`
+2. `/api/auth/login`
+3. `/api/auth/logout`
+4. `/api/auth/me`
+5. `/api/auth/password/change`
+6. `/api/keys`
+7. `/api/keys/{key_id}`
+8. `/api/jobs`
+9. `/api/jobs/{job_id}`
+10. `/api/jobs/{job_id}/images/{role}`
+11. `/api/jobs/{job_id}/save`
+12. `/api/jobs/{job_id}/submit`
+13. `/api/jobs/{job_id}/files/{name}`
+14. `/api/sentinel2/aoi`
+15. `/api/sentinel2/pair`
+16. `/api/sentinel2/scene-image`
+17. `/api/sentinel2/scenes`
+18. `/api/profile/earth-engine`
+19. `/api/regions/provinces`
+20. `/api/regions/districts`
 
-Dự kiến chạy đo sai số hồi quy trên dữ liệu giả lập. Kết quả đăng thành artifact, gồm bảng tỉ lệ nhầm, bỏ sót và sai số diện tích theo lớp.
+---
 
-Dữ liệu lớn không đặt trong repo. Cách cung cấp dữ liệu mẫu cho CI còn phải chốt khi code.
+## 5. Quy tắc phát triển và nhánh (Branching Policy)
 
-## 5. Pipeline `release.yml` (chưa có, ngoài phạm vi bản này)
-
-Dự kiến:
-
-1. Chạy lại toàn bộ `ci.yml` trên tag.
-2. Kiểm tra phiên bản trong `pyproject.toml` khớp tag.
-3. Kiểm tra có tệp `docs/release-notes/<version>.md`.
-4. Tạo GitHub Release, nội dung lấy từ release note, đính kèm gói từ `uv build`.
-
-## 6. Quy tắc nhánh
-
-- `main` được bảo vệ, cần `ci.yml` đạt trước khi merge.
-- Commit theo Conventional Commits: một dòng, tiếng Anh, dạng `type(scope): description`.
-- Tag dạng `vMAJOR.MINOR.PATCH`. Hệ thống bắt đầu từ `v1.0.0`; các tag `v0.1.x` thuộc plugin QGIS.
-
-## 7. Thời gian mục tiêu
-
-| Pipeline | Mục tiêu |
-|---|---|
-| `ci.yml` | Dưới 15 phút |
-| `accuracy.yml` | Chưa có |
+- Nhánh `main` được bảo vệ: mọi thay đổi phải đi qua Pull Request và vượt qua 6/6 jobs của pipeline CI.
+- Định dạng commit tuân thủ chuẩn **Conventional Commits**: một dòng tiếng Anh, dạng `type(scope): description`.
+- Quản lý phiên bản bằng thẻ Git (Git tags) dạng `vMAJOR.MINOR.PATCH`, bắt đầu từ bản bàn giao `v1.0.0`.
