@@ -26,8 +26,16 @@ else
   echo "[entrypoint] sinh CDS_SECRETS_KEY mới và lưu vào volume"
 fi
 
-# 2. Tạo bảng (idempotent).
-uv run --no-sync cds init-db
+# 2. Tạo bảng (idempotent), retry vì db có thể chưa sẵn sàng.
+ok=0
+for i in $(seq 1 30); do
+  if uv run --no-sync cds init-db; then ok=1; break; fi
+  sleep 2
+done
+if [ "$ok" != "1" ]; then
+  echo "[entrypoint] init-db thất bại sau 30 lần thử" >&2
+  exit 1
+fi
 
 # 3. Tài khoản quản trị đầu tiên (nếu có env). Dùng --password-env của cds create-user.
 if [ -n "${CDS_ADMIN_USERNAME:-}" ] && [ -n "${CDS_ADMIN_PASSWORD:-}" ]; then
