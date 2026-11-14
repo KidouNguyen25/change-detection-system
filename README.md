@@ -12,9 +12,9 @@ Kết quả phân tích được số hóa tự động thành các lớp bản 
 
 | Nguồn ảnh | Dữ liệu đầu vào | Phương pháp xử lý | Định dạng kết quả xuất |
 |---|---|---|---|
-| **UAV (Trắc địa)** | Cặp ảnh GeoTIFF RGB có tọa độ GIS (hệ mét hoặc WGS84) | Chuẩn hóa bức xạ 2 vòng, đăng ký hình học, sửa sáng cục bộ và phân loại 4 lớp biến động | GeoPackage (`.gpkg`), Shapefile (`.shp`), GeoTIFF (`.tif`), Báo cáo PDF, PNG bản đồ, CSV |
-| **Flycam** | Một hoặc nhiều ảnh chụp (JPEG/PNG/TIFF) không gắn tọa độ | Trích xuất đặc trưng điểm, căn khớp ảnh cục bộ, tính tỷ lệ phủ xanh và phân tích theo pixel | Ảnh ghép bản đồ mật độ PNG, báo cáo thống kê JSON |
-| **Sentinel-2** | Tọa độ vùng quan tâm (AOI) và cặp mốc thời gian | Lọc mây quang học Cloud Score+ ($\ge 0.60$), lọc chu kỳ triều rút ($\le 30\%$) trong $\pm 60$ ngày từ mô hình hải văn, phân loại Random Forest | GeoJSON, Shapefile, KML, KMZ, PNG xem trước, CSV diện tích (ha) |
+| **UAV (Trắc địa)** | Cặp ảnh GeoTIFF RGB có tọa độ GIS (hệ mét hoặc WGS84) | Chuẩn hóa bức xạ 2 vòng, đăng ký hình học, sửa sáng cục bộ và phân loại 4 lớp biến động | Shapefile (`.shp`), GeoTIFF (`.tif`), Bản đồ PDF, Bản đồ PNG, CSV, HTML, ZIP |
+| **Flycam** | Một hoặc nhiều ảnh chụp (JPEG/PNG/TIFF) không gắn tọa độ | Trích xuất đặc trưng điểm, căn khớp ảnh cục bộ, tính tỷ lệ phủ xanh và phân tích theo pixel | Shapefile khung bao (`.shp`), ảnh ghép PNG, báo cáo JSON/CSV/TXT |
+| **Sentinel-2** | Tọa độ vùng quan tâm (AOI) và cặp mốc thời gian | Lọc mây quang học Cloud Score+ ($\ge 0.60$), lọc chu kỳ triều rút ($\le 30\%$) trong $\pm 60$ ngày từ mô hình hải văn, phân loại Random Forest | GeoPackage (`.gpkg`), Shapefile, GeoJSON, KML, KMZ, PNG xem trước, CSV |
 
 ### 4 lớp biến động bề mặt đất (UAV):
 - **Lớp 1:** Tăng thực vật (từ đất trống/nước sang có tán cây xanh).
