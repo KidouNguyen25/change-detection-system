@@ -16,7 +16,7 @@ du-lieu-mau/
 ├── sentinel2/              # Tham số Sentinel-2 mẫu (JSON)
 │   ├── sample_params_target_date.json    # Chế độ chọn cặp theo ngày mục tiêu
 │   ├── sample_params_explicit_pair.json  # Chế độ chọn cặp cảnh cụ thể
-│   └── sample_aoi.geojson                # AOI mẫu vùng Thái Thủy
+│   └── sample_aoi.geojson                # AOI mẫu vùng Thái Thụy
 ├── tao_anh_uav_mau.py      # Sinh lại cặp ảnh UAV mẫu
 ├── run_sample_jobs.py      # Script chạy việc thử UAV/Flycam qua API
 ```
@@ -42,7 +42,7 @@ Các tệp JSON mẫu để test API Sentinel-2 **không cần khóa Earth Engin
 
 - `sample_params_target_date.json`: Chế độ chọn cặp tự động theo ngày mục tiêu.
 - `sample_params_explicit_pair.json`: Chế độ chỉ định cặp cảnh cụ thể.
-- `sample_aoi.geojson`: AOI đa giác bao quanh khu vực Thái Thủy (EPSG:4326).
+- `sample_aoi.geojson`: AOI đa giác bao quanh khu vực Thái Thụy (EPSG:4326).
 
 ## Script chạy thử: `run_sample_jobs.py`
 
