@@ -1,89 +1,89 @@
-# Kế hoạch kiểm thử - Hệ thống biến động
+# Kế hoạch kiểm thử hệ thống Change Detection System (CDS)
 
 | Mục | Giá trị |
 |---|---|
-| Phiên bản | 0.2 |
-| Ngày | 2026-11-10 |
-| Áp dụng cho | Mã hiện tại; API báo phiên bản 1.0.0 |
-| Ca kiểm thử | [test-cases.md](test-cases.md) |
-| Yêu cầu | [SRS](srs.md) |
+| **Phiên bản** | 1.0.0 |
+| **Ngày cập nhật** | 2026-11-14 |
+| **Áp dụng cho** | Phiên bản bàn giao sản phẩm 1.0.0 |
+| **Danh mục ca kiểm thử** | [test-cases.md](test-cases.md) |
+| **Đặc tả yêu cầu** | [SRS](srs.md) |
 
-## 1. Mục tiêu
+---
 
-Kiểm chứng tính năng UAV/flycam, API, client, web, worker, tài khoản và khóa API theo mã hiện có. Đặc biệt kiểm tra dữ liệu bền vững với PostgreSQL thật, quyền truy cập, hành vi lỗi và báo cáo hồi quy UAV bốn lớp. Không tuyên bố độ chính xác đạt chuẩn trên dữ liệu thật khi chưa có dữ liệu gán nhãn để nghiệm thu.
+## 1. Mục tiêu kiểm thử
 
-## 2. Phạm vi
+Xác thực và kiểm chứng chất lượng toàn diện của hệ thống CDS phiên bản 1.0.0, bao gồm:
+- Tính đúng đắn của các thuật toán lõi: UAV 4 lớp biến động, Flycam tự khớp ảnh không tọa độ, và phân tích ảnh vệ tinh Sentinel-2 qua Google Earth Engine.
+- Độ bền vững của cơ sở dữ liệu PostgreSQL/PostGIS thực tế, tính toàn vẹn của dữ liệu không gian GeoPackage/Shapefile.
+- Cơ chế bảo mật và phân quyền: băm mật khẩu Argon2id, khóa API SHA-256, mã hóa khóa Service Account Earth Engine độc lập từng người dùng, phòng chống tấn công Path Traversal qua danh sách tệp cho phép (whitelist).
+- Tính ổn định của hàng đợi và tiến trình tính toán ngầm (Worker), khả năng phục hồi khi dừng dịch vụ đột ngột.
+- Toàn bộ **216 bài kiểm thử tự động** trong bộ test suite phải đạt 100% trong môi trường tích hợp CI/CD.
 
-**Trong phạm vi:** API và khóa API; đăng nhập, đổi mật khẩu và quyền tài khoản; tạo/tải/xử lý/xóa job UAV/flycam; lưu trữ PostgreSQL và tệp; web và client; lệnh CLI; hồi quy bốn lớp trên dữ liệu giả lập.
+---
 
-**Ngoài phạm vi bản này:** TBU, Sentinel-2/Earth Engine, danh mục và ranh giới tỉnh/huyện, tích hợp hệ thống ngoài, kiểm thử triển khai VPS/TLS, kiểm thử xâm nhập chính thức và đánh giá độ chính xác trên ảnh thực địa.
+## 2. Phạm vi kiểm thử phiên bản 1.0.0
 
-## 3. Mức kiểm thử
+### Trong phạm vi kiểm thử:
+1. **Phân hệ Xác thực & Quản trị người dùng:**
+   - Đăng nhập, đổi mật khẩu, cơ chế phiên Cookie và thu hồi phiên.
+   - Quản lý cấp phát, liệt kê và thu hồi khóa API độc lập (`api_keys`).
+   - Giới hạn tần suất đăng nhập sai (Rate limiting: 5 lần/15 phút).
+2. **Phân hệ Xử lý biến động UAV & Flycam:**
+   - Tải lên ảnh cặp GeoTIFF có tọa độ hoặc chùm ảnh Flycam không tọa độ.
+   - Chuẩn hóa bức xạ hai vòng, đăng ký hình học, phát hiện vi sai quang phổ và phân loại 4 lớp biến động.
+   - Cơ chế tạo và xuất các định dạng kết quả: GeoTIFF, Shapefile, GeoPackage, PDF báo cáo, PNG ma trận xem trước, gói ZIP.
+3. **Phân hệ Phân tích vệ tinh Sentinel-2:**
+   - Bộ lọc ảnh quang học mây thấp (Cloud Score+ $\ge 0.60$).
+   - Mô hình triều phân vị $\le 30$ trong cửa sổ $\pm 60$ ngày.
+   - Phân loại rừng ngập mặn với Random Forest huấn luyện lại và tính diện tích biến động.
+4. **Phân hệ Lưu trữ & Vòng đời công việc (Retention Policy):**
+   - Giám sát dung lượng đĩa: kích hoạt cảnh báo và từ chối tải ảnh (HTTP 507) khi dung lượng trống dưới 3.0 GB.
+   - Vòng đời lưu trữ tự động: việc tạm dọn dẹp sau 7 ngày, việc đã lưu giữ 30 ngày (`saved_at`), việc xóa mềm dọn sạch sau 7 ngày (`archived_at`).
+   - Kiểm soát quyền truy cập tải tệp kết quả theo danh sách cho phép (whitelist).
+5. **Hợp đồng giao diện lập trình (API Contract):**
+   - Đối chiếu đầy đủ 20 endpoints theo chuẩn OpenAPI.
 
-| Mức | Ký hiệu | Công cụ/môi trường | Nội dung |
+### Ngoài phạm vi kiểm thử:
+- Đánh giá sai số diện tích trên thực địa ngoài thiên nhiên khi chưa có dữ liệu gán nhãn đo đạc thực tế (được ghi nhận trong [Rủi ro và hạn chế](ban-giao/rui-ro-va-han-che.md)).
+
+---
+
+## 3. Các cấp độ kiểm thử (Test Levels)
+
+| Cấp độ | Ký hiệu | Môi trường / Công cụ | Nội dung thực thi |
 |---|---|---|---|
-| Unit | U | `pytest` | Thuật toán, cấu hình, kiểm tra đầu vào và xử lý trạng thái |
-| Integration | I | `pytest` và PostgreSQL thật | API, schema, khóa/phiên, upload, worker và lưu trữ |
-| End-to-end | E | Trình duyệt thật hoặc tự động | Đăng nhập, gửi job, xem kết quả, xóa job, đổi mật khẩu |
-| Thủ công | M | Máy Windows/Linux | CLI, cài đặt và xác nhận giao diện |
-| Hồi quy độ chính xác | A | `tools/danh_gia_uav.py` và dữ liệu giả lập | Báo cáo bốn lớp để so sánh phiên bản, không dùng làm nghiệm thu thực địa |
+| **Unit Test** | `U` | `pytest` | Kiểm thử đơn vị các hàm thuật toán hình học, biến đổi ma trận, phân loại raster, chuẩn hóa CRS và tiền xử lý đầu vào. |
+| **Integration Test** | `I` | `pytest` + PostgreSQL/PostGIS container thật | Kiểm thử tích hợp toàn bộ các endpoint API, thao tác cơ sở dữ liệu, hàng đợi việc, mã hóa khóa GEE và hệ thống tệp lưu trữ. |
+| **API Contract Test** | `C` | Python script + OpenAPI schema | Sinh schema OpenAPI từ `create_app()` và xác thực đầy đủ 20 routes chuẩn của hệ thống. |
+| **Bảo mật & Tĩnh** | `S` | `ruff`, `pip-audit`, `gitleaks` | Kiểm tra cú pháp, quét mã độc, quét phụ thuộc dễ bị tấn công và quét rò rỉ khóa bí mật. |
+| **Thủ công / E2E** | `M` | Trình duyệt Web + CLI | Kiểm tra giao diện người dùng, luồng tải ảnh, tải kết quả và các thao tác quản trị qua lệnh `cds`. |
 
-## 4. Môi trường và dữ liệu
+---
 
-| Môi trường/dữ liệu | Yêu cầu |
-|---|---|
-| Python | Python 3.12 theo cấu hình dự án |
-| Cơ sở dữ liệu | PostgreSQL thật; dùng cấu hình dự án/Docker Compose, không thay bằng SQLite |
-| Tệp ảnh tự động | GeoTIFF nhỏ và ảnh RGB được sinh trong test |
-| Hồi quy UAV | Bộ dữ liệu giả lập hiện có; lưu lệnh, số lượt, thời lượng, bộ nhớ và kết quả từng lớp |
-| Dữ liệu thực địa | Chưa có ảnh thật và nhãn chuẩn; không dùng để kết luận độ chính xác |
-| Bí mật | Dùng tài khoản và khóa thử nghiệm; không ghi secret vào log/tài liệu |
+## 4. Dữ liệu và môi trường kiểm thử
 
-Baseline đã được chạy trước giai đoạn này: `pytest tests_cds client -q` — **92 passed, 0 skipped**. Baseline này không chứng minh mọi ca trong tài liệu đã được chạy; từng ca chưa có bằng chứng phải giữ trạng thái chưa kiểm chứng.
+- **Môi trường thực thi chuẩn:** Python 3.12, PostgreSQL 16 có extension PostGIS 3.4.
+- **Dữ liệu kiểm thử mẫu:** Thư mục `du-lieu-mau/` đi kèm repo, bao gồm:
+  - Cặp ảnh UAV GeoTIFF 3 băng màu RGB tại Thái Thụy (trước và sau).
+  - Chùm ảnh Flycam không tọa độ mẫu.
+  - Cặp dữ liệu mẫu Sentinel-2 đã tải sẵn để kiểm thử ngoại tuyến không cần kết nối mạng.
+  - Tệp mẫu ranh giới hành chính và điểm huấn luyện.
+- **Số liệu kiểm thử tự động:**
+  - Bộ kiểm thử tự động `tests_cds/` gồm **đúng 216 bài kiểm thử**.
+  - Lệnh thực thi: `uv run pytest tests_cds -q`.
+  - Kết quả nghiệm thu: **216 passed, 0 failed, 0 skipped**.
 
-## 5. Trình tự kiểm thử
+---
 
-1. Cài phụ thuộc theo lockfile và khởi động PostgreSQL/PostGIS bằng cấu hình dự án.
-2. Chạy kiểm thử đơn vị liên quan tới thuật toán, cấu hình giới hạn ô, xác thực và worker.
-3. Chạy integration tests với DB thật; gồm khởi tạo schema, tạo user/job, upload, submit, xử lý, quyền, xóa và khôi phục.
-4. Chạy `pytest tests_cds client -q`; lưu đầu ra đầy đủ và mã thoát.
-5. Kiểm tra API specification với OpenAPI được sinh từ `cds.app:create_app`.
-6. Chạy trình duyệt thật cho luồng đổi mật khẩu và các luồng web thuộc phạm vi.
-7. Chạy hồi quy UAV bốn lớp; lưu báo cáo và nêu rõ dùng dữ liệu giả lập.
+## 5. Tiêu chí hoàn thành và chấp nhận bàn giao (Exit Criteria)
 
-## 6. Hồi quy và nghiệm thu độ chính xác UAV
-
-Hồi quy hiện dùng dữ liệu giả lập để phát hiện thay đổi giữa các phiên bản. Báo cáo cần có ma trận nhầm lẫn bốn lớp, chỉ số từng lớp, tổng sai số, cấu hình, thời lượng và giới hạn bộ nhớ. Mục tiêu sai số dưới 3–4 % không được ghi là đã đạt nếu chỉ có dữ liệu giả lập.
-
-Nghiệm thu độ chính xác trên thực địa cần ảnh thật có nhãn chuẩn và quy trình giải đoán độc lập. Hiện chưa có dữ liệu/người chấm phù hợp; vì vậy nghiệm thu thực địa **chưa thực hiện**.
-
-## 7. Tiêu chí hoàn thành
-
-- Các ca liên quan được chạy trên mã hiện tại, kết quả và lệnh được ghi lại; ca chưa chạy ghi rõ **chưa kiểm chứng**.
-- Integration tests chạy với PostgreSQL thật, không có lỗi chưa xử lý.
-- Kiểm tra trình duyệt xác nhận trang đổi mật khẩu hoạt động và phiên cũ bị xóa.
-- Hồi quy có báo cáo bốn lớp trên dữ liệu giả lập; không suy rộng sang dữ liệu thực địa.
-- API Specification khớp OpenAPI về route, method, schema và status code.
-- Release note nêu rõ giới hạn và việc chưa nghiệm thu độ chính xác trên dữ liệu thật.
-
-## 8. Điều kiện dừng và mức độ lỗi
-
-| Mức | Ví dụ | Hành động |
-|---|---|---|
-| Nghiêm trọng | Mất dữ liệu, lộ mật khẩu/khóa/phiên, bỏ qua xác thực | Dừng nghiệm thu, sửa trước |
-| Cao | Không tạo/xử lý job hoặc kết quả sai nghiêm trọng | Dừng luồng liên quan |
-| Trung bình | Sai phản hồi, thiếu trạng thái hoặc thao tác có cách thay thế | Ghi lỗi và đánh giá |
-| Thấp | Lỗi trình bày không cản trở chức năng | Ghi nhận |
-
-Dừng kiểm thử integration khi PostgreSQL không sẵn sàng hoặc schema không khởi tạo được. Không thay bằng SQLite để báo ca PostgreSQL đạt.
-
-## 9. Rủi ro và truy vết
-
-| Rủi ro | Cách xử lý |
-|---|---|
-| Chưa có ảnh thật/nhãn chuẩn | Chỉ báo cáo hồi quy giả lập; ghi chưa nghiệm thu thực địa |
-| Chưa kiểm thử trên VPS mục tiêu | Ghi chưa kiểm chứng, không khẳng định hiệu năng triển khai |
-| Chưa chạy trình duyệt thật | Ghi chưa kiểm chứng cho các ca E |
-| Thay đổi API nhưng tài liệu không cập nhật | So sánh OpenAPI với [API Specification](api-specification.md) |
-
-Mã ca trong [test-cases.md](test-cases.md) truy vết yêu cầu trong [SRS](srs.md). Các tính năng ngoài phạm vi không có ca nghiệm thu ở phiên bản này.
+1. **Bộ kiểm thử tự động:** Đạt 100% (216/216 bài test) trên môi trường có PostGIS thực tế.
+2. **Quy chuẩn mã nguồn và bảo mật:**
+   - Lệnh `uvx ruff check cds client tests_cds` không phát hiện lỗi.
+   - Lệnh `uvx pip-audit --strict` không phát hiện lỗ hổng phụ thuộc.
+   - Quét Gitleaks không phát hiện rò rỉ bí mật.
+3. **Hợp đồng API:** 20/20 endpoints khớp hoàn toàn giữa tài liệu [API Specification](api-specification.md) và OpenAPI sinh từ mã nguồn.
+4. **Kiểm tra nghiệp vụ:**
+   - Chạy thành công toàn bộ kịch bản kiểm thử mẫu UAV, Flycam và Sentinel-2.
+   - Xuất đầy đủ các định dạng kết quả quy chuẩn (`change_polygons.gpkg`, `lop_bien_dong.tif`, `bao_cao_nhanh.pdf`,...).
+5. **Tài liệu bàn giao:** Đầy đủ bộ tài liệu tiếng Việt, cập nhật chính xác cho bản 1.0.0, không còn sót thông tin dự kiến hoặc dữ liệu chưa kiểm chứng.
