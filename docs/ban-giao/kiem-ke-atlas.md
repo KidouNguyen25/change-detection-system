@@ -220,7 +220,74 @@ change-detection-system/
 
 ---
 
-## 8. Kế hoạch Hành động cho Giai đoạn 2 (Sau khi Evita Duyệt)
+## 8. Đọc Tĩnh & Kiểm Kê Dựng (Docker, Scripts, Tools) & CI
+
+Thực hiện rà soát tĩnh mã nguồn kịch bản dựng, cấu hình container, tự động hóa CI và các công cụ phụ trợ (kết hợp với kết quả chạy thử nghiệm thực tế của @Evita tại [kiem-ke-dung-thu.md](file:///D:/01-projects/change-detection-system/docs/ban-giao/kiem-ke-dung-thu.md)):
+
+### 8.1 Danh mục Tệp Giữ và Tệp Xóa
+
+| Tệp / Thư mục | Hiện trạng & Chức năng | Đánh giá & Hướng xử lý |
+|---|---|---|
+| **`Dockerfile`** (11 dòng) | Dùng `python:3.12-slim`, cài đặt `uv 0.5`, các thư viện C runtime `libexpat1 libgl1 libglib2.0-0` (phục vụ OpenCV/GDAL/rasterio), đồng bộ gói `uv sync --extra earth-engine`. | **GIỮ**. Cần bổ sung `.dockerignore` để tránh nạp các thư mục nặng (`tmp/`, `sentinel2/`) vào build context. |
+| **`docker-compose.yml`** (35 dòng) | Điều phối 2 service: `db` (`postgis/postgis:16-3.4` kèm healthcheck `pg_isready`) và `app` (build từ `Dockerfile`, mount volume `cds-data`). | **GIỮ**. Cần bổ sung biến môi trường cấu hình cổng `${CDS_PORT:-8765}` và khóa bí mật `CDS_SECRETS_KEY`. |
+| **`docker-compose.local.yml`** (5 dòng) | Cấu hình mở rộng cục bộ, yêu cầu biến `CDS_SECRETS_KEY` và bật `CDS_ALLOW_INSECURE_SECRETS: "1"`. | **GIỮ** (hoặc tích hợp các biến mặc định an toàn vào file compose chính kèm `.env.example`). |
+| **`.github/workflows/ci.yml`** (141 dòng) | Kịch bản GitHub Actions tự động hóa kiểm thử và kiểm tra chất lượng mã nguồn. | **GIỮ**. Cần cập nhật danh mục endpoint trong bước `api-contract` và bổ sung bước build khói cho Docker. |
+| **`scripts/deploy-vps.ps1`** (4.6 KB) | Kịch bản PowerShell tự động hóa triển khai bản build mới lên máy chủ VPS Windows qua tệp ZIP và sao lưu `C:\cds_backup`. | **GIỮ**. Chuyển giao làm công cụ hỗ trợ vận hành và bảo trì máy chủ. |
+| **`scripts/package.py`** (2.1 KB) | Kịch bản đóng gói tệp cài đặt ZIP cho plugin QGIS cũ (`dist/ndvi_change-*.zip`). | **XÓA**. Không còn mục đích sử dụng trong sản phẩm Web/API độc lập. |
+| **`docker/run_release_test.sh`** (1.2 KB) | Kịch bản Bash cài đặt plugin QGIS vào container Docker OSGeo/QGIS để kiểm thử GUI. | **XÓA**. Tàn dư kiểm thử QGIS cũ. |
+| **`installer/install.bat`, `install.ps1`** (9.1 KB) | Kịch bản cài đặt plugin QGIS vào thư mục profile của OSGeo4W trên Windows. | **XÓA**. Tàn dư cài đặt QGIS cũ. |
+| **`tools/danh_gia_uav.py`** (29.3 KB) | Khung đo lường chất lượng thuật toán biến động UAV (`cds.algorithm.compute`), hỗ trợ cấy biến động thực nghiệm và tính ma trận nhầm lẫn. | **GIỮ**. Công cụ R&D lõi rất giá trị cho kỹ sư thuật toán. |
+| **`tools/gan_nhan/index.html`** (16.8 KB) | Ứng dụng web tĩnh chạy trên trình duyệt hỗ trợ gán nhãn đa giác tán cây cho dữ liệu Flycam/YOLO. | **GIỮ**. Phục vụ quy trình chuẩn bị dữ liệu huấn luyện (tài liệu tại `docs/flycam-huan-luyen.md`). |
+| **`tools/kaggle/huan_luyen.py`** (6.3 KB) | Kịch bản huấn luyện mô hình YOLO phát hiện tán cây trên Kaggle GPU và xuất tệp ONNX tối ưu cho VPS. | **GIỮ**. Cần xóa thư mục rác `tools/kaggle/__pycache__/` khỏi repo. |
+
+---
+
+### 8.2 Các Bước CI Hiện Tại Đang Chạy Trên GitHub Actions
+
+Tệp `.github/workflows/ci.yml` định nghĩa quy trình tích hợp liên tục (CI) kích hoạt khi có sự kiện `push` hoặc `pull_request` vào nhánh `main`, bao gồm 6 jobs:
+
+1. **`lint` (Ubuntu):**
+   - Cài đặt `uv 0.5`.
+   - Kiểm tra định dạng và quy chuẩn mã nguồn: `uvx ruff check cds client tests_cds` và `uvx ruff format --check cds client tests_cds`.
+2. **`unit` (Matrix: Ubuntu-latest & Windows-latest, Python 3.12):**
+   - Chạy kiểm thử đơn vị đa nền tảng: `uv run pytest tests_cds client -q`.
+3. **`integration` (Ubuntu):**
+   - Khởi chạy dịch vụ container `postgis/postgis:16-3.4` với cơ chế kiểm tra sức khỏe `pg_isready`.
+   - Khởi tạo lược đồ cơ sở dữ liệu: `uv run cds init-db`.
+   - Thực thi toàn bộ kiểm thử tích hợp trên cơ sở dữ liệu PostgreSQL/PostGIS thực tế: `CDS_DATABASE_URL=postgresql://cds:cds@localhost:5432/cds uv run pytest tests_cds client -q`.
+4. **`security` (Ubuntu):**
+   - Chặn tuyệt đối các tệp cấu hình cá nhân bị commit: quét `\.env$` và `\.(claude|codex|gemini)/`.
+   - Quét rò rỉ bí mật với `gitleaks/gitleaks-action@v3`.
+   - Kiểm tra lỗ hổng bảo mật của các gói phụ thuộc Python: `uvx pip-audit --strict`.
+5. **`api-contract` (Ubuntu):**
+   - Tự động sinh lược đồ OpenAPI từ ứng dụng FastAPI: `create_app().openapi()`.
+   - Kiểm tra đối soát sự tồn tại của 12 đường dẫn API cốt lõi (`/api/health`, `/api/auth/*`, `/api/keys*`, `/api/jobs*`).
+6. **`build` (Ubuntu - phụ thuộc vào cả 5 jobs trên):**
+   - Đóng gói sản phẩm thành định dạng wheel và sdist chuẩn: `uv build`.
+
+---
+
+### 8.3 Những Điểm Thiếu Hụt Để `docker compose up` Tự Dựng Hoàn Chỉnh
+
+Từ việc đọc tĩnh cấu hình kết hợp các trở ngại thực tế người mới gặp phải, hệ thống tự dựng qua Docker hiện còn thiếu 5 yếu tố cốt lõi:
+
+1. **Thiếu tệp mẫu biến môi trường `.env.example`:**
+   - Người mới clone về không có tệp mẫu để thiết lập các tham số môi trường cơ bản trước khi chạy lệnh.
+2. **Khóa mã hóa `CDS_SECRETS_KEY` chưa có cơ chế cố định trong Compose:**
+   - Trong `docker-compose.yml`, biến `CDS_SECRETS_KEY` không được khai báo. 
+   - Mã nguồn `cds/config.py` khi không nhận được biến này sẽ tự sinh một khóa tạm ngẫu nhiên trong bộ nhớ RAM mỗi lần khởi động.
+   - **Hậu quả:** Mỗi khi container khởi động lại hoặc build lại, toàn bộ khóa Earth Engine (JSON) đã lưu trong CSDL của người dùng sẽ không thể giải mã được nữa (gây lỗi HTTP 409 conflict / unreadable).
+3. **Cổng dịch vụ bị đặt cứng (hardcoded):**
+   - Cổng máy chủ web `8765:8765` và cổng CSDL `5432:5432` trong `docker-compose.yml` không có biến môi trường dự phòng (chỉ có DB có `${CDS_DB_PORT:-5432}` nhưng app chưa có `${CDS_PORT:-8765}`). Khi máy chủ của người dùng đã có sẵn dịch vụ chạy trên cổng 8765 hoặc 5432, lệnh `docker compose up` sẽ báo lỗi xung đột cổng và dừng lại.
+4. **Thiếu cơ chế khởi tạo tài khoản quản trị đầu tiên không tương tác:**
+   - Lệnh CLI `cds create-user` hiện dùng hàm `getpass.getpass()`, yêu cầu người dùng nhập mật khẩu tương tác từ bàn phím.
+   - Do đó, không thể viết lệnh tự động khởi tạo tài khoản mẫu trong Docker compose hoặc tập lệnh cài đặt ban đầu (script provisioning) nếu không có tùy chọn nhận mật khẩu qua tham số dòng lệnh hoặc biến môi trường.
+5. **Thiếu tệp `.dockerignore`:**
+   - Trong repo chưa có tệp `.dockerignore`. Khi người dùng chạy lệnh `docker compose build` hoặc `docker build .`, toàn bộ ngữ cảnh thư mục (bao gồm cả thư mục tạm `tmp/` dung lượng 2.5 GB và `sentinel2/` dung lượng 103 MB) sẽ bị gửi thẳng vào Docker daemon, gây kéo dài thời gian build không cần thiết và tốn dung lượng đĩa.
+
+---
+
+## 9. Kế hoạch Hành động cho Giai đoạn 2 (Sau khi Evita Duyệt)
 
 1. **Thực hiện xóa các thư mục và tệp thừa đã xác định:**
    - Xóa `ndvi_change/`, `tests/`, `installer/`, `docker/`, `sentinel2/` (root), `PLAN.md`, `scripts/package.py`.
