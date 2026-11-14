@@ -90,6 +90,8 @@ export async function listJobs({ status, jobType, mine } = {}) {
 }
 export const getJob = (id) => request('GET', `/api/jobs/${id}`);
 export const deleteJob = (id) => request('DELETE', `/api/jobs/${id}`);
+export const saveJob = (id) => request('POST', `/api/jobs/${encodeURIComponent(id)}/save`);
+export const unsaveJob = (id) => request('DELETE', `/api/jobs/${encodeURIComponent(id)}/save`);
 export const createJob = (payload) => request('POST', '/api/jobs', payload);
 export const submitJob = (submitUrl) => request('POST', submitUrl);
 
