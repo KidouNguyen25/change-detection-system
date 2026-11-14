@@ -38,7 +38,7 @@ Quy ước phân loại:
 | **TC-FLY-02** | REQ-FLY-2 | `U` | `C` | Khớp hai ảnh Flycam cùng khu vực chụp ở hai góc lệch nhẹ | Thuật toán trích xuất đặc trưng khớp thành công và bù biến dạng. |
 | **TC-FLY-03** | REQ-FLY-2 | `U` | `C` | Đưa vào các ảnh thuộc hai khu vực địa lý hoàn toàn khác nhau | Phát hiện khớp kém, việc chuyển trạng thái `failed` kèm thông báo. |
 | **TC-FLY-04** | REQ-FLY-3 | `U` | `C` | Phân tích biến động trên hệ quy chiếu pixel | Kết quả thống kê biến động theo số lượng pixel (`result.pixels`). |
-| **TC-FLY-05** | REQ-FLY-5 | `I` | `C` | Kiểm tra các tệp kết quả xuất cho Flycam | Xuất ảnh xem trước `xem_bien_dong.png`, tệp số liệu `thong_ke.json`, không xuất Shapefile (do không có CRS). |
+| **TC-FLY-05** | REQ-FLY-5 | `I` | `C` | Kiểm tra các tệp kết quả xuất cho Flycam | Xuất từng ảnh xem trước `<ảnh>.png`, tệp thuộc tính `<ảnh>.json` và tệp tổng hợp `thong_ke.json`. |
 
 ---
 
