@@ -116,8 +116,8 @@ input[type=range]:focus{box-shadow:none;background:transparent}
 main.panel{flex:999 1 560px;min-width:0;overflow:hidden}
 .jobs-head{padding:22px 24px 16px}
 .scroll-x{overflow-x:auto}
-.table{min-width:900px}
-.row{display:grid;grid-template-columns:2.2fr 1fr 1.8fr 1.6fr 1fr 1.4fr .7fr;gap:16px;align-items:center;padding:14px 24px;border-bottom:1px solid var(--border);font-size:13px;transition:background-color .15s ease}
+.table{min-width:1000px}
+.row{display:grid;grid-template-columns:2fr 1fr 1.6fr 1.4fr .9fr 1.2fr minmax(150px,auto);gap:16px;align-items:center;padding:14px 24px;border-bottom:1px solid var(--border);font-size:13px;transition:background-color .15s ease}
 .row:not(.head):hover{background:rgba(255,255,255,.04)}
 .row.head{padding:11px 24px;background:var(--card);font-size:12px;font-weight:600;color:var(--text);border-top:1px solid var(--border);border-bottom:1px solid var(--border)}
 .row .name{font-weight:600;color:var(--text)}
