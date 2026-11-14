@@ -10,7 +10,7 @@ services:
     volumes:
       - cds-db:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U cds -d cds"]
+      test: ["CMD-SHELL", "pg_isready -U cds -d cds -h 127.0.0.1"]
       interval: 5s
       timeout: 3s
       retries: 10
