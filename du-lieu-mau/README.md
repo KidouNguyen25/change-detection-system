@@ -82,7 +82,7 @@ Test kiểm tra:
 - Script `run_sample_jobs.py` và `README.md` tồn tại.
 
 ## Lưu ý
-- Dữ liệu hoàn toàn **giả (synthetic)**, không dùng dữ liệu thật của thầy.
+- Dữ liệu hoàn toàn **giả (synthetic)**, không dùng dữ liệu thật của người hướng dẫn.
 - Không cần khóa Earth Engine để chạy UAV/Flycam.
 - Dữ liệu Sentinel-2 chỉ dùng cho test API (adapter giả).
 - Tổng dung lượng < 1 MB (nhỏ hơn giới hạn 5 MB).
