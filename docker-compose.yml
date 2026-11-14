@@ -22,10 +22,14 @@ services:
       CDS_DATABASE_URL: postgresql://cds:cds@db:5432/cds
       CDS_DATA_DIR: /app/data
       CDS_CLASS3_ENABLED: "1"
+      CDS_SECRETS_KEY: ${CDS_SECRETS_KEY:-}
+      CDS_ADMIN_USERNAME: ${CDS_ADMIN_USERNAME:-}
+      CDS_ADMIN_PASSWORD: ${CDS_ADMIN_PASSWORD:-}
     ports:
-      - "8765:8765"
+      - "${CDS_APP_PORT:-8765}:8765"
     volumes:
       - cds-data:/app/data
+      - cds-secrets:/app/secrets
     depends_on:
       db:
         condition: service_healthy
@@ -33,3 +37,4 @@ services:
 volumes:
   cds-db:
   cds-data:
+  cds-secrets:
