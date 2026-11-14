@@ -104,7 +104,7 @@ Các asset sau **không nằm trong repo**, phải cấu hình trên Earth Engin
 | Mật khẩu | `.env`, `.env.*` | **Không commit** (đã trong `.gitignore`) |
 | Khóa API | `cds_...` | **Không commit**, chỉ hash trong DB |
 | Đường dẫn cá nhân | `D:/Downloads/...`, `C:\Users\...` | **Không commit**, chỉ trong `.env` cục bộ |
-| Email cá nhân | `duymanh.do89@gmail.com` | Chỉ ghi tên tác giả (`duymanh.do89`), không ghi email trong tài liệu bàn giao |
+| Email cá nhân | (địa chỉ email tác giả ảnh) | Chỉ ghi tên tác giả (`duymanh.do89`), không ghi email trong tài liệu bàn giao |
 | Tài khoản thử | `test_thay1`, `guess-1`, `demo` | Xoá trước khi bàn giao |
 
 ---
@@ -122,7 +122,6 @@ Các asset sau **không nằm trong repo**, phải cấu hình trên Earth Engin
 - [ ] Không tệp `.env`, `*.pem`, `*.key`, `service-account*.json` trong lịch sử Git
 - [ ] Service account JSON của Boss **không** trong repo (ngoài repo tại `D:/Downloads/...`)
 - [ ] Tài liệu không chứa email cá nhân, IP máy chủ, mật khẩu, tên tài khoản thử
-- [ ] Không tham chiếu "TBU" trong tài liệu bàn giao
 
 ---
 
