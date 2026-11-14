@@ -1,0 +1,25 @@
+Hệ thống phát hiện biến động rừng ngập mặn và tán cây từ ảnh viễn thám
+Change Detection System for Mangrove and Forest Canopy Monitoring
+
+Bản quyền (C) 2026 Nhóm tác giả (Author Group)
+Tất cả các quyền được bảo lưu.
+
+Bản quyền thuộc về nhóm tác giả (Author Group).
+Phần mềm này không được phát hành dưới bất kỳ giấy phép mã nguồn mở (open source license) nào.
+Việc sử dụng, sao chép, sửa đổi, phân phối hoặc tạo tác phẩm phái sinh từ phần mềm này
+chỉ được phép trong phạm vi nội bộ của đơn vị nhận bàn giao,
+và phải tuân thủ các điều khoản trong thỏa thuận bàn giao riêng biệt.
+
+Dữ liệu của thầy hướng dẫn (teacher's data) bao gồm:
+- Mẫu huấn luyện Sentinel-2: `cds/sentinel2/data/mau_huanluyen_nguong70_v2.geojson`
+- Ranh giới nghiên cứu: `Ranh_RNM_TB` (trên Earth Engine, không nằm trong repo)
+- Dữ liệu hành chính: `cds/data/provinces.json` (nguồn Tổng cục Thống kê GSO, giấy phép Open Data)
+- Ảnh nền giao diện: `web/assets/thai-binh-dong-chau.jpg` (tác giả duymanh.do89, Panoramio, CC BY-SA 3.0, Wikimedia Commons)
+
+Các mô hình tham chiếu (trên Earth Engine, không nằm trong repo):
+- Bộ phân loại Random Forest: `rf_rnm_S2_20260114_trieuthap_v2`
+- Asset ranh giới: `Ranh_RNM_TB`
+
+Liên hệ: Nhóm tác giả (Author Group)
+Ngày: 2026-11-14
+Phiên bản: 1.0.0
