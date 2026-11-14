@@ -105,7 +105,7 @@ Các asset sau **không nằm trong repo**, phải cấu hình trên Earth Engin
 | Khóa API | `cds_...` | **Không commit**, chỉ hash trong DB |
 | Đường dẫn cá nhân | `D:/Downloads/...`, `C:\Users\...` | **Không commit**, chỉ trong `.env` cục bộ |
 | Email cá nhân | (địa chỉ email tác giả ảnh) | Chỉ ghi tên tác giả (`duymanh.do89`), không ghi email trong tài liệu bàn giao |
-| Tài khoản thử | `test_thay1`, `guess-1`, `demo` | Xoá trước khi bàn giao |
+| Tài khoản thử | tài khoản dùng thử | Xoá trước khi bàn giao |
 
 ---
 
