@@ -31,9 +31,14 @@ def load_env_file(path=".env"):
 
 
 def create_user(args):
-    password = getpass.getpass("Mật khẩu: ")
-    if not password or password != getpass.getpass("Nhập lại mật khẩu: "):
-        sys.exit("Mật khẩu rỗng hoặc không khớp.")
+    if getattr(args, "password_env", None):
+        password = os.environ.get(args.password_env)
+        if not password:
+            sys.exit(f"Biến môi trường '{args.password_env}' rỗng hoặc không tồn tại.")
+    else:
+        password = getpass.getpass("Mật khẩu: ")
+        if not password or password != getpass.getpass("Nhập lại mật khẩu: "):
+            sys.exit("Mật khẩu rỗng hoặc không khớp.")
     init_db()
     try:
         with connect() as conn:
@@ -98,6 +103,11 @@ def key_revoke(args):
     print("Đã thu hồi khóa", args.key_id)
 
 
+def init_db_cmd(args):
+    target = init_db()
+    print(f"Đã khởi tạo CSDL: {target}")
+
+
 def serve(args):
     import uvicorn
 
@@ -119,6 +129,7 @@ def main():
     s.add_argument("username")
     s.add_argument("--name", default="")
     s.add_argument("--admin", action="store_true")
+    s.add_argument("--password-env", default="", help="Đọc mật khẩu từ biến môi trường")
     s.set_defaults(func=create_user)
 
     s = sub.add_parser("key", help="quản lý khóa API")
@@ -139,8 +150,12 @@ def main():
     k.set_defaults(func=key_revoke)
 
     s = sub.add_parser("init-db", help="tạo bảng")
-    s.set_defaults(func=lambda a: init_db())
+    s.set_defaults(func=init_db_cmd)
 
     args = p.parse_args()
     load_env_file()
     args.func(args)
+
+
+if __name__ == "__main__":
+    main()
