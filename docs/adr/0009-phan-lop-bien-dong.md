@@ -5,7 +5,7 @@
 
 ## Bối cảnh
 
-Bản mẫu có 5 lớp, gồm các mức tăng trưởng và suy giảm. Nhóm kỹ thuật đề tài cho rằng đánh giá sinh trưởng còn cần chiều cao, đường kính; ảnh chỉ phù hợp xác định độ tàn che và diện tích liền vùng. Thầy chốt không tính sinh trưởng tốt/xấu.
+Bản mẫu có 5 lớp, gồm các mức tăng trưởng và suy giảm. Nhóm kỹ thuật đề tài cho rằng đánh giá sinh trưởng còn cần chiều cao, đường kính; ảnh chỉ phù hợp xác định độ tàn che và diện tích liền vùng. Người hướng dẫn chốt không tính sinh trưởng tốt/xấu.
 
 ## Quyết định
 
@@ -26,5 +26,5 @@ Mất cây chỉ tính khi không còn tán xanh, mất kết cấu hoặc tối
 
 ## Phương án đã loại
 
-- **Chỉ có 3 lớp, bỏ thay đổi trên tán cũ:** mất một loại thay đổi có thật. Người dùng chọn giữ lại, bỏ sau nếu thầy không cần.
-- **Giữ 5 lớp:** trái với kết luận của thầy.
+- **Chỉ có 3 lớp, bỏ thay đổi trên tán cũ:** mất một loại thay đổi có thật. Người dùng chọn giữ lại, bỏ sau nếu người hướng dẫn không cần.
+- **Giữ 5 lớp:** trái với kết luận của người hướng dẫn.
