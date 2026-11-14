@@ -8,8 +8,8 @@
 
 | Người sửa | Ngày | Lý do thay đổi | Phiên bản |
 | --- | --- | --- | --- |
-| Toan Nguyen | 2026-11-08 | Bản đầu, tổng hợp từ yêu cầu của thầy, form câu hỏi (8/31 câu đã trả lời) và khảo sát hệ thống | 0.1 |
-| Toan Nguyen | 2026-11-09 | Thầy chốt không tính sinh trưởng tốt/xấu, tính tăng cây, mất cây và thay đổi trên tán cũ | 0.2 |
+| Toan Nguyen | 2026-11-08 | Bản đầu, tổng hợp từ yêu cầu của người hướng dẫn, form câu hỏi (8/31 câu đã trả lời) và khảo sát hệ thống | 0.1 |
+| Toan Nguyen | 2026-11-09 | Người hướng dẫn chốt không tính sinh trưởng tốt/xấu, tính tăng cây, mất cây và thay đổi trên tán cũ | 0.2 |
 | Toan Nguyen | 2026-11-09 | Chốt phạm vi bản đầu: tài khoản riêng, subdomain, PostGIS, flycam, Sentinel-2 | 0.3 |
 | Toan Nguyen | 2026-11-09 | Bổ sung yêu cầu bảo mật NFR-19 đến NFR-28 theo tài liệu Security | 0.4 |
 | Nhóm phát triển | 2026-11-10 | Cập nhật theo mã: UAV, flycam, API, khóa API và tài khoản | 0.5 |
@@ -118,9 +118,9 @@ Hệ thống là dịch vụ độc lập gồm API FastAPI, web tĩnh, worker, 
 
 | Ràng buộc | Nguồn |
 | --- | --- |
-| Không dùng QGIS | Yêu cầu của thầy |
+| Không dùng QGIS | Yêu cầu của người hướng dẫn |
 | Không dùng thuật toán AI nặng, vì khó cài đặt trên server | Form câu 7 |
-| Không đánh giá sinh trưởng tốt/xấu | Thầy chốt ngày 2026-11-09 |
+| Không đánh giá sinh trưởng tốt/xấu | Người hướng dẫn chốt ngày 2026-11-09 |
 | Phân tích trên lưới khoảng 25 cm | Form câu 6 |
 | Giữ mốc 16 triệu ô, bằng 100 ha ở lưới 0,25 m. Tăng sau được, cần thêm RAM hoặc chia khối | Chốt ngày 2026-11-09 |
 | Hạn hoàn thành 2026-11-12 | Chốt ngày 2026-11-09 |
@@ -224,7 +224,7 @@ Trường chính của việc gồm `job_id`, `job_type`, `name`, `source`, `sta
 | 0 | Không thay đổi | Còn lại | 0 | `#f0efec` |
 | 1 | Tăng cây | Tăng xanh trên nền trống, bùn, lỗ tán | 1 | `#1c5cab` |
 | 2 | Mất cây | Không còn tán xanh, mất kết cấu hoặc tối đi | 1 | `#c62828` |
-| 3 | Thay đổi trên tán cũ | Còn cây ở cả hai thời điểm, tán xanh lên hoặc giảm xanh. Lớp triển khai thêm, bỏ được nếu thầy không cần | 1 | `#e6a817` |
+| 3 | Thay đổi trên tán cũ | Còn cây ở cả hai thời điểm, tán xanh lên hoặc giảm xanh. Lớp triển khai thêm, bỏ được nếu người hướng dẫn không cần | 1 | `#e6a817` |
 
 ### 4.2 Phân tích ảnh flycam không tọa độ
 
@@ -244,7 +244,7 @@ Trường chính của việc gồm `job_id`, `job_type`, `name`, `source`, `sta
 
 ### 4.3 Phân tích biến động rừng Sentinel-2
 
-**4.3.1 Mô tả và độ ưu tiên.** Chọn cặp cảnh Sentinel-2 (năm hiện tại và năm liền trước) theo ngày mục tiêu do người dùng nhập, áp dụng ngưỡng mây AOI do người dùng chỉnh (mặc định 10%, giới hạn 0–100%), yêu cầu phủ AOI ≥99%, B4 median ≤0.025, và điều kiện triều: "triều xuống" (tốc độ rút ≤ −0.02 m/giờ) hoặc mực triều ≤ phân vị 30 của mùa. Chạy phân loại 4 lớp bằng bộ phân loại Random Forest của thầy trên Earth Engine, xuất vector vùng biến động dưới định dạng SHP, CSV, TXT, KML, KMZ. Độ ưu tiên: Cao.
+**4.3.1 Mô tả và độ ưu tiên.** Chọn cặp cảnh Sentinel-2 (năm hiện tại và năm liền trước) theo ngày mục tiêu do người dùng nhập, áp dụng ngưỡng mây AOI do người dùng chỉnh (mặc định 10%, giới hạn 0–100%), yêu cầu phủ AOI ≥99%, B4 median ≤0.025, và điều kiện triều: "triều xuống" (tốc độ rút ≤ −0.02 m/giờ) hoặc mực triều ≤ phân vị 30 của mùa. Chạy phân loại 4 lớp bằng bộ phân loại Random Forest của người hướng dẫn trên Earth Engine, xuất vector vùng biến động dưới định dạng SHP, CSV, TXT, KML, KMZ. Độ ưu tiên: Cao.
 
 **4.3.2 Chuỗi kích thích/phản hồi.**
 
@@ -264,7 +264,7 @@ Trường chính của việc gồm `job_id`, `job_type`, `name`, `source`, `sta
 | REQ-S2-3 | Yêu cầu phủ AOI ≥99% và B4 median ≤0.025 | Đã chốt |
 | REQ-S2-4 | Điều kiện triều: triều xuống (tốc độ ≤ −0.02 m/giờ) hoặc mực ≤ P30 mùa | Đã chốt |
 | REQ-S2-5 | Không có cặp cảnh: trả 422 kèm lý do và cảnh gần nhất | Đã chốt |
-| REQ-S2-6 | Phân loại 4 lớp (rừng, nước, bùn, thực vật khác) bằng Random Forest huấn luyện lại từ mẫu của thầy (500 cây, seed 42); nhãn lớp, chưa có xác suất 0–1 | Đã chốt |
+| REQ-S2-6 | Phân loại 4 lớp (rừng, nước, bùn, thực vật khác) bằng Random Forest huấn luyện lại từ mẫu của người hướng dẫn (500 cây, seed 42); nhãn lớp, chưa có xác suất 0–1 | Đã chốt |
 | REQ-S2-7 | Xuất vector biến động: SHP, CSV, TXT, KML, KMZ (lọc <0.1 ha) | Đã chốt |
 | REQ-S2-8 | Khóa EE mã hóa theo người dùng (HKDF), chỉ lưu ciphertext | Đã chốt |
 | REQ-S2-9 | GET `/api/profile/earth-engine` chỉ trả `configured`, `fingerprint`, `project` | Đã chốt |
