@@ -85,5 +85,5 @@ Xác thực và kiểm chứng chất lượng toàn diện của hệ thống C
 3. **Hợp đồng API:** 20/20 endpoints khớp hoàn toàn giữa tài liệu [API Specification](api-specification.md) và OpenAPI sinh từ mã nguồn.
 4. **Kiểm tra nghiệp vụ:**
    - Chạy thành công toàn bộ kịch bản kiểm thử mẫu UAV, Flycam và Sentinel-2.
-   - Xuất đầy đủ các định dạng kết quả quy chuẩn (`change_polygons.gpkg`, `lop_bien_dong.tif`, `bao_cao_nhanh.pdf`,...).
+   - Xuất đầy đủ các định dạng kết quả quy chuẩn (`bien_dong.shp`, `lop_bien_dong.tif`, `ban_do_bien_dong.pdf`, `ban_do_bien_dong.png`, `bao_cao.json`, `ket_qua.zip`,...).
 5. **Tài liệu bàn giao:** Đầy đủ bộ tài liệu tiếng Việt, cập nhật chính xác cho bản 1.0.0, không còn sót thông tin dự kiến hoặc dữ liệu chưa kiểm chứng.
