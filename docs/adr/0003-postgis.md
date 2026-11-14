@@ -5,7 +5,7 @@
 
 ## Bối cảnh
 
-Bản mẫu lưu trạng thái trong các tệp JSON, mỗi lần liệt kê phải đọc lại tất cả. Thầy yêu cầu đưa dữ liệu vào PostgreSQL. Hệ thống cần lưu tài khoản, job, thông tin mô tả và polygon.
+Bản mẫu lưu trạng thái trong các tệp JSON, mỗi lần liệt kê phải đọc lại tất cả. Người hướng dẫn yêu cầu đưa dữ liệu vào PostgreSQL. Hệ thống cần lưu tài khoản, job, thông tin mô tả và polygon.
 
 ## Quyết định
 
