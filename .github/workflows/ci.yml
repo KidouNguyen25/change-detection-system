@@ -23,25 +23,8 @@ jobs:
       - run: uvx ruff check cds client tests_cds
       - run: uvx ruff format --check cds client tests_cds
 
-  unit:
-    name: Unit
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-        python-version: ['3.12']
-    steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v3
-        with:
-          version: '0.5'
-          python-version: '3.12'
-      - run: uv sync --frozen
-      - run: uv run pytest tests_cds -q
-
-  integration:
-    name: Integration
+  test:
+    name: Test (PostGIS)
     runs-on: ubuntu-latest
     services:
       db:
@@ -65,7 +48,7 @@ jobs:
           python-version: '3.12'
       - run: uv sync --frozen
       - run: uv run cds init-db
-      - name: Integration tests
+      - name: Run test suite
         env:
           CDS_DATABASE_URL: postgresql://cds:cds@localhost:5432/cds
         run: uv run pytest tests_cds -q
@@ -117,7 +100,11 @@ jobs:
               '/api/auth/password/change',
               '/api/keys', '/api/keys/{key_id}',
               '/api/jobs', '/api/jobs/{job_id}', '/api/jobs/{job_id}/images/{role}',
+              '/api/jobs/{job_id}/save',
               '/api/jobs/{job_id}/submit', '/api/jobs/{job_id}/files/{name}',
+              '/api/sentinel2/aoi', '/api/sentinel2/pair', '/api/sentinel2/scene-image',
+              '/api/sentinel2/scenes', '/api/profile/earth-engine',
+              '/api/regions/provinces', '/api/regions/districts',
           ])
           missing = [p for p in expected if p not in paths]
           if missing:
@@ -139,7 +126,7 @@ jobs:
 
   build:
     name: Build
-    needs: [lint, unit, integration, security, api-contract]
+    needs: [lint, test, security, api-contract, docker]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
