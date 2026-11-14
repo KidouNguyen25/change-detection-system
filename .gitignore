@@ -5,7 +5,7 @@ __pycache__/
 .codex/
 .gemini/
 .vscode/
-sentinel2/
+/sentinel2/
 dist/
 *tmp/
 data/
