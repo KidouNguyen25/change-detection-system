@@ -5,7 +5,7 @@
 
 ## Bối cảnh
 
-Lõi bản mẫu dùng `osgeo.gdal` từ Python của QGIS. Thầy yêu cầu chạy độc lập, cài được trên Windows và Linux.
+Lõi bản mẫu dùng `osgeo.gdal` từ Python của QGIS. Người hướng dẫn yêu cầu chạy độc lập, cài được trên Windows và Linux.
 
 ## Quyết định
 
