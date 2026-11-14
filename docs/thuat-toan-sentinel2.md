@@ -100,5 +100,5 @@ Biến động giữa thời kỳ 1 ($T_1$) và thời kỳ 2 ($T_2$) được t
 - **Lọc nhiễu diện tích tối thiểu:** Các đa giác manh mún có diện tích nhỏ hơn **0.1 hecta** ($1.000\text{ m}^2$) được tự động lọc bỏ để loại bỏ sai số biên điểm ảnh viễn thám.
 - **Định dạng xuất:** Hệ thống tự động tạo các tệp kết quả:
   - Bản đồ chuyên đề định dạng PNG xem trước (`s2_bien_dong.png`).
-  - Lớp vector biến động định dạng GeoJSON (`s2_vung_bien_dong.geojson`), Shapefile (`s2_vung_bien_dong.shp`), KML/KMZ cho Google Earth.
+  - Lớp vector biến động định dạng GeoJSON (`s2_bien_dong.geojson`), GeoPackage (`s2_vung_bien_dong.gpkg`), Shapefile (`s2_vung_bien_dong.shp`), KML/KMZ cho Google Earth.
   - Tệp bảng số liệu tổng hợp diện tích theo hecta và tỷ lệ phần trăm (`s2_thong_ke.json`, `s2_thong_ke.csv`).
