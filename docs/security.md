@@ -137,10 +137,10 @@ Nhằm ngăn chặn triệt để lỗ hổng Path Traversal và rò rỉ mã ng
 
 | Loại tệp | Mẫu tên tệp được phép tải |
 |---|---|
-| **Bản đồ ảnh và xem trước** | `lop_bien_dong.tif`, `xem_bien_dong.png`, `xem_anh_truoc.jpg`, `xem_anh_sau.jpg`, `preview_matrix.png`, `s2_*.png` |
-| **Dữ liệu vector không gian** | `bien_dong.shp`, `bien_dong.shx`, `bien_dong.dbf`, `bien_dong.prj`, `change_polygons.gpkg`, `s2_*.geojson`, `s2_*.kml`, `s2_*.kmz` |
-| **Báo cáo và số liệu** | `bao_cao.json`, `thong_ke.csv`, `bao_cao_nhanh.pdf`, `s2_*.json`, `s2_*.csv` |
-| **Gói dữ liệu nén tổng hợp** | `ket_qua.zip`, `s2_*.zip` |
+| **Bản đồ ảnh và xem trước** | `lop_bien_dong.tif`, `ban_do_bien_dong.png`, `ban_do_bien_dong.pdf`, `xem_anh_truoc.jpg`, `xem_anh_sau.jpg`, `xem_lop_phu.png`, `[A-Za-z0-9_-]+\.png`, `s2_*.png` |
+| **Dữ liệu vector không gian** | `bien_dong.{shp,shx,dbf,prj,cpg}`, `flycam_khung_bao.{shp,shx,dbf,prj,cpg,zip}`, `s2_vung_bien_dong.{gpkg,shp,shx,dbf,prj,cpg,kml,kmz}`, `s2_bien_dong.geojson` |
+| **Báo cáo và số liệu** | `bao_cao.json`, `bao_cao.html`, `dien_tich.csv`, `danh_sach_vung.csv`, `thong_ke.json`, `flycam_khung_bao.csv`, `flycam_khung_bao_README.txt`, `[A-Za-z0-9_-]+\.json`, `s2_*.json`, `s2_*.csv`, `s2_*.txt` |
+| **Gói dữ liệu nén tổng hợp** | `ket_qua.zip`, `flycam_khung_bao.zip`, `s2_*.zip` |
 
 Mọi yêu cầu tải tệp có tên không nằm trong danh mục trên hoặc cố tình chứa các ký tự chuyển hướng (`..`, `/`, `\`) đều bị từ chối ngay lập tức với mã lỗi **HTTP 400 Bad Request**.
 
