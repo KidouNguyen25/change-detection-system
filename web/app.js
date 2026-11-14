@@ -277,7 +277,7 @@ function jobsPage() {
     const delBtn = e.target.closest('button[data-del]');
     if (delBtn) {
       const id = delBtn.dataset.del;
-      if (!(await confirmDialog('Lưu trữ việc', `Lưu trữ việc "${delBtn.dataset.name}"? Việc bị ẩn khỏi danh sách, dữ liệu được giữ 7 ngày rồi xóa hẳn.`, 'Lưu trữ'))) return;
+      if (!(await confirmDialog('Xóa việc', `Xóa việc "${delBtn.dataset.name}"? Việc bị ẩn khỏi danh sách và xóa hẳn sau 7 ngày.`, 'Xóa'))) return;
       try { await api.deleteJob(id); jobs = jobs.filter((j) => j.job_id !== id); draw(); }
       catch (err) { alert(err.message); }
       return;
@@ -311,7 +311,7 @@ function jobRow(j) {
       : `<button type="button" class="btn primary sm" data-save="${j.job_id}" data-name="${esc(j.name)}" title="Lưu (giữ 30 ngày)">Lưu</button>`
     : '';
   const archiveBtn = !running
-    ? `<button type="button" class="sm-danger" data-del="${j.job_id}" data-name="${esc(j.name)}">Lưu trữ</button>`
+    ? `<button type="button" class="sm-danger" data-del="${j.job_id}" data-name="${esc(j.name)}">Xóa</button>`
     : '';
   const savedBadge = saved ? `<span class="chip done" style="margin-left:6px">Đã lưu</span>` : '';
   const expiresInfo = j.status === 'done' && !running ? `<span class="date" style="margin-left:8px" title="Hết hạn xóa">${esc(expiresAt)}</span>` : '';
@@ -1776,6 +1776,8 @@ function renderJob(job) {
 
   const fly = job.job_type === 'flycam';
   const s2 = job.job_type === 'sentinel2';
+  const saved = job.saved === true;
+  const expiresAt = job.expires_at ? fmtDateTime(job.expires_at) : (done ? (saved ? '—' : '7 ngày sau hoàn thành') : '—');
   const info = `<section class="res-sec"><h2>Thông tin việc</h2><dl class="res-info">
     <dt>Khu vực</dt><dd>${esc(m.area_name || (s2 ? 'Thái Thụy, Thái Bình' : ''))}</dd>
     ${fly ? '' : `<dt>Ảnh trước</dt><dd class="mono">${fmtDay(m.captured_before || (job.params && job.params.before_date))}${s2 && job.params && job.params.before_scene_id ? ` <small>(${esc(job.params.before_scene_id)})</small>` : ''}</dd>
@@ -1787,14 +1789,12 @@ function renderJob(job) {
     </dl></section>`;
 
   const canDelete = job.status !== 'running';
-  const saved = job.saved === true;
-  const expiresAt = job.expires_at ? fmtDateTime(job.expires_at) : (done ? (saved ? '—' : '7 ngày sau hoàn thành') : '—');
   const saveBtn = done && !job.archived_at
     ? saved
       ? `<button type="button" class="btn sm-danger" id="unsave" title="Bỏ lưu (chuyển về 7 ngày)">Bỏ lưu</button>`
       : `<button type="button" class="btn primary sm" id="save" title="Lưu (giữ 30 ngày)">Lưu</button>`
     : '';
-  const archiveBtn = canDelete ? `<button type="button" class="btn danger" id="del">Lưu trữ</button>` : '';
+  const archiveBtn = canDelete ? `<button type="button" class="btn danger" id="del">Xóa</button>` : '';
   const savedBadge = saved ? `<span class="chip done" style="margin-left:8px">Đã lưu</span>` : '';
   const expiresInfo = done ? `<span class="date" style="margin-left:8px" title="Hết hạn xóa">${esc(expiresAt)}</span>` : '';
   const del = `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">${saveBtn}${archiveBtn}${savedBadge}${expiresInfo}</div>`;
@@ -1889,7 +1889,7 @@ function renderJob(job) {
   bindLogout();
 
   $('#del').onclick = async () => {
-    if (!(await confirmDialog('Lưu trữ việc', `Lưu trữ việc "${job.name || 'Không tên'}"? Việc bị ẩn khỏi danh sách, dữ liệu được giữ 7 ngày rồi xóa hẳn.`, 'Lưu trữ'))) return;
+    if (!(await confirmDialog('Xóa việc', `Xóa việc "${job.name || 'Không tên'}"? Việc bị ẩn khỏi danh sách và xóa hẳn sau 7 ngày.`, 'Xóa'))) return;
     try { await api.deleteJob(id); go('#/jobs'); } catch (err) { alert(err.message); }
   };
   const saveBtnEl = $('#save');
