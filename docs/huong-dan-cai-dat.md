@@ -137,12 +137,21 @@ Khi container ứng dụng `app` khởi động lại sau lần chạy đầu ti
 
 Áp dụng cho lập trình viên muốn chạy trực tiếp mã nguồn trên máy phát triển hoặc máy chủ không dùng Docker cho tầng ứng dụng.
 
+### Chuẩn bị cho Linux tối giản
+
+Nếu cài đặt trên các bản phân phối Linux tối giản (chẳng hạn Ubuntu minimal, Debian slim hoặc container), cần cài đặt trước tiện ích tải tệp và thư viện chia sẻ `libexpat1` (cần thiết cho module xử lý ảnh viễn thám `rasterio`):
+
+```bash
+sudo apt-get update && sudo apt-get install -y curl libexpat1
+```
+
 ### Bước 1: Cài đặt công cụ quản lý uv
 
 Cài đặt `uv` theo hướng dẫn chính thức:
 - Trên Linux / macOS:
   ```bash
   curl -LsSf https://astral.sh/uv/install.sh | sh
+  source $HOME/.local/bin/env
   ```
 - Trên Windows (PowerShell):
   ```powershell
