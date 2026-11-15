@@ -692,11 +692,7 @@ def _vectorize_change_layer(ee, forest_change, geometry):
 
     min_pixels = int(math.ceil(MIN_PATCH_AREA_M2 / (SCALE_METERS * SCALE_METERS)))
     patch_size = forest_change.connectedPixelCount(maxSize=min_pixels, eightConnected=False)
-    change_mask = (
-        forest_change.gt(0)
-        .And(forest_change.lte(2))
-        .And(patch_size.gte(min_pixels))
-    )
+    change_mask = forest_change.gt(0).And(forest_change.lte(2)).And(patch_size.gte(min_pixels))
     classes = forest_change.updateMask(change_mask).rename("class")
     area = ee.Image.pixelArea().rename("area_m2").updateMask(change_mask)
     vectors = classes.addBands(area).reduceToVectors(
