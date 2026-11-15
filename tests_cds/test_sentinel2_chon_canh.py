@@ -248,7 +248,7 @@ def _fake_tides(start_text, end_text):
 
 def test_select_scene_pair_filters_quality_and_matches_tide_before_date(monkeypatch):
     candidates = [
-        _candidate("current-cloud-limit", datetime(2026, 11, 10, 3, 30, tzinfo=timezone.utc), cloud=20.0),
+        _candidate("current-cloud-limit", datetime(2026, 11, 10, 3, 30, tzinfo=timezone.utc), cloud=10.0),
         _candidate("current-far", datetime(2026, 10, 30, 3, 30, tzinfo=timezone.utc)),
         _candidate("current-nearest", datetime(2026, 11, 9, 3, 30, tzinfo=timezone.utc)),
         _candidate("previous-date-near", datetime(2025, 11, 10, 3, 30, tzinfo=timezone.utc)),
@@ -273,7 +273,7 @@ def test_select_scene_pair_filters_quality_and_matches_tide_before_date(monkeypa
     assert result["before"]["scene_id"] == "previous-tide-match"
     assert result["tide_delta_m"] == pytest.approx(0.01)
     assert result["tide_source"] == "Open-Meteo Marine"
-    assert result["cloud_threshold_used"] == 20.0
+    assert result["cloud_threshold_used"] == 10.0
     assert result["tide_rule_met"] is True
     assert result["fallback"] is False
     assert result["warnings"] == []
@@ -358,7 +358,8 @@ def test_select_scene_pair_does_not_require_equal_tides():
     )
 
     assert result["tide_delta_m"] == pytest.approx(0.41)
-    assert result["warnings"] == []
+    assert len(result["warnings"]) == 1
+    assert "vượt mức khuyến nghị 0.3 m" in result["warnings"][0]
 
 
 def test_select_scene_pair_does_not_ignore_tide_api_failure():
@@ -387,7 +388,7 @@ def test_select_scene_pair_rejects_candidates_missing_quality_metrics():
 
     with pytest.raises(
         chon_canh.ScenePairUnavailable,
-        match=r"mây AOI ≤20%.*bad-cloud.*mây AOI 20\.10%.*điểm mẫu sạch 99\.0%",
+        match=r"mây AOI ≤10%.*bad-cloud.*mây AOI 20\.10%.*điểm mẫu sạch 99\.0%",
     ):
         chon_canh.select_scene_pair(
             "2026-11-11",
@@ -432,9 +433,8 @@ def test_select_scene_pair_fallback_when_scenes_not_at_low_tide(monkeypatch):
     assert result["fallback"] is True
     assert len(result["warnings"]) == 1
     warning = result["warnings"][0]
-    assert "Không có cặp cảnh đạt điều kiện triều thấp (30% thấp nhất trong ±45 ngày)." in warning
-    assert "Đây là cặp gần nhất, triều không thấp: cảnh trước ở phân vị" in warning
-    assert "Diện tích nước và bùn có thể bị ảnh hưởng." in warning
+    assert "Không có cặp cảnh đạt điều kiện triều xuống" in warning
+    assert "Cặp được chọn có chênh triều nhỏ nhất có thể" in warning
     assert result["before"]["scene_id"] == "previous"
     assert result["after"]["scene_id"] == "current"
     assert result["before"]["tide_percentile"] is not None
@@ -480,8 +480,9 @@ def test_select_scene_pair_fallback_when_only_one_scene_meets_tide(monkeypatch):
 
     assert result["tide_rule_met"] is False
     assert result["fallback"] is True
-    assert len(result["warnings"]) == 1
-    assert "Không có cặp cảnh đạt điều kiện triều thấp" in result["warnings"][0]
+    assert len(result["warnings"]) == 2
+    assert any("Không có cặp cảnh đạt điều kiện triều xuống" in w for w in result["warnings"])
+    assert any("vượt mức khuyến nghị 0.3 m" in w for w in result["warnings"])
 
 
 def test_tide_percentile_counts_all_samples_in_60d_window():
