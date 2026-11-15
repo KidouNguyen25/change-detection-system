@@ -64,7 +64,7 @@ Hệ thống giữ trạng thái nhập liệu và tiến độ gửi việc nga
    - Mặc định hệ thống nạp sẵn ranh mẫu Thái Thụy và hiển thị trên bản đồ xem trước.
    - Hoặc chọn **Tải tệp** (Shapefile `.zip` gồm đủ `.shp`, `.dbf`, `.prj`; hoặc KML, KMZ, GeoJSON), hoặc chọn **Dán GeoJSON**. Hệ thống tự quy đổi về WGS84 và kiểm tra diện tích.
 4. Chọn **Ngày phân tích mục tiêu (Năm nay)**, chọn cách xác định **Ngày kỳ trước** (**Tự động (hệ thống tìm cùng kỳ năm trước)** hoặc **Chọn ngày so sánh** rồi nhập ngày trước ngày mục tiêu), chỉnh **Ngưỡng mây (%)** (mặc định `20%`), rồi bấm **Tìm cặp cảnh tối ưu** (hệ thống chỉ tìm cặp cảnh khi bấm nút này, không tự chạy khi đổi ngày):
-   - Hệ thống tìm trong cửa sổ ±45 ngày quanh ngày chọn (và quanh ngày kỳ trước theo lựa chọn tự động cùng ngày năm trước hoặc ngày so sánh) với tiêu chí chuẩn: mây trong AOI ≤ ngưỡng, độ phủ ≥ 99%, điểm mẫu sạch ≥ 95%, mực triều thuộc 30% thấp nhất (dữ liệu Open-Meteo Marine).
+   - Hệ thống tìm trong cửa sổ ±45 ngày quanh ngày chọn (và quanh ngày kỳ trước theo lựa chọn tự động cùng ngày năm trước hoặc ngày so sánh), mở thêm ±15 ngày nếu không có cảnh đạt, với tiêu chí chuẩn: mây trong AOI ≤ ngưỡng, độ phủ ≥ 99%, điểm mẫu sạch ≥ 95%, mực triều thuộc 30% thấp nhất (dữ liệu Open-Meteo Marine).
    - Nếu không tìm thấy cặp đạt triều thấp, hệ thống trả về **cặp cảnh gần nhất kèm khung cảnh báo màu vàng** nêu rõ phân vị triều của hai cảnh để bạn cân nhắc ảnh hưởng lên bãi bùn và mặt nước.
 5. Kiểm tra ảnh xem trước của cảnh trước/sau và bấm **Gửi tính toán** để tạo việc.
 
