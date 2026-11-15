@@ -97,7 +97,7 @@ Hệ thống là dịch vụ độc lập gồm API FastAPI, web tĩnh, worker, 
 - Xếp hàng, tính toán, báo tiến độ.
 - Xem bản đồ, tải kết quả và xóa việc trên web.
 - Tạo tài khoản bằng CLI, đăng nhập/đăng xuất, đổi mật khẩu và quản lý khóa API.
-- **Sentinel-2: chọn cặp cảnh năm hiện tại và năm trước theo ngày mục tiêu, lọc mây AOI ≤ ngưỡng, phủ ≥99%, B4 ≤0.025, triều xuống hoặc mực triều ≤ P30 theo mùa; người dùng chỉnh ngưỡng mây 0–100%; khóa Earth Engine mỗi người dùng; xuất vector biến động SHP/CSV/TXT/KML-KMZ**.
+- **Sentinel-2: chọn cặp cảnh năm hiện tại và năm trước theo ngày mục tiêu, lọc mây AOI ≤ ngưỡng, phủ ≥90%, B4 ≤0.025, triều xuống hoặc mực triều ≤ P30 theo mùa; người dùng chỉnh ngưỡng mây 0–100%; khóa Earth Engine mỗi người dùng; xuất vector biến động SHP/CSV/TXT/KML-KMZ**.
 
 ### 2.3 Nhóm người dùng (User Classes and Characteristics)
 
@@ -244,7 +244,7 @@ Trường chính của việc gồm `job_id`, `job_type`, `name`, `source`, `sta
 
 ### 4.3 Phân tích biến động rừng Sentinel-2
 
-**4.3.1 Mô tả và độ ưu tiên.** Chọn cặp cảnh Sentinel-2 (năm hiện tại và năm liền trước) theo ngày mục tiêu do người dùng nhập, áp dụng ngưỡng mây AOI do người dùng chỉnh (mặc định 10%, giới hạn 0–100%), yêu cầu phủ AOI ≥99%, B4 median ≤0.025, và điều kiện triều: "triều xuống" (tốc độ rút ≤ −0.02 m/giờ) hoặc mực triều ≤ phân vị 30 của mùa. Chạy phân loại 4 lớp bằng bộ phân loại Random Forest của người hướng dẫn trên Earth Engine, xuất vector vùng biến động dưới định dạng SHP, CSV, TXT, KML, KMZ. Độ ưu tiên: Cao.
+**4.3.1 Mô tả và độ ưu tiên.** Chọn cặp cảnh Sentinel-2 (năm hiện tại và năm liền trước) theo ngày mục tiêu do người dùng nhập, áp dụng ngưỡng mây AOI do người dùng chỉnh (mặc định 10%, giới hạn 0–100%), yêu cầu phủ AOI ≥90%, B4 median ≤0.025, và điều kiện triều: "triều xuống" (tốc độ rút ≤ −0.02 m/giờ) hoặc mực triều ≤ phân vị 30 của mùa. Chạy phân loại 4 lớp bằng bộ phân loại Random Forest của người hướng dẫn trên Earth Engine, xuất vector vùng biến động dưới định dạng SHP, CSV, TXT, KML, KMZ. Độ ưu tiên: Cao.
 
 **4.3.2 Chuỗi kích thích/phản hồi.**
 
@@ -261,7 +261,7 @@ Trường chính của việc gồm `job_id`, `job_type`, `name`, `source`, `sta
 | --- | --- | --- |
 | REQ-S2-1 | Chọn cặp cảnh Sentinel-2 theo ngày mục tiêu ±45 ngày | Đã chốt |
 | REQ-S2-2 | Lọc mây AOI ≤ ngưỡng (mặc định 10%, người dùng chỉnh 0–100%) | Đã chốt |
-| REQ-S2-3 | Yêu cầu phủ AOI ≥99% và B4 median ≤0.025 | Đã chốt |
+| REQ-S2-3 | Yêu cầu phủ AOI ≥90% và B4 median ≤0.025 | Đã chốt |
 | REQ-S2-4 | Điều kiện triều: triều xuống (tốc độ ≤ −0.02 m/giờ) hoặc mực ≤ P30 mùa | Đã chốt |
 | REQ-S2-5 | Không có cặp cảnh: trả 422 kèm lý do và cảnh gần nhất | Đã chốt |
 | REQ-S2-6 | Phân loại 4 lớp (rừng, nước, bùn, thực vật khác) bằng Random Forest huấn luyện lại từ mẫu của người hướng dẫn (500 cây, seed 42); nhãn lớp, chưa có xác suất 0–1 | Đã chốt |
