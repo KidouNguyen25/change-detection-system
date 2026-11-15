@@ -60,6 +60,8 @@ const tabStore = {
       aoi: DEFAULT_S2_AOI_TEXT,
       aoiSourceName: 'Mặc định (Thái Thụy)',
       targetDate: todayVnStr(),
+      compareMode: 'auto',
+      compareDate: '',
       cloudThreshold: '20',
       nguoi: '',
       donvi: '',
@@ -731,7 +733,7 @@ function s2TideWarningHtml(pair) {
   return `<div class="s2-tide-warn" role="alert" style="padding:10px 12px;border:1px solid var(--c3);background:rgba(245,158,11,.12);color:var(--c3);font-size:12px;line-height:1.45;display:flex;flex-direction:column;gap:4px">${warnLines}<div>Phân vị triều: Cảnh trước <b>${bPct}</b> · Cảnh sau <b>${aPct}</b></div></div>`;
 }
 
-async function runSentinel2FindPair(dateVal, aoi, cloudThreshold) {
+async function runSentinel2FindPair(dateVal, aoi, cloudThreshold, compareDate) {
   const st = tabStore.sentinel2;
   if (st.findingPair) return;
   st.findingPair = true;
@@ -742,7 +744,7 @@ async function runSentinel2FindPair(dateVal, aoi, cloudThreshold) {
   st.previews = {};
   notifyTab('sentinel2');
   try {
-    const pair = await api.getSentinel2Pair(dateVal, aoi, cloudThreshold);
+    const pair = await api.getSentinel2Pair(dateVal, aoi, cloudThreshold, compareDate);
     st.pair = pair;
     ['before', 'after'].forEach((role) => {
       const scene = pair[role];
@@ -848,6 +850,19 @@ function newSentinel2Page() {
             <button type="button" class="btn primary small" id="btn-find-pair">Tìm cặp cảnh tối ưu</button>
           </div>
           <small id="target-date-err" class="err" role="alert" style="display:block;margin-top:6px"></small>
+          <div style="margin-top:10px">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:8px">
+              <span style="font-size:13px;font-weight:600;color:var(--text)">Ngày kỳ trước</span>
+              <div class="seg" role="group" aria-label="Cách chọn ngày kỳ trước">
+                <button type="button" data-compare-mode="auto" aria-pressed="${st.form.compareMode === 'custom' ? 'false' : 'true'}">Tự động (hệ thống tìm cùng kỳ năm trước)</button>
+                <button type="button" data-compare-mode="custom" aria-pressed="${st.form.compareMode === 'custom' ? 'true' : 'false'}">Chọn ngày so sánh</button>
+              </div>
+            </div>
+            <div id="compare-date-wrap" ${st.form.compareMode === 'custom' ? '' : 'hidden'}>
+              <input id="compare-date" type="date" min="${S2_MIN_DATE}" max="${todayVn}" value="${esc(st.form.compareDate || '')}" aria-describedby="compare-date-err" aria-label="Ngày so sánh" style="max-width:220px">
+              <small id="compare-date-err" class="err" role="alert" style="display:block;margin-top:6px"></small>
+            </div>
+          </div>
           <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px">
             <label for="cloud-threshold-number" style="margin:0">Ngưỡng mây (%)</label>
             <input id="cloud-threshold-number" type="number" min="0" max="100" step="1" value="${esc(st.form.cloudThreshold || '20')}" style="max-width:90px">
@@ -1036,20 +1051,55 @@ function newSentinel2Page() {
 
   const dateInput = $('#target-date');
   const dateErr = $('#target-date-err');
+  const compareDateInput = $('#compare-date');
+  const compareDateErr = $('#compare-date-err');
+  const compareDateWrap = $('#compare-date-wrap');
   const isValidTargetDate = (val) => /^\d{4}-\d{2}-\d{2}$/.test(val) && val >= S2_MIN_DATE && val <= todayVn;
+  const compareDateErrorMsg = (val) => {
+    if (st.form.compareMode !== 'custom') return '';
+    if (!isValidTargetDate(val)) return 'Ngày so sánh phải nằm trong khoảng 23/06/2015 đến hôm nay';
+    if (isValidTargetDate(dateInput.value) && val >= dateInput.value) return 'Ngày so sánh phải trước ngày phân tích mục tiêu';
+    return '';
+  };
+  const syncFindPairBtn = () => {
+    const ok = isValidTargetDate(dateInput.value) && !compareDateErrorMsg(compareDateInput.value);
+    if (!st.findingPair && !st.busy) $('#btn-find-pair').disabled = !ok;
+  };
   const validateTargetDate = () => {
     const ok = isValidTargetDate(dateInput.value);
     dateErr.textContent = ok ? '' : 'Ngày phải nằm trong khoảng 23/06/2015 đến hôm nay';
-    if (!st.findingPair && !st.busy) $('#btn-find-pair').disabled = !ok;
+    syncFindPairBtn();
     return ok;
   };
+  const validateCompareDate = () => {
+    const msg = compareDateErrorMsg(compareDateInput.value);
+    compareDateErr.textContent = msg;
+    syncFindPairBtn();
+    return !msg;
+  };
+  const setCompareMode = (mode) => {
+    st.form.compareMode = mode === 'custom' ? 'custom' : 'auto';
+    saveTabStore();
+    document.querySelectorAll('[data-compare-mode]').forEach((btn) => {
+      btn.setAttribute('aria-pressed', btn.dataset.compareMode === st.form.compareMode ? 'true' : 'false');
+    });
+    compareDateWrap.hidden = st.form.compareMode !== 'custom';
+    if (st.form.compareMode === 'custom') validateCompareDate();
+    else {
+      compareDateErr.textContent = '';
+      syncFindPairBtn();
+    }
+  };
+  document.querySelectorAll('[data-compare-mode]').forEach((btn) => {
+    btn.onclick = () => setCompareMode(btn.dataset.compareMode);
+  });
   const setFindingState = (locked) => {
-    ['#target-date', '#cloud-threshold-number', '#cloud-threshold-range', '#aoi-file', '#aoi'].forEach((sel) => {
+    ['#target-date', '#compare-date', '#cloud-threshold-number', '#cloud-threshold-range', '#aoi-file', '#aoi'].forEach((sel) => {
       const el = $(sel);
       if (el) el.disabled = locked;
     });
-    $('#btn-find-pair').disabled = locked || !isValidTargetDate(dateInput.value);
-    document.querySelectorAll('[data-aoi-mode]').forEach((el) => { el.disabled = locked; });
+    $('#btn-find-pair').disabled = locked || !isValidTargetDate(dateInput.value) || Boolean(compareDateErrorMsg(compareDateInput.value));
+    document.querySelectorAll('[data-aoi-mode], [data-compare-mode]').forEach((el) => { el.disabled = locked; });
   };
 
   const saveBlob = (blob, name) => {
@@ -1202,7 +1252,14 @@ function newSentinel2Page() {
       renderPairBox();
       return;
     }
+    if (!validateCompareDate()) {
+      st.pairErr = new Error(compareDateErr.textContent || 'Ngày so sánh không hợp lệ');
+      st.pair = null;
+      renderPairBox();
+      return;
+    }
     const dateVal = dateInput.value;
+    const compareDateVal = st.form.compareMode === 'custom' ? compareDateInput.value : undefined;
     let cloudThreshold;
     try {
       cloudThreshold = readThreshold();
@@ -1222,16 +1279,32 @@ function newSentinel2Page() {
       return;
     }
     box.className = '';
-    runSentinel2FindPair(dateVal, aoi, cloudThreshold);
+    runSentinel2FindPair(dateVal, aoi, cloudThreshold, compareDateVal);
   };
 
   $('#btn-find-pair').onclick = findPair;
   dateInput.addEventListener('blur', validateTargetDate);
-  dateInput.addEventListener('input', () => { st.form.targetDate = dateInput.value; saveTabStore(); });
+  dateInput.addEventListener('input', () => {
+    st.form.targetDate = dateInput.value;
+    saveTabStore();
+    if (st.form.compareMode === 'custom') validateCompareDate();
+  });
   dateInput.addEventListener('change', () => {
     st.form.targetDate = dateInput.value;
     saveTabStore();
-    if (validateTargetDate()) findPair();
+    validateTargetDate();
+    if (st.form.compareMode === 'custom') validateCompareDate();
+  });
+  compareDateInput.addEventListener('blur', validateCompareDate);
+  compareDateInput.addEventListener('input', () => {
+    st.form.compareDate = compareDateInput.value;
+    saveTabStore();
+    validateCompareDate();
+  });
+  compareDateInput.addEventListener('change', () => {
+    st.form.compareDate = compareDateInput.value;
+    saveTabStore();
+    validateCompareDate();
   });
 
   $('#f').onsubmit = (e) => {
@@ -1248,6 +1321,8 @@ function newSentinel2Page() {
 
     const targetDate = dateInput.value;
     if (!validateTargetDate()) { err.textContent = 'Ngày phải nằm trong khoảng 23/06/2015 đến hôm nay'; return; }
+    if (!validateCompareDate()) { err.textContent = compareDateErr.textContent; return; }
+    const compareDate = st.form.compareMode === 'custom' ? compareDateInput.value : undefined;
 
     let cloudThreshold;
     try {
@@ -1265,14 +1340,17 @@ function newSentinel2Page() {
       return;
     }
 
+    const s2Params = {
+      target_date: targetDate,
+      aoi,
+      cloud_threshold: cloudThreshold,
+    };
+    if (compareDate) s2Params.compare_date = compareDate;
+
     runSentinel2Submit({
       job_type: 'sentinel2',
       name,
-      params: {
-        target_date: targetDate,
-        aoi,
-        cloud_threshold: cloudThreshold,
-      },
+      params: s2Params,
       metadata: {
         area_name: v('#khu') || 'Thái Thụy, Thái Bình',
         captured_before: st.pair ? st.pair.before.date : undefined,
