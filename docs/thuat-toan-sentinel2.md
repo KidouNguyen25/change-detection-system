@@ -34,7 +34,7 @@ Thuật toán sử dụng 10 băng phản xạ bề mặt cơ sở và 4 chỉ s
 - **Ranh nghiên cứu mặc định:** Asset `projects/mimetic-gravity-459606-a5/assets/RNM_TB_UAV2026/Ranh_RNM_TB` (33.742 ha). Người dùng không cần vẽ hay nạp AOI ngoài phạm vi này.
 - **Tiêu chuẩn chất lượng cho một cảnh ảnh hợp lệ:**
   - Tỷ lệ mây tính trong ranh nghiên cứu: `MAX_AOI_CLOUD_PCT <= 10.0%`.
-  - Tỷ lệ che phủ không gian của cảnh trên ranh nghiên cứu: `MIN_AOI_COVERAGE_PCT >= 99.0%`.
+  - Tỷ lệ che phủ không gian của cảnh trên ranh nghiên cứu: `MIN_AOI_COVERAGE_PCT >= 90.0%` (tile 48QXH bao phủ 90,9% diện tích ranh nghiên cứu 30.678 ha / 33.742 ha).
   - Tỷ lệ điểm ảnh sạch đạt chuẩn trên các điểm mẫu đại diện: `MIN_SAMPLE_CLEAN_PCT >= 95.0%`.
   - Ngưỡng độ mù quang học B4: Trung vị phản xạ kênh đỏ B4 trên lõi rừng kín `B4_RUNG_MAX <= 0.025`.
 
@@ -47,7 +47,7 @@ Do đặc thù rừng ngập mặn ven biển chịu ảnh hưởng mạnh của
 ```mermaid
 flowchart TD
     Start["Yêu cầu chọn cặp cảnh: Ngày mục tiêu, Ranh nghiên cứu"] --> Search["Tìm kiếm cảnh Sentinel-2 trong cửa sổ mùa ±45 ngày"]
-    Search --> CloudFilter["Lọc Cloud Score+ >= 0.60, Mây trong ranh <= 10%, Phủ ranh >= 99%, B4 lõi rừng <= 0.025"]
+    Search --> CloudFilter["Lọc Cloud Score+ >= 0.60, Mây trong ranh <= 10%, Phủ ranh >= 90%, B4 lõi rừng <= 0.025"]
     CloudFilter --> TideQuery["Truy vấn mực nước triều từ Open-Meteo Marine API"]
     TideQuery --> TideFilter{"Kiểm tra tiêu chuẩn triều:<br/>- Triều xuống: đang rút <= -0.02 m/h hoặc phân vị <= 30%<br/>- Cảnh năm nay: gần ngày mục tiêu nhất<br/>- Cảnh năm trước: ưu tiên mực triều gần cảnh năm nay"}
     TideFilter -- Đạt chuẩn --> OptimalPair["Trả về cặp cảnh tối ưu (HTTP 200)"]
@@ -61,7 +61,7 @@ flowchart TD
 - **Bộ nhớ đệm (Caching):** Dữ liệu triều được lưu đệm trong bộ nhớ 6 giờ (`TIDE_CACHE_TTL_SECONDS = 21600`) để giảm tải truy vấn mạng.
 
 ### 3.2. Tiêu chí chọn cảnh triều thấp
-1. **Cửa sổ thời gian mùa:** Cảnh ảnh ban đầu được tìm kiếm trong khoảng $\pm 45$ ngày so với ngày mục tiêu (`SEASON_WINDOW_DAYS = 45`) để đảm bảo tính tương đồng về góc chiếu sáng và chu kỳ sinh trưởng. Nếu một bên không tìm thấy cảnh đạt tiêu chí quang học (mây $\le 10\%$, độ phủ $\ge 99\%$, mẫu sạch $\ge 95\%$, B4 lõi rừng $\le 0.025$), hệ thống tự động mở rộng thêm $\pm 15$ ngày (tổng $\pm 60$ ngày, `EXPANDED_WINDOW_DAYS = 60`) và ghi rõ trong danh sách cảnh báo `warnings` trước khi trả về lỗi HTTP 422 nếu vẫn không có cảnh.
+1. **Cửa sổ thời gian mùa:** Cảnh ảnh ban đầu được tìm kiếm trong khoảng $\pm 45$ ngày so với ngày mục tiêu (`SEASON_WINDOW_DAYS = 45`) để đảm bảo tính tương đồng về góc chiếu sáng và chu kỳ sinh trưởng. Nếu một bên không tìm thấy cảnh đạt tiêu chí quang học (mây $\le 10\%$, độ phủ $\ge 90\%$, mẫu sạch $\ge 95\%$, B4 lõi rừng $\le 0.025$), hệ thống tự động mở rộng thêm $\pm 15$ ngày (tổng $\pm 60$ ngày, `EXPANDED_WINDOW_DAYS = 60`) và ghi rõ trong danh sách cảnh báo `warnings` trước khi trả về lỗi HTTP 422 nếu vẫn không có cảnh.
 2. **Tiêu chuẩn triều xuống:** Cảnh được chụp lúc triều xuống: mực nước đang rút (`rate_m_per_hour <= -0.02 m/h`) hoặc thuộc mức triều thấp (`Percentile <= 30.0%`).
 3. **Cảnh năm nay:** Lấy cảnh đạt điều kiện có ngày chụp gần ngày nhập nhất. Nếu hai cảnh lệch bằng nhau thì lấy cảnh ít mây hơn.
 4. **Cảnh năm trước:** Cùng mùa quanh ngày nhập lùi một năm, đạt điều kiện triều xuống, ưu tiên mực triều gần cảnh năm nay nhất, rồi đến gần ngày mục tiêu. Nếu độ chênh triều giữa hai cảnh vượt quá 0.3 m (`MAX_TIDE_DELTA_M = 0.3`), hệ thống chọn cảnh có chênh triều nhỏ nhất kèm cảnh báo trong `warnings`.
