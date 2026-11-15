@@ -49,6 +49,8 @@ const tabStore = {
     form: {
       ten: 'Phân tích biến động Sentinel-2 Thái Thụy',
       khu: 'Thái Thụy, Thái Bình',
+      aoi: null,
+      aoiSourceName: '',
       targetDate: todayVnStr(),
       compareMode: 'auto',
       compareDate: '',
@@ -59,6 +61,7 @@ const tabStore = {
     },
     findingPair: false,
     pair: null,
+    pairAoi: null,
     pairCloud: null,
     pairErr: null,
     previews: {},
@@ -723,22 +726,24 @@ function s2TideWarningHtml(pair) {
   return `<div class="s2-tide-warn" role="alert" style="padding:10px 12px;border:1px solid var(--c3);background:rgba(245,158,11,.12);color:var(--c3);font-size:12px;line-height:1.45;display:flex;flex-direction:column;gap:4px">${warnLines}<div>Phân vị triều: Cảnh trước <b>${bPct}</b> · Cảnh sau <b>${aPct}</b></div></div>`;
 }
 
-async function runSentinel2FindPair(dateVal, cloudThreshold, compareDate) {
+async function runSentinel2FindPair(dateVal, cloudThreshold, compareDate, aoi) {
   const st = tabStore.sentinel2;
   if (st.findingPair) return;
+  const pairAoi = aoi || null;
   st.findingPair = true;
   st.pair = null;
+  st.pairAoi = pairAoi;
   st.pairCloud = cloudThreshold;
   st.pairErr = null;
   st.previews = {};
   notifyTab('sentinel2');
   try {
-    const pair = await api.getSentinel2Pair(dateVal, cloudThreshold, compareDate);
+    const pair = await api.getSentinel2Pair(dateVal, cloudThreshold, compareDate, pairAoi);
     st.pair = pair;
     ['before', 'after'].forEach((role) => {
       const scene = pair[role];
       st.previews[role] = { status: 'loading' };
-      api.getSentinel2SceneImage({ sceneId: scene.scene_id, sceneDate: scene.date, kind: 'preview' })
+      api.getSentinel2SceneImage({ sceneId: scene.scene_id, sceneDate: scene.date, aoi: pairAoi, kind: 'preview' })
         .then((blob) => {
           st.previews[role] = { status: 'ok', url: URL.createObjectURL(blob) };
           notifyTab('sentinel2');
@@ -807,12 +812,18 @@ function newSentinel2Page() {
         <div class="full"><label for="ten">Tên việc</label><input id="ten" type="text" value="${esc(st.form.ten)}"></div>
         <div class="full"><label for="khu">Khu vực</label><input id="khu" type="text" value="${esc(st.form.khu)}"></div>
         <div class="full glass-box" id="aoi-box">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px">
-            <span style="font-size:13px;font-weight:600;color:var(--text)">Vùng nghiên cứu cố định</span>
-            <span class="chip">Ranh_RNM_TB (Thái Thụy)</span>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px">
+            <span style="font-size:13px;font-weight:600;color:var(--text)">Vùng nghiên cứu</span>
+            <span class="chip" id="aoi-chip">${st.form.aoi ? esc(st.form.aoiSourceName || 'Ranh tùy chỉnh') : 'Ranh_RNM_TB (Thái Thụy)'}</span>
           </div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px">
+            <label for="aoi-file" style="margin:0;font-size:12px;color:var(--muted)">Tải tệp ranh giới (GeoJSON, KML, KMZ, SHP .zip):</label>
+            <input id="aoi-file" type="file" accept=".zip,.kml,.kmz,.geojson,.json" aria-describedby="aoi-file-status" style="max-width:260px">
+            <button type="button" class="btn small" id="btn-aoi-reset" ${st.form.aoi ? '' : 'hidden'}>Dùng lại ranh mặc định</button>
+          </div>
+          <small id="aoi-file-status" role="status" aria-live="polite" style="display:block;margin-bottom:8px;color:var(--muted)">${st.form.aoi ? `Đang dùng tệp: ${esc(st.form.aoiSourceName || 'Ranh tùy chỉnh')}` : 'Không tải tệp: dùng cả ranh mặc định Ranh_RNM_TB.'}</small>
           <div class="aoi-preview-wrap" id="aoi-preview-wrap" style="margin-top:0">
-            <div id="aoi-preview-map" class="aoi-preview-map" aria-label="Bản đồ ranh nghiên cứu Ranh_RNM_TB"></div>
+            <div id="aoi-preview-map" class="aoi-preview-map" aria-label="Bản đồ ranh nghiên cứu"></div>
             <div id="aoi-preview-meta" class="aoi-preview-meta" aria-live="polite"><span>Ranh cố định: <b>Ranh_RNM_TB</b></span><span>Diện tích: <b>33.742 ha</b></span></div>
           </div>
         </div>
@@ -870,27 +881,100 @@ function newSentinel2Page() {
   const mapHost = $('#aoi-preview-map');
   const leaflet = window.L;
   let aoiMap = null;
+  let aoiLayer = null;
+  let defaultBoundaryData = null;
+
+  const getCustomAoi = () => {
+    if (!st.form.aoi) return null;
+    if (typeof st.form.aoi === 'string') {
+      try { return JSON.parse(st.form.aoi); } catch { return null; }
+    }
+    return st.form.aoi;
+  };
+
+  const drawAoiOnMap = (geom, metaHtml) => {
+    if (metaHtml && $('#aoi-preview-meta')) $('#aoi-preview-meta').innerHTML = metaHtml;
+    if (!geom || !aoiMap || !leaflet) return;
+    if (aoiLayer) { aoiMap.removeLayer(aoiLayer); aoiLayer = null; }
+    aoiLayer = leaflet.geoJSON(geom, {
+      style: { color: '#22D3EE', weight: 2, fillColor: '#22D3EE', fillOpacity: 0.14 },
+    }).addTo(aoiMap);
+    const bounds = aoiLayer.getBounds();
+    if (bounds && bounds.isValid()) aoiMap.fitBounds(bounds, { padding: [16, 16] });
+  };
+
+  const showDefaultBoundary = () => {
+    const applyDefault = (data) => {
+      if (getCustomAoi()) return;
+      const geom = data && (data.geojson || data.boundary || data.aoi || data.geometry || (data.type ? data : null));
+      const areaHtml = data && data.area_ha != null ? `<span>Diện tích: <b>${fmt(data.area_ha, 0)} ha</b></span>` : '<span>Diện tích: <b>33.742 ha</b></span>';
+      drawAoiOnMap(geom, `<span>Ranh cố định: <b>Ranh_RNM_TB</b></span>${areaHtml}`);
+    };
+    if (defaultBoundaryData) {
+      applyDefault(defaultBoundaryData);
+      return;
+    }
+    api.getSentinel2Boundary()
+      .then((data) => {
+        defaultBoundaryData = data;
+        applyDefault(data);
+      })
+      .catch(() => { /* giữ bản đồ nền Thái Thụy khi chưa tải được ranh từ máy chủ */ });
+  };
+
   if (leaflet && mapHost) {
     aoiMap = leaflet.map(mapHost, { attributionControl: false }).setView([20.54, 106.57], 11);
     leaflet.tileLayer(
       'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
       { maxZoom: 20 },
     ).addTo(aoiMap);
-    api.getSentinel2Boundary()
-      .then((data) => {
-        const geom = data && (data.geojson || data.boundary || data.aoi || data.geometry || (data.type ? data : null));
-        if (!geom || !aoiMap) return;
-        const layer = leaflet.geoJSON(geom, {
-          style: { color: '#22D3EE', weight: 2, fillColor: '#22D3EE', fillOpacity: 0.12 },
-        }).addTo(aoiMap);
-        const bounds = layer.getBounds();
-        if (bounds && bounds.isValid()) aoiMap.fitBounds(bounds, { padding: [16, 16] });
-        if (data.area_ha != null && $('#aoi-preview-meta')) {
-          $('#aoi-preview-meta').innerHTML = `<span>Ranh cố định: <b>Ranh_RNM_TB</b></span><span>Diện tích: <b>${fmt(data.area_ha, 0)} ha</b></span>`;
-        }
-      })
-      .catch(() => { /* giữ bản đồ nền Thái Thụy khi chưa tải được ranh từ máy chủ */ });
   }
+
+  const initialCustomAoi = getCustomAoi();
+  if (initialCustomAoi) {
+    drawAoiOnMap(initialCustomAoi, `<span>Tệp ranh giới: <b>${esc(st.form.aoiSourceName || 'Ranh tùy chỉnh')}</b></span>`);
+  } else {
+    showDefaultBoundary();
+  }
+
+  const aoiFileInput = $('#aoi-file');
+  const aoiFileStatus = $('#aoi-file-status');
+  const aoiChip = $('#aoi-chip');
+  const btnAoiReset = $('#btn-aoi-reset');
+
+  aoiFileInput.addEventListener('change', async (event) => {
+    const file = event.target.files && event.target.files[0];
+    if (!file) return;
+    aoiFileStatus.style.color = 'var(--muted)';
+    aoiFileStatus.textContent = 'Đang đọc tệp ranh giới...';
+    try {
+      const data = await api.uploadAoiFile(file);
+      st.form.aoi = data.aoi;
+      st.form.aoiSourceName = file.name;
+      saveTabStore();
+      aoiChip.textContent = file.name;
+      btnAoiReset.hidden = false;
+      aoiFileStatus.style.color = 'var(--muted)';
+      aoiFileStatus.textContent = `Đã tải: ${file.name}`;
+      drawAoiOnMap(data.aoi, `<span>Tệp ranh giới: <b>${esc(file.name)}</b></span>`);
+    } catch (ex) {
+      aoiFileStatus.style.color = 'var(--err)';
+      aoiFileStatus.textContent = (ex && ex.message) ? ex.message : 'Không đọc được tệp ranh giới.';
+      aoiFileInput.value = '';
+    }
+  });
+
+  btnAoiReset.onclick = () => {
+    st.form.aoi = null;
+    st.form.aoiSourceName = '';
+    saveTabStore();
+    aoiFileInput.value = '';
+    btnAoiReset.hidden = true;
+    aoiChip.textContent = 'Ranh_RNM_TB (Thái Thụy)';
+    aoiFileStatus.style.color = 'var(--muted)';
+    aoiFileStatus.textContent = 'Không tải tệp: dùng cả ranh mặc định Ranh_RNM_TB.';
+    showDefaultBoundary();
+  };
 
   const numberThreshold = $('#cloud-threshold-number');
   const rangeThreshold = $('#cloud-threshold-range');
@@ -1070,7 +1154,7 @@ function newSentinel2Page() {
           button.disabled = true;
           button.textContent = 'Đang tạo tệp, vui lòng chờ...';
           try {
-            const blob = await api.getSentinel2SceneImage({ sceneId: scene.scene_id, sceneDate: scene.date, kind: 'geotiff' });
+            const blob = await api.getSentinel2SceneImage({ sceneId: scene.scene_id, sceneDate: scene.date, aoi: st.pairAoi, kind: 'geotiff' });
             saveBlob(blob, `${scene.scene_id}.tif`);
           } catch (ex) {
             host.insertAdjacentHTML('beforeend', `<div class="err" role="alert">${esc(ex.message || 'Không tải được tệp.')}</div>`);
@@ -1137,7 +1221,7 @@ function newSentinel2Page() {
       return;
     }
     box.className = '';
-    runSentinel2FindPair(dateVal, cloudThreshold, compareDateVal);
+    runSentinel2FindPair(dateVal, cloudThreshold, compareDateVal, getCustomAoi());
   };
 
   $('#btn-find-pair').onclick = findPair;
@@ -1194,6 +1278,8 @@ function newSentinel2Page() {
       target_date: targetDate,
       cloud_threshold: cloudThreshold,
     };
+    const customAoi = getCustomAoi();
+    if (customAoi) s2Params.aoi = customAoi;
     if (compareDate) s2Params.compare_date = compareDate;
 
     runSentinel2Submit({
