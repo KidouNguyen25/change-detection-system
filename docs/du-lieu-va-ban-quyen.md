@@ -23,7 +23,7 @@
 | `mau_huanluyen_nguong70_v2.geojson` | `cds/sentinel2/data/mau_huanluyen_nguong70_v2.geojson` | 162 KB | GeoJSON FeatureCollection | Người hướng dẫn hướng dẫn (UAV flights Thái Thụy, 2026-02-26) | Mẫu huấn luyện bộ phân loại Random Forest retrained (500 cây, seed 42) cho 4 lớp: rừng, nước, bùn, thực vật khác |
 
 **Chi tiết kỹ thuật:**
-- 10,000+ điểm mẫu từ các chuyến bay UAV `ThaiBinh-1-5` đến `ThaiBinh-4-6` (ngày 2026-02-26)
+- 572 điểm mẫu từ các chuyến bay UAV `ThaiBinh-1-5` đến `ThaiBinh-4-6` (ngày 2026-02-26)
 - 4 lớp: `0=rung_ngap_man`, `1=nuoc`, `2=bun_dat_trong`, `3=thuc_vat_khac`
 - Thuộc tính: `class`, `class_name`, `rnm`, `thieu_mau`, `flight`, `flight_date`, `frac_rnm`, `frac_lop`, `do_phu`, `nguong`, `nguon`
 - Được phép đưa vào repo theo quyết định của nhóm tác giả. **Không đưa toàn bộ `mau_S2` (103 MB) vào repo.**
