@@ -8,7 +8,7 @@ Sản phẩm: Hệ thống phát hiện biến động rừng ngập mặn và t
 |---|---|---|
 | UAV | So sánh cặp ảnh UAV RGB có tọa độ, phân 4 lớp biến động, xuất bản đồ, vector, bảng diện tích | [dac-ta-uav-flycam.md](../dac-ta-uav-flycam.md) |
 | Flycam | Nhận diện và đếm tán cây trên từng ảnh, xuất khung bao CSV, Shapefile | [flycam-nhan-dien.md](../flycam-nhan-dien.md) |
-| Sentinel-2 | Chọn cặp cảnh theo mây, độ phủ, mẫu sạch và triều; phân loại bằng Earth Engine; xuất vector và thống kê | [thuat-toan-sentinel2.md](../thuat-toan-sentinel2.md) |
+| Sentinel-2 | Chọn cặp cảnh theo mây, độ phủ, độ mù B4 và triều; phân loại bằng Earth Engine; xuất vector và thống kê | [thuat-toan-sentinel2.md](../thuat-toan-sentinel2.md) |
 | Tài khoản, khóa API, khóa Earth Engine riêng từng người | Đăng nhập, khóa API cho máy khách dòng lệnh, khóa Earth Engine mã hóa theo người dùng | [huong-dan-quan-tri.md](../huong-dan-quan-tri.md) |
 | Lưu giữ việc | Việc chưa lưu hết hạn sau 7 ngày, Lưu giữ 30 ngày, Xóa ẩn ngay rồi xóa hẳn sau 7 ngày | [huong-dan-nguoi-dung.md](../huong-dan-nguoi-dung.md) |
 | Bảo vệ dung lượng | Từ chối việc mới khi ổ trống dưới 3 GB (HTTP 507) | [van-hanh.md](../van-hanh.md) |
