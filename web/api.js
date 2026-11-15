@@ -125,10 +125,11 @@ export async function getSentinel2Scenes(date, aoi, limit = 20, cloudThreshold) 
   return (await request('GET', '/api/sentinel2/scenes?' + q)).items;
 }
 
-export async function getSentinel2Pair(date, cloudThreshold, compareDate) {
+export async function getSentinel2Pair(date, cloudThreshold, compareDate, aoi) {
   const q = new URLSearchParams({ date });
   if (cloudThreshold !== undefined) q.set('cloud_threshold', String(cloudThreshold));
   if (compareDate) q.set('compare_date', compareDate);
+  if (aoi != null) q.set('aoi', typeof aoi === 'string' ? aoi : JSON.stringify(aoi));
   return await request('GET', '/api/sentinel2/pair?' + q);
 }
 
