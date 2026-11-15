@@ -71,13 +71,12 @@ Nếu trong cửa sổ thời gian không tồn tại cặp cảnh nào thỏa m
 
 ---
 
-## 4. Phân loại rừng ngập mặn với mô hình Random Forest huấn luyện lại
+## 4. Phân loại rừng ngập mặn với mô hình Random Forest
 
-Hệ thống hỗ trợ cơ chế phân loại hiện đại `retrained` (huấn luyện lại trên tập mẫu chuẩn):
-- **Tập dữ liệu huấn luyện:** Tệp mẫu chuẩn `mau_huanluyen_nguong70_v2.geojson` gồm các điểm mẫu mặt đất đã được gán nhãn chính xác.
-- **Mô hình học máy:** Thuật toán **Random Forest (Rừng ngẫu nhiên)** chạy trực tiếp trên nền tảng đám mây Google Earth Engine:
-  - Số lượng cây quyết định: `500` cây (`RETRAINED_TREE_COUNT = 500`).
-  - Hạt giống ngẫu nhiên: `42` (`RETRAINED_SEED = 42`) đảm bảo tính tái lập 100%.
+Hệ thống mặc định sử dụng asset mô hình Random Forest chính thức của đề tài (`teacher`) lưu trên Google Earth Engine:
+- **Đường dẫn asset mô hình:** `projects/mimetic-gravity-459606-a5/assets/RNM_TB_UAV2026/rf_rnm_S2_20260114_trieuthap_v2`.
+- **Yêu cầu phân quyền truy cập:** Tài khoản Google Cloud / Service Account của người dùng cần được cấp quyền **Reader** trên thư mục asset `RNM_TB_UAV2026` của dự án `mimetic-gravity-459606-a5`.
+- **Cơ chế tự động chuyển đổi an toàn (Fallback):** Trước khi phân loại, hệ thống tự động kiểm tra quyền đọc asset qua `ee.data.getAsset(...)`. Nếu khóa của người dùng chưa có quyền Reader, hệ thống tự động quay về chế độ `retrained` (huấn luyện lại từ tập mẫu chuẩn `mau_huanluyen_nguong70_v2.geojson` với 500 cây quyết định, seed 42) và ghi rõ thông báo trong danh sách cảnh báo `warnings`.
 - **4 lớp phân loại bề mặt:**
   1. **`forest` (Rừng ngập mặn):** Mã màu hex `#26734d`.
   2. **`water` (Mặt nước / Cửa sông):** Mã màu hex `#3478a8`.
