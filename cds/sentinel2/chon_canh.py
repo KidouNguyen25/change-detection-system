@@ -352,8 +352,6 @@ def _nearest_scene_details(
             failures.append(f"mây AOI {cloud_pct:.2f}%")
         if coverage_pct is None or coverage_pct < MIN_AOI_COVERAGE_PCT:
             failures.append(f"coverage thiếu hoặc dưới {int(MIN_AOI_COVERAGE_PCT)}%")
-        if sample_clean is not None and sample_clean < MIN_SAMPLE_CLEAN_PCT:
-            failures.append("điểm mẫu sạch thiếu hoặc dưới 95%")
         if b4_median is not None and b4_median > B4_RUNG_MAX:
             failures.append(f"độ mù B4 {b4_median:.4f} > {B4_RUNG_MAX}")
         nearest.append(
@@ -412,7 +410,6 @@ def _quality_candidates(
             or cloud_pct > cloud_threshold
             or coverage_pct is None
             or coverage_pct < MIN_AOI_COVERAGE_PCT
-            or (sample_clean is not None and sample_clean < MIN_SAMPLE_CLEAN_PCT)
             or (b4_median is not None and b4_median > B4_RUNG_MAX)
         ):
             continue
@@ -545,8 +542,8 @@ def select_scene_pair(
                 expanded_scenes, target, expanded_start, expanded_end, cloud_threshold, window_days=EXPANDED_WINDOW_DAYS
             )
             raise ScenePairUnavailable(
-                f"Không có cảnh năm hiện tại đạt đồng thời mây AOI ≤{cloud_threshold:g}%, coverage ≥{int(MIN_AOI_COVERAGE_PCT)}% "
-                f"và ≥95% điểm mẫu sạch trong ±60 ngày (đã mở rộng thêm ±15 ngày). {details}"
+                f"Không có cảnh năm hiện tại đạt đồng thời mây AOI ≤{cloud_threshold:g}% và coverage ≥{int(MIN_AOI_COVERAGE_PCT)}% "
+                f"trong ±60 ngày (đã mở rộng thêm ±15 ngày). {details}"
             )
 
     _, previous_candidates = load_year(previous_start, previous_end)
@@ -570,8 +567,8 @@ def select_scene_pair(
                 window_days=EXPANDED_WINDOW_DAYS,
             )
             raise ScenePairUnavailable(
-                f"Không có cảnh năm trước đạt đồng thời mây AOI ≤{cloud_threshold:g}%, coverage ≥{int(MIN_AOI_COVERAGE_PCT)}% "
-                f"và ≥95% điểm mẫu sạch trong ±60 ngày (đã mở rộng thêm ±15 ngày). {details}"
+                f"Không có cảnh năm trước đạt đồng thời mây AOI ≤{cloud_threshold:g}% và coverage ≥{int(MIN_AOI_COVERAGE_PCT)}% "
+                f"trong ±60 ngày (đã mở rộng thêm ±15 ngày). {details}"
             )
 
     current_annotated = _annotate_candidates_with_tide(current_candidates, current_start, current_end, tide_loader)
