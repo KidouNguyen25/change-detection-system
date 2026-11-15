@@ -62,7 +62,7 @@ Hệ thống giữ trạng thái nhập liệu và tiến độ gửi việc nga
 2. Nhập **Tên việc** và **Khu vực**.
 3. Ranh vùng nghiên cứu: Mặc định hệ thống cố định theo toàn bộ ranh `Ranh_RNM_TB` (33.742 ha) của đề tài và hiển thị đường ranh trên bản đồ xem trước (người dùng không cần vẽ hoặc nạp tệp AOI).
 4. Chọn **Ngày phân tích mục tiêu (Năm nay)**, chọn cách xác định **Ngày kỳ trước** (**Tự động (hệ thống tìm cùng kỳ năm trước)** hoặc **Chọn ngày so sánh** rồi nhập ngày trước ngày mục tiêu), chỉnh **Ngưỡng mây (%)** (mặc định `10%`), rồi bấm **Tìm cặp cảnh tối ưu** (hệ thống chỉ tìm cặp cảnh khi bấm nút này, không tự chạy khi đổi ngày):
-   - Hệ thống tìm trong cửa sổ ±45 ngày quanh ngày chọn (mở thêm ±15 ngày nếu không có cảnh đạt), với tiêu chí: mây trong ranh ≤ ngưỡng (mặc định 10%), độ phủ ranh ≥ 99%, điểm mẫu sạch ≥ 95%, độ mù B4 lõi rừng ≤ 0.025, và điều kiện triều xuống (đang rút hoặc phân vị ≤ 30%).
+   - Hệ thống tìm trong cửa sổ ±45 ngày quanh ngày chọn (mở thêm ±15 ngày nếu không có cảnh đạt), với tiêu chí: mây trong ranh ≤ ngưỡng (mặc định 10%), độ phủ ranh ≥ 90%, điểm mẫu sạch ≥ 95%, độ mù B4 lõi rừng ≤ 0.025, và điều kiện triều xuống (đang rút hoặc phân vị ≤ 30%).
    - Cảnh năm nay được chọn là cảnh gần ngày mục tiêu nhất; cảnh năm trước ưu tiên mực triều gần cảnh năm nay nhất để hạn chế sai lệch diện tích bãi bùn/mặt nước. Nếu độ chênh triều vượt 0.3 m, hệ thống hiển thị cảnh báo kèm độ chênh.
 5. Kiểm tra ảnh xem trước của cảnh trước/sau và bấm **Gửi tính toán** để tạo việc.
 
