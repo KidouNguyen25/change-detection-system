@@ -1683,13 +1683,13 @@ function renderJobError(err) {
 const S2_VECTOR_FILE = 's2_bien_dong.geojson';
 const S2_DOWNLOADS = [
   ['s2_truy_van.json', 'Tệp truy vấn JSON'],
-  ['s2_thong_ke.csv', 'Thống kê CSV'],
-  ['s2_vung_bien_dong.csv', 'Vùng biến động CSV'],
-  ['s2_vung_bien_dong.gpkg', 'GeoPackage (.gpkg)'],
-  ['s2_vung_bien_dong.txt', 'Vùng biến động TXT'],
-  ['s2_vung_bien_dong.shp', 'Vùng biến động SHP'],
-  ['s2_vung_bien_dong.kml', 'Vùng biến động KML'],
-  ['s2_vung_bien_dong.kmz', 'Vùng biến động KMZ'],
+  ['s2_thong_ke.csv', 'Thống kê dự báo CSV'],
+  ['s2_vung_bien_dong.csv', 'Vùng biến động dự báo CSV'],
+  ['s2_vung_bien_dong.gpkg', 'Vùng biến động dự báo (.gpkg)'],
+  ['s2_vung_bien_dong.txt', 'Vùng biến động dự báo TXT'],
+  ['s2_vung_bien_dong.shp', 'Vùng biến động dự báo SHP'],
+  ['s2_vung_bien_dong.kml', 'Vùng biến động dự báo KML'],
+  ['s2_vung_bien_dong.kmz', 'Vùng biến động dự báo KMZ'],
 ];
 
 function s2ModelOutput(source) {
@@ -1716,16 +1716,15 @@ function renderSentinel2Stats(host, stats) {
   table.className = 's2-stats-table';
   const heading = document.createElement('div');
   heading.className = 'arow h';
-  ['Biến động', 'm²', 'ha'].forEach((value) => {
+  ['Biến động (dự báo)', 'm²', 'ha'].forEach((value) => {
     const cell = document.createElement('span');
     cell.textContent = value;
     heading.appendChild(cell);
   });
   table.appendChild(heading);
   [
-    ['Rừng tăng (Gain)', 'gain', 'var(--ok)'],
-    ['Rừng mất (Loss)', 'loss', 'var(--danger)'],
-    ['Rừng ổn định (Stable)', 'stable', 'var(--accent)'],
+    ['Rừng tăng (dự báo)', 'gain', 'var(--ok)'],
+    ['Rừng mất (dự báo)', 'loss', 'var(--danger)'],
     ['Tổng vùng', 'total', 'var(--muted)'],
     ['Pixel hợp lệ', 'valid', 'var(--muted)'],
   ].forEach(([label, key, color]) => {
@@ -1817,7 +1816,9 @@ async function bindSentinel2Result(id, job) {
       return { color, fillColor: color, fillOpacity: 0.45, weight: 2 };
     },
     onEachFeature: (feature, layer) => {
-      const change = feature && feature.properties && feature.properties.change === 'loss' ? 'Rừng mất' : 'Rừng tăng';
+      const change = feature && feature.properties && feature.properties.change === 'loss'
+        ? 'Rừng mất (dự báo)'
+        : 'Rừng tăng (dự báo)';
       const area = Number(feature && feature.properties && feature.properties.area_ha);
       const tooltip = document.createElement('span');
       tooltip.textContent = `${change}: ${Number.isFinite(area) ? fmt(area, 4) : '—'} ha`;
@@ -1905,8 +1906,8 @@ function renderJob(job) {
   } else if (done && s2) {
     const r = job.result || {};
     const availableDownloads = [
-      ['s2_bien_dong.png', 'Biến động PNG', true],
-      ['s2_thong_ke.json', 'Thống kê JSON', false],
+      ['s2_bien_dong.png', 'Biến động dự báo PNG', true],
+      ['s2_thong_ke.json', 'Thống kê dự báo JSON', false],
       ...S2_DOWNLOADS.map(([name, label]) => [name, label, false]),
       ['s2_truoc.png', 'Ảnh trước PNG', false],
       ['s2_sau.png', 'Ảnh sau PNG', false],
@@ -1917,13 +1918,13 @@ function renderJob(job) {
     const modelOutput = s2ModelOutput(r);
     const tideWarn = s2TideWarningHtml(job.params && job.params.scene_pair);
 
-    extra = `${tideWarn ? `<section class="res-sec">${tideWarn}</section>` : ''}<section class="res-sec"><h2>Bản đồ biến động</h2><p id="s2-map-status" role="status" aria-live="polite"></p></section>
-      <section class="res-sec"><h2>Chú giải</h2>
-        <div class="cls"><span class="sw" style="background:var(--ok)"></span><div class="t"><span>Rừng tăng (Gain)</span></div></div>
-        <div class="cls"><span class="sw" style="background:var(--danger)"></span><div class="t"><span>Rừng mất (Loss)</span></div></div>
+    extra = `${tideWarn ? `<section class="res-sec">${tideWarn}</section>` : ''}<section class="res-sec"><h2>Bản đồ biến động (dự báo)</h2><p id="s2-map-status" role="status" aria-live="polite"></p></section>
+      <section class="res-sec"><h2>Chú giải (dự báo)</h2>
+        <div class="cls"><span class="sw" style="background:var(--ok)"></span><div class="t"><span>Rừng tăng (dự báo)</span></div></div>
+        <div class="cls"><span class="sw" style="background:var(--danger)"></span><div class="t"><span>Rừng mất (dự báo)</span></div></div>
         <div class="cls"><div class="t"><span>Đầu ra mô hình: <b id="s2-model-output">${esc(modelOutput)}</b></span><small>Đầu ra nhị phân; chưa có xác suất 0-1.</small></div></div>
       </section>
-      <section class="res-sec tight"><h2>Thống kê diện tích</h2><div id="s2-stats" aria-live="polite">Đang tải thống kê...</div></section>
+      <section class="res-sec tight"><h2>Thống kê diện tích (dự báo)</h2><div id="s2-stats" aria-live="polite">Đang tải thống kê...</div><div style="font-size:11px;color:var(--muted);padding-top:6px">Kết quả là dự báo từ ảnh vệ tinh, chưa kiểm chứng thực địa.</div></section>
       <section class="res-sec"><h2>Giới hạn mô hình</h2>
         <div class="cls"><div class="t"><small>Mô hình RF Sentinel-2 được huấn luyện dựa trên mẫu UAV 26/02/2026 tại Thái Thụy (phạm vi mẫu ~5 km² trong vùng nghiên cứu 6.558 ha). Độ chính xác OA 97,9% trên tập mẫu không đại diện cho toàn bộ bản đồ biến động; chênh lệch triều và mùa có thể tạo biến động giả.</small></div></div>
       </section>
