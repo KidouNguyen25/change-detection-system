@@ -289,6 +289,8 @@ class _FakeEE:
             "Algorithms", (), {"If": staticmethod(lambda condition, yes, no: yes if condition else no)}
         )
         self.Classifier = type("Classifier", (), {"load": staticmethod(lambda _asset: _FakeClassifier())})
+        self.data = type("Data", (), {"getAsset": staticmethod(lambda _asset: {"type": "CLASSIFIER"})})
+        self.FeatureCollection = lambda payload: payload
 
 
 def _use_fake(monkeypatch, ee):
@@ -452,7 +454,7 @@ def test_classify_uses_fourteen_feature_bands_and_cloud_score_mask(monkeypatch):
 
 def test_classifier_mode_rejects_unknown_value(monkeypatch):
     monkeypatch.delenv(pipeline.CLASSIFIER_MODE_ENV, raising=False)
-    assert pipeline._classifier_mode() == pipeline.CLASSIFIER_MODE_RETRAINED
+    assert pipeline._classifier_mode() == pipeline.CLASSIFIER_MODE_TEACHER
     monkeypatch.setenv(pipeline.CLASSIFIER_MODE_ENV, "unknown")
     with pytest.raises(ValueError, match="CDS_S2_CLASSIFIER_MODE must be 'teacher', 'retrained', or 'provisional'"):
         pipeline._classifier_mode()
@@ -775,3 +777,77 @@ def test_geometry_is_clipped_to_study_boundary():
 def test_geometry_without_overlap_is_rejected():
     with pytest.raises(ValueError, match="overlap"):
         pipeline._geometry(_fake_earth_engine(50), AOI_POLYGON)
+
+
+def test_run_sentinel2_uses_teacher_asset_when_accessible(monkeypatch, tmp_path):
+    ee = _FakeEE()
+    _use_fake(monkeypatch, ee)
+    monkeypatch.delenv(pipeline.CLASSIFIER_MODE_ENV, raising=False)
+    monkeypatch.setattr(
+        pipeline,
+        "_classify",
+        lambda _ee, image, _cloud, _geometry, _classifier: _Image(_ee, image.scene_id, image.day),
+    )
+    monkeypatch.setattr(pipeline, "_download_preview", lambda *_args: None)
+    monkeypatch.setattr(pipeline, "_write_change_vectors", lambda *_args: {"feature_count": 0})
+
+    result = pipeline.run_sentinel2(
+        {
+            "before_date": "2026-01-01",
+            "after_date": "2026-02-01",
+            "before_scene_id": "before-scene",
+            "after_scene_id": "after-scene",
+            "aoi": AOI,
+        },
+        str(tmp_path),
+        lambda *_args: None,
+    )
+
+    assert result["model_asset"] == pipeline.CLASSIFIER_ASSET
+    assert result["model_used"] == "teacher_asset"
+    assert result["classification"] == "teacher_model"
+    assert "Teacher Random Forest model" in result["classification_notice"]
+
+
+def test_run_sentinel2_falls_back_to_retrained_when_teacher_asset_unreadable(monkeypatch, tmp_path):
+    ee = _FakeEE()
+    _use_fake(monkeypatch, ee)
+    monkeypatch.delenv(pipeline.CLASSIFIER_MODE_ENV, raising=False)
+
+    def fail_get_asset(_asset_id):
+        raise RuntimeError("Asset does not exist or permission denied.")
+
+    ee.data.getAsset = fail_get_asset
+
+    retrained = _FakeClassifier()
+    retrained_calls = []
+    monkeypatch.setattr(
+        pipeline,
+        "_retrained_classifier",
+        lambda *_args: retrained_calls.append(_args) or retrained,
+    )
+    monkeypatch.setattr(
+        pipeline,
+        "_classify",
+        lambda _ee, image, _cloud, _geometry, _classifier: _Image(_ee, image.scene_id, image.day),
+    )
+    monkeypatch.setattr(pipeline, "_download_preview", lambda *_args: None)
+    monkeypatch.setattr(pipeline, "_write_change_vectors", lambda *_args: {"feature_count": 0})
+
+    result = pipeline.run_sentinel2(
+        {
+            "before_date": "2026-01-01",
+            "after_date": "2026-02-01",
+            "before_scene_id": "before-scene",
+            "after_scene_id": "after-scene",
+            "aoi": AOI,
+        },
+        str(tmp_path),
+        lambda *_args: None,
+    )
+
+    assert len(retrained_calls) == 1
+    assert result["model_asset"] is None
+    assert result["model_used"] == "retrained_from_teacher_samples"
+    assert result["classification"] == "retrained_from_teacher_samples"
+    assert any("chưa có quyền đọc (Reader)" in w for w in result["warnings"])
