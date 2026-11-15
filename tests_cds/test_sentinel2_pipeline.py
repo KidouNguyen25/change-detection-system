@@ -177,6 +177,13 @@ class _Image:
             }
         )
 
+    def reduceRegions(self, **_kwargs):
+        class _ReducedRegions:
+            def aggregate_mean(self, _field):
+                return _Number(0.99)
+
+        return _ReducedRegions()
+
     def get(self, key):
         values = {
             "system:index": self.scene_id,
@@ -293,6 +300,7 @@ class _FakeEE:
                 "median": staticmethod(lambda: _Reducer("median")),
                 "min": staticmethod(lambda: _Reducer("min")),
                 "sum": staticmethod(lambda: _Reducer("sum")),
+                "first": staticmethod(lambda: _Reducer("first")),
             },
         )
         self.Algorithms = type(
@@ -451,6 +459,20 @@ def test_list_scene_candidates_builds_provisional_closed_forest_mask(monkeypatch
     assert len(scenes) == 1
     assert pipeline.PROVISIONAL_EVI2_THRESHOLD in ee.thresholds
     assert len(ee.mask_updates) == 2
+
+
+def test_list_scene_candidates_computes_sample_clean_pct_for_teacher_samples(monkeypatch):
+    ee = _FakeEE()
+    _use_fake(monkeypatch, ee)
+    monkeypatch.setattr(pipeline, "_training_samples", lambda _ee: "samples")
+    scenes = pipeline.list_scene_candidates(
+        "2026-01-01",
+        "2026-01-10",
+        AOI,
+        closed_forest_mask=pipeline.TEACHER_CLOSED_FOREST_SAMPLES,
+    )
+    assert len(scenes) == 1
+    assert scenes[0]["sample_clean_pct"] == 99.0
 
 
 def test_classify_uses_fourteen_feature_bands_and_cloud_score_mask(monkeypatch):
