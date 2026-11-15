@@ -252,7 +252,7 @@ Hệ thống hỗ trợ 3 loại việc: `uav` (ảnh trực giao có tọa đ�
 - **Danh sách tệp cho phép theo loại việc**:
   - **UAV**: `bien_dong.{shp,shx,dbf,prj,cpg}`, `lop_bien_dong.tif`, `ban_do_bien_dong.{png,pdf}`, `bao_cao.{html,json}`, `dien_tich.csv`, `danh_sach_vung.csv`, `ket_qua.zip`, `xem_anh_truoc.jpg`, `xem_anh_sau.jpg`, `xem_lop_phu.png`.
   - **Flycam**: `flycam_khung_bao.{shp,shx,dbf,prj,cpg,zip,csv}`, `flycam_khung_bao_README.txt`, `thong_ke.json`, `image_*.{png,json}`, `ket_qua.zip`, `xem_anh_*.jpg`.
-  - **Sentinel-2**: `s2_truoc.png`, `s2_sau.png`, `s2_bien_dong.png`, `s2_truy_van.json`, `s2_thong_ke.json`, `s2_thong_ke.csv`, `s2_bien_dong.geojson`, `s2_vung_bien_dong.{gpkg,csv,txt,shp,shx,dbf,prj,cpg,kml,kmz}`.
+  - **Sentinel-2**: `s2_truoc.png`, `s2_sau.png`, `s2_bien_dong.png`, `s2_truy_van.json`, `s2_thong_ke.json`, `s2_thong_ke.csv`, `s2_bien_dong.geojson`, `s2_vung_bien_dong.{gpkg,csv,txt,shp,shx,dbf,prj,cpg,kml,kmz}`. Tầng hiển thị (`s2_thong_ke.json`, `s2_bien_dong.geojson`, `s2_bien_dong.png`) lọc biến động tin cậy cao (≥ 0.75); các tệp xuất (`s2_thong_ke.csv`, `s2_vung_bien_dong.*`) giữ nguyên biến động thô không kèm cột độ tin cậy.
 
 ---
 
