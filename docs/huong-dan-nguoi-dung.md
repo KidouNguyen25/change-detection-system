@@ -116,12 +116,15 @@ Bấm vào tên việc có trạng thái **Hoàn thành** trong danh sách để
   - Theo từng ảnh: ảnh kết quả `<tên>.png` và khung bao `<tên>.json`.
 
 ### 5.3. Kết quả Sentinel-2
-- **Xem trực quan:** bản đồ tương tác Leaflet hiển thị vùng **Rừng tăng (Gain)** và **Rừng mất (Loss)**, kèm khung cảnh báo triều (nếu là cặp dự phòng) và lưu ý giới hạn mô hình Random Forest.
+- **Xem trực quan:** bản đồ tương tác Leaflet hiển thị vùng **Rừng tăng (dự báo)** và **Rừng mất (dự báo)**, kèm khung cảnh báo triều (nếu là cặp dự phòng) và lưu ý giới hạn mô hình Random Forest. Hệ thống chỉ thống kê hai lớp tăng và giảm, không thống kê lớp rừng ổn định; các số liệu là dự báo từ ảnh vệ tinh, chưa kiểm chứng thực địa.
+
+![Kết quả phân tích Sentinel-2 (dự báo)](images/ket-qua-sentinel2.png)
+
 - **Tệp tải về:**
-  - `s2_bien_dong.png`, `s2_truoc.png`, `s2_sau.png`: ảnh xem trước bản đồ biến động và hai cảnh trước/sau.
-  - `s2_truy_van.json`: thông số truy vấn (ngày mục tiêu, AOI, ngưỡng mây, `scene_id`, mực triều và phân vị triều).
-  - `s2_thong_ke.json`, `s2_thong_ke.csv`: bảng thống kê diện tích tăng, mất, ổn định và tỷ lệ pixel hợp lệ.
-  - `s2_vung_bien_dong.csv`, `s2_vung_bien_dong.txt`, `s2_vung_bien_dong.gpkg`, `s2_vung_bien_dong.shp`, `s2_vung_bien_dong.kml`, `s2_vung_bien_dong.kmz`: dữ liệu vector các mảng biến động ở nhiều định dạng GIS.
+  - `s2_bien_dong.png`, `s2_truoc.png`, `s2_sau.png`: ảnh xem trước bản đồ biến động dự báo và hai cảnh trước/sau.
+  - `s2_truy_van.json`: thông số truy vấn (ngày mục tiêu, ngày so sánh nếu có, AOI, ngưỡng mây, `scene_id`, mực triều và phân vị triều).
+  - `s2_thong_ke.json`, `s2_thong_ke.csv`: bảng thống kê diện tích tăng, giảm dự báo và tỷ lệ pixel hợp lệ.
+  - `s2_vung_bien_dong.csv`, `s2_vung_bien_dong.txt`, `s2_vung_bien_dong.gpkg`, `s2_vung_bien_dong.shp`, `s2_vung_bien_dong.kml`, `s2_vung_bien_dong.kmz`: dữ liệu vector các mảng biến động dự báo ở nhiều định dạng GIS.
 
 ---
 
