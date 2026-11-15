@@ -60,6 +60,7 @@ EE_DEADLINE_MS = 60_000
 DOWNLOAD_TIMEOUT_SECONDS = 90
 MAX_PREVIEW_BYTES = 8 * 1024 * 1024
 MAX_SCENES = 100
+CANDIDATE_BATCH_SIZE = 4
 MAX_PIXELS = 20_000_000
 SCALE_METERS = 10
 CRS = "EPSG:32648"
@@ -284,7 +285,7 @@ def list_scene_candidates(
                     scale=SCALE_METERS,
                     crs=CRS,
                     maxPixels=MAX_PIXELS,
-                    tileScale=8,
+                    tileScale=4,
                 )
             )
             properties = {
@@ -303,13 +304,16 @@ def list_scene_candidates(
                     reducer=ee.Reducer.first(),
                     scale=SCALE_METERS,
                     crs=CRS,
-                    tileScale=8,
                 ).aggregate_mean("first")
             return ee.Feature(None, properties)
 
-        encoded = (
-            scenes.sort("system:time_start").limit(MAX_SCENES).toList(MAX_SCENES).map(encode_scene).getInfo() or []
-        )
+        scene_list = scenes.sort("system:time_start").limit(MAX_SCENES).toList(MAX_SCENES)
+        total_scenes = int(scene_list.size().getInfo() or 0)
+        encoded = []
+        for offset in range(0, total_scenes, CANDIDATE_BATCH_SIZE):
+            batch = scene_list.slice(offset, offset + CANDIDATE_BATCH_SIZE)
+            batch_encoded = batch.map(encode_scene).getInfo() or []
+            encoded.extend(batch_encoded)
 
         result = []
         for feature in encoded:
