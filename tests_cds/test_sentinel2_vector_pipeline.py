@@ -79,13 +79,12 @@ def test_pipeline_vectorizes_gain_loss_and_applies_minimum_patch_filter(monkeypa
     assert written == {"payload": payload, "output_dir": tmp_path}
 
 
-def test_pipeline_vectorizes_with_display_layer(monkeypatch, tmp_path):
+def test_pipeline_vectorizes_change_vectors(monkeypatch, tmp_path):
     raw_payload = {"type": "FeatureCollection", "features": [{"properties": {"class": 1}}]}
     calls = {}
     collection = _Collection(calls, raw_payload)
     calls["collection"] = collection
     raw_image = _Image(calls)
-    disp_image = _Image(calls)
     ee = SimpleNamespace(
         Image=SimpleNamespace(pixelArea=lambda: _Image(calls)),
         Reducer=SimpleNamespace(sum=lambda: SimpleNamespace(setOutputs=lambda names: tuple(names))),
@@ -101,9 +100,9 @@ def test_pipeline_vectorizes_with_display_layer(monkeypatch, tmp_path):
 
     monkeypatch.setattr(vector, "write_change_exports", write_exports)
 
-    result = pipeline._write_change_vectors(ee, raw_image, "aoi", tmp_path, disp_image)
+    result = pipeline._write_change_vectors(ee, raw_image, "aoi", tmp_path)
 
     assert result == {"feature_count": 0}
     assert written["payload"] == raw_payload
-    assert written["display_payload"] == raw_payload
+    assert written["display_payload"] is None
     assert written["output_dir"] == tmp_path
