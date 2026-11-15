@@ -27,7 +27,7 @@ EXPANDED_WINDOW_DAYS = 60
 EXTENSION_DAYS = 15
 MAX_AOI_CLOUD_PCT = 10.0
 B4_RUNG_MAX = 0.025
-MIN_AOI_COVERAGE_PCT = 99.0
+MIN_AOI_COVERAGE_PCT = 90.0
 MIN_SAMPLE_CLEAN_PCT = 95.0
 MAX_TIDE_PERCENTILE = 30.0
 TIDE_SOURCE = "Open-Meteo Marine"
@@ -351,7 +351,7 @@ def _nearest_scene_details(
         elif cloud_pct > cloud_threshold:
             failures.append(f"mây AOI {cloud_pct:.2f}%")
         if coverage_pct is None or coverage_pct < MIN_AOI_COVERAGE_PCT:
-            failures.append("coverage thiếu hoặc dưới 99%")
+            failures.append(f"coverage thiếu hoặc dưới {int(MIN_AOI_COVERAGE_PCT)}%")
         if sample_clean is not None and sample_clean < MIN_SAMPLE_CLEAN_PCT:
             failures.append("điểm mẫu sạch thiếu hoặc dưới 95%")
         if b4_median is not None and b4_median > B4_RUNG_MAX:
@@ -545,7 +545,7 @@ def select_scene_pair(
                 expanded_scenes, target, expanded_start, expanded_end, cloud_threshold, window_days=EXPANDED_WINDOW_DAYS
             )
             raise ScenePairUnavailable(
-                f"Không có cảnh năm hiện tại đạt đồng thời mây AOI ≤{cloud_threshold:g}%, coverage ≥99% "
+                f"Không có cảnh năm hiện tại đạt đồng thời mây AOI ≤{cloud_threshold:g}%, coverage ≥{int(MIN_AOI_COVERAGE_PCT)}% "
                 f"và ≥95% điểm mẫu sạch trong ±60 ngày (đã mở rộng thêm ±15 ngày). {details}"
             )
 
@@ -570,7 +570,7 @@ def select_scene_pair(
                 window_days=EXPANDED_WINDOW_DAYS,
             )
             raise ScenePairUnavailable(
-                f"Không có cảnh năm trước đạt đồng thời mây AOI ≤{cloud_threshold:g}%, coverage ≥99% "
+                f"Không có cảnh năm trước đạt đồng thời mây AOI ≤{cloud_threshold:g}%, coverage ≥{int(MIN_AOI_COVERAGE_PCT)}% "
                 f"và ≥95% điểm mẫu sạch trong ±60 ngày (đã mở rộng thêm ±15 ngày). {details}"
             )
 
