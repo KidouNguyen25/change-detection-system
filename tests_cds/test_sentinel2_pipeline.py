@@ -172,8 +172,6 @@ class _Image:
             {
                 "gain_m2": 1200,
                 "loss_m2": 3400,
-                "gain_high_m2": 1000,
-                "loss_high_m2": 2800,
                 "valid_m2": 9000,
                 "total_m2": 10000,
             }
@@ -604,15 +602,15 @@ def test_run_sentinel2_writes_previews_and_statistics(monkeypatch, tmp_path):
         lambda percent, _step: progress.append(percent),
     )
 
-    assert result["gain_m2"] == 1000
-    assert result["loss_m2"] == 2800
-    assert result["gain_raw_m2"] == 1200
-    assert result["loss_raw_m2"] == 3400
+    assert result["gain_m2"] == 1200
+    assert result["loss_m2"] == 3400
+    assert "gain_raw_m2" not in result
+    assert "loss_raw_m2" not in result
     assert "stable_m2" not in result
-    assert result["confidence_threshold"] == 0.75
-    assert result["confidence_level"] == "CAO"
-    assert result["areas"] == {"gain": 1000, "loss": 2800}
-    assert result["raw_areas"] == {"gain": 1200, "loss": 3400}
+    assert "confidence_threshold" not in result
+    assert "confidence_level" not in result
+    assert result["areas"] == {"gain": 1200, "loss": 3400}
+    assert "raw_areas" not in result
     assert result["valid_pct"] == 90
     assert result["invalid_pct"] == 10
     assert result["before_scene"]["date"] == "2026-01-01"
@@ -625,9 +623,9 @@ def test_run_sentinel2_writes_previews_and_statistics(monkeypatch, tmp_path):
     assert (tmp_path / "s2_thong_ke.csv").is_file()
     stats_json = json.loads((tmp_path / "s2_thong_ke.json").read_text(encoding="utf-8"))
     assert "stable_m2" not in stats_json
-    assert stats_json["areas"] == {"gain": 1000, "loss": 2800}
-    assert stats_json["confidence_threshold"] == 0.75
-    assert stats_json["confidence_level"] == "CAO"
+    assert stats_json["areas"] == {"gain": 1200, "loss": 3400}
+    assert "confidence_threshold" not in stats_json
+    assert "confidence_level" not in stats_json
     stats_csv = (tmp_path / "s2_thong_ke.csv").read_text(encoding="utf-8")
     assert "stable_m2" not in stats_csv
     assert "gain_m2,1200.0,m2" in stats_csv
@@ -636,7 +634,7 @@ def test_run_sentinel2_writes_previews_and_statistics(monkeypatch, tmp_path):
     query_payload = json.loads((tmp_path / "s2_truy_van.json").read_text(encoding="utf-8"))
     assert query_payload["before_scene_id"] == "before-scene"
     assert query_payload["after_scene_id"] == "after-scene"
-    assert query_payload["cloud_threshold"] == 20.0
+    assert query_payload["cloud_threshold"] == 10.0
 
 
 class _PixelRaster:
@@ -721,22 +719,16 @@ def test_run_sentinel2_counts_change_matrix_and_excludes_masked_pixels(monkeypat
     monkeypatch.setenv(pipeline.CLASSIFIER_MODE_ENV, pipeline.CLASSIFIER_MODE_TEACHER)
     before = _PixelRaster([1, 0, 1, 0, 0], [True, True, True, True, False])
     after = _PixelRaster([0, 1, 0, 0, 1], [True, True, False, True, True])
-    before_prob = _PixelRaster([0.1, 0.9, 0.1, 0.9, 0.9], [True, True, True, True, False])
-    after_prob = _PixelRaster([0.9, 0.1, 0.9, 0.9, 0.1], [True, True, False, True, True])
     previews = []
 
     def classify(_ee, image, _cloud, _geometry, _classifier):
         return before if image.scene_id == "before-scene" else after
-
-    def classify_prob(_ee, image, _cloud, _geometry, _classifier):
-        return before_prob if image.scene_id == "before-scene" else after_prob
 
     def write_preview(image, _palette, _minimum, _maximum, _geometry, output):
         previews.append(image)
         output.write_bytes(b"fake-preview")
 
     monkeypatch.setattr(pipeline, "_classify", classify)
-    monkeypatch.setattr(pipeline, "_classify_probability", classify_prob)
     monkeypatch.setattr(pipeline, "_download_preview", write_preview)
     monkeypatch.setattr(pipeline, "_write_change_vectors", lambda *_args: {"feature_count": 0})
     ee.Image.constant = lambda _value: _PixelRaster([0] * 5)
@@ -823,7 +815,7 @@ def test_run_sentinel2_uses_teacher_asset_when_accessible(monkeypatch, tmp_path)
     )
 
     assert result["model_asset"] == pipeline.CLASSIFIER_ASSET
-    assert result["model_used"] == "teacher_asset_classes_with_retrained_probabilities"
+    assert result["model_used"] == "teacher_asset"
     assert result["classification"] == "teacher_model"
     assert "Teacher Random Forest model" in result["classification_notice"]
 
@@ -876,9 +868,9 @@ def test_run_sentinel2_teacher_asset_does_not_call_set_output_mode_on_asset(monk
     )
 
     assert result["model_asset"] == pipeline.CLASSIFIER_ASSET
-    assert result["model_used"] == "teacher_asset_classes_with_retrained_probabilities"
+    assert result["model_used"] == "teacher_asset"
     assert result["classification"] == "teacher_model"
-    assert len(retrained_calls) == 1
+    assert len(retrained_calls) == 0
 
 
 def test_run_sentinel2_falls_back_to_retrained_when_teacher_asset_unreadable(monkeypatch, tmp_path):
