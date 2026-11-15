@@ -1751,6 +1751,14 @@ function renderSentinel2Stats(host, stats) {
     note.textContent = `Pixel không hợp lệ/mây: ${fmt(stats.invalid_pct, 1)}%`;
     host.appendChild(note);
   }
+  if (stats.confidence_threshold != null || stats.confidence_level) {
+    const threshold = stats.confidence_threshold != null ? Number(stats.confidence_threshold) : 0.75;
+    const level = stats.confidence_level || 'CAO';
+    const note = document.createElement('div');
+    note.style.cssText = 'font-size:11px;color:var(--muted);padding-top:4px';
+    note.textContent = `Độ tin cậy hiển thị: ${level} (≥ ${fmt(threshold, 2)} cho cả tăng và mất; tệp tải về không lọc độ tin cậy).`;
+    host.appendChild(note);
+  }
   if (stats.classification) {
     const label = stats.classification === 'retrained_from_teacher_samples'
       ? 'Mô hình huấn luyện lại từ bộ mẫu huấn luyện đi kèm'
@@ -1922,7 +1930,7 @@ function renderJob(job) {
       <section class="res-sec"><h2>Chú giải (dự báo)</h2>
         <div class="cls"><span class="sw" style="background:var(--ok)"></span><div class="t"><span>Rừng tăng (dự báo)</span></div></div>
         <div class="cls"><span class="sw" style="background:var(--danger)"></span><div class="t"><span>Rừng mất (dự báo)</span></div></div>
-        <div class="cls"><div class="t"><span>Đầu ra mô hình: <b id="s2-model-output">${esc(modelOutput)}</b></span><small>Đầu ra nhị phân; chưa có xác suất 0-1.</small></div></div>
+        <div class="cls"><div class="t"><span>Đầu ra mô hình: <b id="s2-model-output">${esc(modelOutput)}</b></span><small>Dữ liệu hiển thị lọc mức chắc chắn (độ tin cậy &ge; 0,75).</small></div></div>
       </section>
       <section class="res-sec tight"><h2>Thống kê diện tích (dự báo)</h2><div id="s2-stats" aria-live="polite">Đang tải thống kê...</div><div style="font-size:11px;color:var(--muted);padding-top:6px">Kết quả là dự báo từ ảnh vệ tinh, chưa kiểm chứng thực địa.</div></section>
       <section class="res-sec"><h2>Giới hạn mô hình</h2>
