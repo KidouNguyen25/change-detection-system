@@ -23,6 +23,8 @@ TIDE_CELL_SELECTION = "sea"
 TIDE_RATE_EBB_THRESHOLD_M_PER_HOUR = -0.02
 MAX_TIDE_DELTA_M = 0.3
 SEASON_WINDOW_DAYS = 45
+EXPANDED_WINDOW_DAYS = 60
+EXTENSION_DAYS = 15
 MAX_AOI_CLOUD_PCT = 20.0
 MIN_AOI_COVERAGE_PCT = 99.0
 MIN_SAMPLE_CLEAN_PCT = 95.0
@@ -325,6 +327,7 @@ def _nearest_scene_details(
     cloud_threshold: float,
     *,
     limit: int = 3,
+    window_days: int = SEASON_WINDOW_DAYS,
 ) -> str:
     nearest = []
     for scene in scenes:
@@ -363,7 +366,7 @@ def _nearest_scene_details(
 
     nearest.sort(key=lambda item: (item[0], item[1]))
     if not nearest:
-        return "Không có cảnh Sentinel-2 trong cửa sổ ±45 ngày."
+        return f"Không có cảnh Sentinel-2 trong cửa sổ ±{window_days} ngày."
 
     details = []
     for _, scene_id, local_date, cloud_pct, coverage_pct, sample_clean, failures in nearest[:limit]:
@@ -513,36 +516,109 @@ def select_scene_pair(
             raise ScenePairUnavailable("Earth Engine returned invalid scene candidates.")
         return scenes, _quality_candidates(scenes, start, end, cloud_threshold)
 
-    current_scenes, current_candidates = load_year(current_start, current_end)
-    previous_scenes, previous_candidates = load_year(previous_start, previous_end)
+    current_window = SEASON_WINDOW_DAYS
+    previous_window = SEASON_WINDOW_DAYS
+    current_expanded = False
+    previous_expanded = False
+
+    _, current_candidates = load_year(current_start, current_end)
     if not current_candidates:
-        details = _nearest_scene_details(current_scenes, target, current_start, current_end, cloud_threshold)
-        raise ScenePairUnavailable(
-            f"Không có cảnh năm hiện tại đạt đồng thời mây AOI ≤{cloud_threshold:g}%, coverage ≥99% "
-            f"và ≥95% điểm mẫu sạch trong ±45 ngày. {details}"
-        )
+        expanded_start = target - timedelta(days=EXPANDED_WINDOW_DAYS)
+        expanded_end = target + timedelta(days=EXPANDED_WINDOW_DAYS)
+        expanded_scenes, expanded_candidates = load_year(expanded_start, expanded_end)
+        if expanded_candidates:
+            current_candidates = expanded_candidates
+            current_start = expanded_start
+            current_end = expanded_end
+            current_window = EXPANDED_WINDOW_DAYS
+            current_expanded = True
+        else:
+            details = _nearest_scene_details(
+                expanded_scenes, target, expanded_start, expanded_end, cloud_threshold, window_days=EXPANDED_WINDOW_DAYS
+            )
+            raise ScenePairUnavailable(
+                f"Không có cảnh năm hiện tại đạt đồng thời mây AOI ≤{cloud_threshold:g}%, coverage ≥99% "
+                f"và ≥95% điểm mẫu sạch trong ±60 ngày (đã mở rộng thêm ±15 ngày). {details}"
+            )
+
+    _, previous_candidates = load_year(previous_start, previous_end)
     if not previous_candidates:
-        details = _nearest_scene_details(
-            previous_scenes, previous_target, previous_start, previous_end, cloud_threshold
-        )
-        raise ScenePairUnavailable(
-            f"Không có cảnh năm trước đạt đồng thời mây AOI ≤{cloud_threshold:g}%, coverage ≥99% "
-            f"và ≥95% điểm mẫu sạch trong ±45 ngày. {details}"
-        )
+        expanded_start = previous_target - timedelta(days=EXPANDED_WINDOW_DAYS)
+        expanded_end = previous_target + timedelta(days=EXPANDED_WINDOW_DAYS)
+        expanded_scenes, expanded_candidates = load_year(expanded_start, expanded_end)
+        if expanded_candidates:
+            previous_candidates = expanded_candidates
+            previous_start = expanded_start
+            previous_end = expanded_end
+            previous_window = EXPANDED_WINDOW_DAYS
+            previous_expanded = True
+        else:
+            details = _nearest_scene_details(
+                expanded_scenes,
+                previous_target,
+                expanded_start,
+                expanded_end,
+                cloud_threshold,
+                window_days=EXPANDED_WINDOW_DAYS,
+            )
+            raise ScenePairUnavailable(
+                f"Không có cảnh năm trước đạt đồng thời mây AOI ≤{cloud_threshold:g}%, coverage ≥99% "
+                f"và ≥95% điểm mẫu sạch trong ±60 ngày (đã mở rộng thêm ±15 ngày). {details}"
+            )
 
     current_annotated = _annotate_candidates_with_tide(current_candidates, current_start, current_end, tide_loader)
-    previous_annotated = _annotate_candidates_with_tide(previous_candidates, previous_start, previous_end, tide_loader)
+    if not current_annotated and not current_expanded:
+        expanded_start = target - timedelta(days=EXPANDED_WINDOW_DAYS)
+        expanded_end = target + timedelta(days=EXPANDED_WINDOW_DAYS)
+        expanded_scenes, expanded_candidates = load_year(expanded_start, expanded_end)
+        if expanded_candidates:
+            expanded_annotated = _annotate_candidates_with_tide(
+                expanded_candidates, expanded_start, expanded_end, tide_loader
+            )
+            if expanded_annotated:
+                current_candidates = expanded_candidates
+                current_annotated = expanded_annotated
+                current_start = expanded_start
+                current_end = expanded_end
+                current_window = EXPANDED_WINDOW_DAYS
+                current_expanded = True
+
     if not current_annotated:
-        details = _nearest_scene_details(current_candidates, target, current_start, current_end, cloud_threshold)
-        raise ScenePairUnavailable(
-            f"Không có cảnh năm hiện tại có dữ liệu triều hợp lệ trong ±45 ngày (ngưỡng mây AOI đã dùng ≤{cloud_threshold:g}%). {details}"
+        details = _nearest_scene_details(
+            current_candidates, target, current_start, current_end, cloud_threshold, window_days=current_window
         )
+        raise ScenePairUnavailable(
+            f"Không có cảnh năm hiện tại có dữ liệu triều hợp lệ trong ±{current_window} ngày (ngưỡng mây AOI đã dùng ≤{cloud_threshold:g}%). {details}"
+        )
+
+    previous_annotated = _annotate_candidates_with_tide(previous_candidates, previous_start, previous_end, tide_loader)
+    if not previous_annotated and not previous_expanded:
+        expanded_start = previous_target - timedelta(days=EXPANDED_WINDOW_DAYS)
+        expanded_end = previous_target + timedelta(days=EXPANDED_WINDOW_DAYS)
+        expanded_scenes, expanded_candidates = load_year(expanded_start, expanded_end)
+        if expanded_candidates:
+            expanded_annotated = _annotate_candidates_with_tide(
+                expanded_candidates, expanded_start, expanded_end, tide_loader
+            )
+            if expanded_annotated:
+                previous_candidates = expanded_candidates
+                previous_annotated = expanded_annotated
+                previous_start = expanded_start
+                previous_end = expanded_end
+                previous_window = EXPANDED_WINDOW_DAYS
+                previous_expanded = True
+
     if not previous_annotated:
         details = _nearest_scene_details(
-            previous_candidates, previous_target, previous_start, previous_end, cloud_threshold
+            previous_candidates,
+            previous_target,
+            previous_start,
+            previous_end,
+            cloud_threshold,
+            window_days=previous_window,
         )
         raise ScenePairUnavailable(
-            f"Không có cảnh năm trước có dữ liệu triều hợp lệ trong ±45 ngày (ngưỡng mây AOI đã dùng ≤{cloud_threshold:g}%). {details}"
+            f"Không có cảnh năm trước có dữ liệu triều hợp lệ trong ±{previous_window} ngày (ngưỡng mây AOI đã dùng ≤{cloud_threshold:g}%). {details}"
         )
 
     current_with_tide = [s for s in current_annotated if s.get("tide_rule") == "low_tide_percentile_30_in_45d"]
@@ -553,12 +629,25 @@ def select_scene_pair(
         fallback = False
         current_pool = current_with_tide
         previous_pool = previous_with_tide
-        warnings = []
     else:
         tide_rule_met = False
         fallback = True
         current_pool = current_annotated
         previous_pool = previous_annotated
+
+    warnings = []
+    if current_expanded and previous_expanded:
+        warnings.append(
+            "Cửa sổ tìm kiếm đã được mở rộng thêm ±15 ngày (tổng ±60 ngày) cho cả cảnh trước và cảnh sau do không tìm thấy cảnh đạt chuẩn trong ±45 ngày ban đầu."
+        )
+    elif previous_expanded:
+        warnings.append(
+            "Cửa sổ tìm kiếm đã được mở rộng thêm ±15 ngày (tổng ±60 ngày) cho cảnh trước do không tìm thấy cảnh đạt chuẩn trong ±45 ngày ban đầu."
+        )
+    elif current_expanded:
+        warnings.append(
+            "Cửa sổ tìm kiếm đã được mở rộng thêm ±15 ngày (tổng ±60 ngày) cho cảnh sau do không tìm thấy cảnh đạt chuẩn trong ±45 ngày ban đầu."
+        )
 
     current = min(
         current_pool,
@@ -586,11 +675,12 @@ def select_scene_pair(
         curr_pct = current.get("tide_percentile")
         prev_str = f"{prev_pct:g}" if prev_pct is not None else "không xác định"
         curr_str = f"{curr_pct:g}" if curr_pct is not None else "không xác định"
-        warnings = [
-            f"Không có cặp cảnh đạt điều kiện triều thấp (30% thấp nhất trong ±45 ngày). "
+        window_str = f"±{max(current_window, previous_window)} ngày"
+        warnings.append(
+            f"Không có cặp cảnh đạt điều kiện triều thấp (30% thấp nhất trong {window_str}). "
             f"Đây là cặp gần nhất, triều không thấp: cảnh trước ở phân vị {prev_str}%, "
             f"cảnh sau ở phân vị {curr_str}%. Diện tích nước và bùn có thể bị ảnh hưởng."
-        ]
+        )
 
     if previous.get("tide_level_m") is not None and current.get("tide_level_m") is not None:
         tide_delta = round(abs(previous["tide_level_m"] - current["tide_level_m"]), 3)
@@ -604,6 +694,10 @@ def select_scene_pair(
         "target_date": target.isoformat(),
         "compare_date": previous_target.isoformat() if compare_date is not None else None,
         "cloud_threshold_used": cloud_threshold,
+        "window_days": max(current_window, previous_window),
+        "current_window_days": current_window,
+        "previous_window_days": previous_window,
+        "window_expanded": current_expanded or previous_expanded,
         "before": previous,
         "after": current,
         "tide_delta_m": tide_delta,
