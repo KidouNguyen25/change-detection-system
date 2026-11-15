@@ -34,7 +34,7 @@ from . import worker
 from . import secrets as cds_secrets
 from .db import MIN_FREE_BYTES, connect, free_bytes, init_db, job_dir
 
-VERSION = "1.0.3"
+VERSION = "1.0.4"
 COOKIE = "cds_session"
 SESSION_HOURS = 8
 MAX_UPLOAD = 4 * 1024**3
