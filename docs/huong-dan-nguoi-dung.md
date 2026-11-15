@@ -63,11 +63,10 @@ Hệ thống giữ trạng thái nhập liệu và tiến độ gửi việc nga
 3. Xác định **Vùng nghiên cứu (AOI)**:
    - Mặc định hệ thống nạp sẵn ranh mẫu Thái Thụy và hiển thị trên bản đồ xem trước.
    - Hoặc chọn **Tải tệp** (Shapefile `.zip` gồm đủ `.shp`, `.dbf`, `.prj`; hoặc KML, KMZ, GeoJSON), hoặc chọn **Dán GeoJSON**. Hệ thống tự quy đổi về WGS84 và kiểm tra diện tích.
-4. Chọn **Ngày phân tích mục tiêu (Năm nay)** và **Ngưỡng mây (%)** (mặc định `20%`), rồi bấm **Tìm cặp cảnh tối ưu**:
-   - Hệ thống tìm trong cửa sổ ±60 ngày quanh ngày chọn và cùng kỳ năm trước với tiêu chí chuẩn: mây trong AOI ≤ ngưỡng, độ phủ ≥ 99%, điểm mẫu sạch ≥ 95%, mực triều thuộc 30% thấp nhất (dữ liệu Open-Meteo Marine).
+4. Chọn **Ngày phân tích mục tiêu (Năm nay)**, chọn cách xác định **Ngày kỳ trước** (**Tự động (hệ thống tìm cùng kỳ năm trước)** hoặc **Chọn ngày so sánh** rồi nhập ngày trước ngày mục tiêu), chỉnh **Ngưỡng mây (%)** (mặc định `20%`), rồi bấm **Tìm cặp cảnh tối ưu** (hệ thống chỉ tìm cặp cảnh khi bấm nút này, không tự chạy khi đổi ngày):
+   - Hệ thống tìm trong cửa sổ ±60 ngày quanh ngày chọn (và quanh ngày kỳ trước theo lựa chọn tự động hoặc ngày so sánh) với tiêu chí chuẩn: mây trong AOI ≤ ngưỡng, độ phủ ≥ 99%, điểm mẫu sạch ≥ 95%, mực triều thuộc 30% thấp nhất (dữ liệu Open-Meteo Marine).
    - Nếu không tìm thấy cặp đạt triều thấp, hệ thống trả về **cặp cảnh gần nhất kèm khung cảnh báo màu vàng** nêu rõ phân vị triều của hai cảnh để bạn cân nhắc ảnh hưởng lên bãi bùn và mặt nước.
-   - Nếu muốn tự chọn cảnh theo ngày cụ thể, chuyển sang chế độ chọn cặp cảnh thủ công.
-5. Kiểm tra ảnh xem trước của cảnh trước/sau và bấm tạo việc.
+5. Kiểm tra ảnh xem trước của cảnh trước/sau và bấm **Gửi tính toán** để tạo việc.
 
 ![Biểu mẫu tạo việc Sentinel-2](images/phan-tich-sentinel2.png)
 
