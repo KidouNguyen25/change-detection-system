@@ -384,9 +384,20 @@ def _normalized_difference(left, right):
     return left.subtract(right).divide(denominator)
 
 
+def _check_asset_readable(ee, asset_id: str) -> bool:
+    try:
+        data_module = getattr(ee, "data", None)
+        if data_module is not None and hasattr(data_module, "getAsset"):
+            data_module.getAsset(asset_id)
+            return True
+        return False
+    except Exception:
+        return False
+
+
 def _classifier_mode() -> str:
     raw_mode = os.environ.get(CLASSIFIER_MODE_ENV)
-    mode = CLASSIFIER_MODE_RETRAINED if raw_mode is None else raw_mode.strip().lower()
+    mode = CLASSIFIER_MODE_TEACHER if raw_mode is None else raw_mode.strip().lower()
     if mode not in {CLASSIFIER_MODE_TEACHER, CLASSIFIER_MODE_RETRAINED, CLASSIFIER_MODE_PROVISIONAL}:
         raise ValueError(f"{CLASSIFIER_MODE_ENV} must be 'teacher', 'retrained', or 'provisional'.")
     return mode
@@ -746,8 +757,24 @@ def run_sentinel2(
         raise ValueError("Before and after scenes must be different.")
 
     progress(0, "Connecting to Earth Engine")
+    used_teacher_asset = False
+    asset_fallback_warning = None
+
     if classifier_mode == CLASSIFIER_MODE_TEACHER:
-        classifier = ee.Classifier.load(CLASSIFIER_ASSET)
+        if _check_asset_readable(ee, CLASSIFIER_ASSET):
+            try:
+                classifier = ee.Classifier.load(CLASSIFIER_ASSET)
+                used_teacher_asset = True
+            except Exception:
+                used_teacher_asset = False
+        if not used_teacher_asset:
+            asset_fallback_warning = (
+                f"Khóa Earth Engine chưa có quyền đọc (Reader) trên asset của thầy ({CLASSIFIER_ASSET}). "
+                "Hệ thống tự động chuyển sang mô hình Random Forest huấn luyện lại từ tập mẫu chuẩn."
+            )
+            classifier_mode = CLASSIFIER_MODE_RETRAINED
+
+    if used_teacher_asset:
         classify = lambda image, cloud: _classify(ee, image, cloud, geometry, classifier)
         classify_prob = lambda image, cloud: _classify_probability(ee, image, cloud, geometry, classifier)
     elif classifier_mode == CLASSIFIER_MODE_RETRAINED:
@@ -843,8 +870,8 @@ def run_sentinel2(
     progress(80, "Vectorizing forest change patches")
     patch_areas = _write_change_vectors(ee, forest_change, geometry, output_dir, forest_change_display)
 
-    if classifier_mode == CLASSIFIER_MODE_TEACHER:
-        classification_notice = "Teacher Random Forest labels; output is a class label, not a probability."
+    if used_teacher_asset:
+        classification_notice = "Teacher Random Forest model loaded from Earth Engine asset."
         classification_thresholds = None
         warnings = [
             "Classifier OA 97.9% (143 points) and 97.6% (123 UAV points) do not represent change-map accuracy. "
@@ -864,8 +891,10 @@ def run_sentinel2(
             "features": list(FEATURE_BANDS),
         }
         warnings = [
-            "Original teacher Earth Engine classifier asset was deleted; model was retrained from permitted samples."
+            "Sử dụng mô hình Random Forest huấn luyện lại từ tập mẫu chuẩn của thầy (500 cây quyết định, hạt giống 42)."
         ]
+        if asset_fallback_warning:
+            warnings.insert(0, asset_fallback_warning)
     else:
         classification_notice = "Provisional EVI2/MNDWI/NDRE rules; awaiting teacher classifier confirmation."
         classification_thresholds = {
@@ -883,10 +912,17 @@ def run_sentinel2(
     stats = {
         "before_scene": before_info,
         "after_scene": after_info,
-        "model_asset": CLASSIFIER_ASSET if classifier_mode == CLASSIFIER_MODE_TEACHER else None,
+        "model_asset": CLASSIFIER_ASSET if used_teacher_asset else None,
+        "model_used": (
+            "teacher_asset"
+            if used_teacher_asset
+            else "retrained_from_teacher_samples"
+            if classifier_mode == CLASSIFIER_MODE_RETRAINED
+            else "provisional"
+        ),
         "classification": (
             "teacher_model"
-            if classifier_mode == CLASSIFIER_MODE_TEACHER
+            if used_teacher_asset
             else "retrained_from_teacher_samples"
             if classifier_mode == CLASSIFIER_MODE_RETRAINED
             else "provisional"
