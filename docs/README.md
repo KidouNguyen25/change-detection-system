@@ -74,6 +74,11 @@ Hệ thống tài liệu kỹ thuật, kiến trúc, thuật toán, hướng d�
 | **[release-notes/1.0.0.md](release-notes/1.0.0.md)** | Mọi đối tượng | Ghi chú phát hành phiên bản 1.0.0: danh mục tính năng hoàn thiện, bộ công cụ CLI và hướng dẫn nâng cấp. |
 | **[trang-thai-du-an.md](trang-thai-du-an.md)** | Ban chỉ đạo, Quản lý | Báo cáo hiện trạng các tính năng cốt lõi và kết quả kiểm chứng kỹ thuật thực tế của phiên bản 1.0.0. |
 | **[ban-giao/rui-ro-va-han-che.md](ban-giao/rui-ro-va-han-che.md)** | Đơn vị tiếp nhận, Vận hành | Báo cáo các rủi ro kỹ thuật, hạn chế giải thuật đã biết và khuyến cáo an toàn khi triển khai bàn giao. |
+| **[ban-giao/danh-muc-san-pham.md](ban-giao/danh-muc-san-pham.md)** | Đơn vị tiếp nhận | Danh mục chức năng, thành phần trong gói và chất lượng đã kiểm. |
+| **[ban-giao/huong-dan-chuyen-giao.md](ban-giao/huong-dan-chuyen-giao.md)** | Đơn vị tiếp nhận | Chuyển tài khoản, khóa mã hóa, khóa Earth Engine, sao lưu, máy chủ. |
+| **[ban-giao/viec-can-lam-tiep.md](ban-giao/viec-can-lam-tiep.md)** | Quản lý, Phát triển | Hướng phát triển và việc kiểm chứng còn lại. |
+| **[ban-giao/nhat-ky-kiem-nghiem.md](ban-giao/nhat-ky-kiem-nghiem.md)** | Mọi đối tượng | Nhật ký dựng và kiểm tra trên bản clone sạch. |
+| **[ban-giao/doi-chieu-nghiem-thu.md](ban-giao/doi-chieu-nghiem-thu.md)** | Quản lý | Đối chiếu từng tiêu chí nghiệm thu với bằng chứng. |
 | **[du-lieu-va-ban-quyen.md](du-lieu-va-ban-quyen.md)** | Pháp chế, Quản lý | Danh mục dữ liệu mẫu đi kèm và tuyên bố bản quyền tác giả theo tệp `NOTICE`. |
 
 ---
