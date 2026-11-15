@@ -188,10 +188,12 @@ Hệ thống hỗ trợ 3 loại việc: `uav` (ảnh trực giao có tọa đ�
         "coordinates": [[[106.55, 20.52], [106.60, 20.52], [106.60, 20.58], [106.55, 20.58], [106.55, 20.52]]]
       },
       "target_date": "2026-10-15",
+      "compare_date": "2025-10-20",
       "cloud_threshold": 20.0
     }
   }
   ```
+  `compare_date` là tham số tùy chọn (định dạng `YYYY-MM-DD`). Nếu được cung cấp, hệ thống sẽ tìm cảnh cơ sở gần ngày này nhất thay vì mặc định cùng kỳ năm trước. Phải thỏa mãn `compare_date < target_date`, nếu vi phạm hệ thống trả về lỗi `400` với thông báo `"Ngày so sánh phải trước ngày mục tiêu."`.
 - **Phản hồi 201**: Trả về chi tiết đối tượng job cùng các đường dẫn tải ảnh lên (`upload_urls`) và đường dẫn xếp hàng (`submit_url`).
 
 ### 4.2 Tải ảnh lên: `PUT /api/jobs/{job_id}/images/{role}`
@@ -266,10 +268,11 @@ Hệ thống hỗ trợ 3 loại việc: `uav` (ảnh trực giao có tọa đ�
 ### 5.2 Tự động tìm cặp cảnh tối ưu: `GET /api/sentinel2/pair`
 - **Tham số**:
   - `date`: Ngày mục tiêu quan sát (`YYYY-MM-DD`).
+  - `compare_date`: (Tùy chọn) Ngày so sánh mong muốn (`YYYY-MM-DD`). Phải nhỏ hơn `date`. Nếu cung cấp `compare_date >= date`, trả về lỗi `400` kèm thông báo `"Ngày so sánh phải trước ngày mục tiêu."`. Nếu bỏ qua, hệ thống mặc định tìm theo cùng kỳ năm trước.
   - `aoi`: GeoJSON vùng nghiên cứu.
   - `cloud_threshold`: Ngưỡng mây tối đa trong AOI (0 đến 100%, mặc định 20%).
 - **Tiêu chuẩn lựa chọn**:
-  1. Cặp ảnh cùng mùa giữa năm mục tiêu và năm trước đó (trong khoảng ±60 ngày).
+  1. Cặp ảnh giữa ngày so sánh (mặc định cùng kỳ năm trước hoặc theo `compare_date` nếu chỉ định) và ngày mục tiêu (trong khoảng ±60 ngày quanh mốc so sánh).
   2. Mây trong AOI ≤ ngưỡng yêu cầu; độ phủ AOI ≥ 99%; tỷ lệ điểm kiểm tra không mây/bóng mây ≥ 95%.
   3. Tiêu chuẩn triều thấp: Mực triều tại thời điểm chụp thuộc 30% mức triều thấp nhất trong chu kỳ quan sát (tích hợp dữ liệu trạm khí tượng thủy văn / Open-Meteo Marine).
 - **Phản hồi 200**:

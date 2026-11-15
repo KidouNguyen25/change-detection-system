@@ -492,3 +492,50 @@ def test_tide_percentile_counts_all_samples_in_60d_window():
 
     assert chon_canh.tide_percentile(samples, capture, 5.0) == pytest.approx(100 * 5 / 24)
     assert chon_canh.tide_percentile([], capture, 5.0) is None
+
+
+def test_select_scene_pair_with_compare_date_targets_specified_date():
+    candidates = [
+        _candidate("current-scene", datetime(2026, 10, 16, 3, 30, tzinfo=timezone.utc)),
+        _candidate("previous-default-scene", datetime(2025, 10, 16, 3, 30, tzinfo=timezone.utc)),
+        _candidate("previous-custom-scene", datetime(2025, 11, 25, 3, 30, tzinfo=timezone.utc)),
+    ]
+
+    def scene_loader(start, end, aoi, credentials_info=None, project=None):
+        start_d = date.fromisoformat(start)
+        end_d = date.fromisoformat(end)
+        return [
+            scene for scene in candidates if start_d <= datetime.fromisoformat(scene["capture_time"]).date() <= end_d
+        ]
+
+    result = chon_canh.select_scene_pair(
+        "2026-10-16",
+        {"type": "Polygon", "coordinates": []},
+        compare_date="2025-11-25",
+        scene_loader=scene_loader,
+        tide_loader=_fake_tides,
+    )
+
+    assert result["after"]["scene_id"] == "current-scene"
+    assert result["before"]["scene_id"] == "previous-custom-scene"
+    assert result["compare_date"] == "2025-11-25"
+
+
+def test_select_scene_pair_rejects_compare_date_on_or_after_target():
+    with pytest.raises(ValueError, match="Ngày so sánh phải trước ngày mục tiêu."):
+        chon_canh.select_scene_pair(
+            "2026-10-16",
+            {"type": "Polygon", "coordinates": []},
+            compare_date="2026-10-16",
+            scene_loader=lambda *a, **k: [],
+            tide_loader=_fake_tides,
+        )
+
+    with pytest.raises(ValueError, match="Ngày so sánh phải trước ngày mục tiêu."):
+        chon_canh.select_scene_pair(
+            "2026-10-16",
+            {"type": "Polygon", "coordinates": []},
+            compare_date="2026-10-17",
+            scene_loader=lambda *a, **k: [],
+            tide_loader=_fake_tides,
+        )

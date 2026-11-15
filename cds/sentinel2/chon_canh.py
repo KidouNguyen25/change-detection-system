@@ -474,13 +474,19 @@ def select_scene_pair(
     cloud_threshold: float = MAX_AOI_CLOUD_PCT,
     closed_forest_mask: Any | None = None,
     *,
+    compare_date: date | str | None = None,
     scene_loader=None,
     tide_loader=None,
 ) -> dict[str, Any]:
     """Select nearest qualified current-year scene and tide-matched prior-year scene."""
     target = _validated_day(target_date)
     cloud_threshold = _validate_cloud_threshold(cloud_threshold)
-    previous_target = _previous_year_day(target)
+    if compare_date is not None:
+        previous_target = _validated_day(compare_date)
+        if previous_target >= target:
+            raise ValueError("Ngày so sánh phải trước ngày mục tiêu.")
+    else:
+        previous_target = _previous_year_day(target)
     current_start = target - timedelta(days=SEASON_WINDOW_DAYS)
     current_end = target + timedelta(days=SEASON_WINDOW_DAYS)
     previous_start = previous_target - timedelta(days=SEASON_WINDOW_DAYS)
@@ -596,6 +602,7 @@ def select_scene_pair(
 
     return {
         "target_date": target.isoformat(),
+        "compare_date": previous_target.isoformat() if compare_date is not None else None,
         "cloud_threshold_used": cloud_threshold,
         "before": previous,
         "after": current,

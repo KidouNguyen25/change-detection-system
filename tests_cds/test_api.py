@@ -1,6 +1,7 @@
 import json
 import urllib.parse
 import uuid
+from datetime import date
 
 import psycopg
 import pytest
@@ -90,8 +91,8 @@ def test_create_sentinel2_job_selects_pair_from_target_date(client, monkeypatch)
     }
     calls = []
 
-    def select_pair(target_date, geometry, user_id, cloud_threshold):
-        calls.append((target_date.isoformat(), geometry, str(user_id), cloud_threshold))
+    def select_pair(target_date, geometry, user_id, cloud_threshold, compare_date=None):
+        calls.append((target_date.isoformat(), geometry, str(user_id), cloud_threshold, compare_date))
         return pair
 
     monkeypatch.setattr(cds_app, "_select_sentinel2_pair", select_pair)
@@ -114,10 +115,86 @@ def test_create_sentinel2_job_selects_pair_from_target_date(client, monkeypatch)
     assert job["params"]["target_date"] == "2026-11-11"
     assert job["params"]["cloud_threshold"] == 25
     assert job["params"]["scene_pair"] == pair
-    assert calls == [("2026-11-11", aoi, job["created_by"]["id"], 25)]
+    assert calls == [("2026-11-11", aoi, job["created_by"]["id"], 25, None)]
     submitted = client.post(f"/api/jobs/{job['job_id']}/submit")
     assert submitted.status_code == 200
     assert submitted.json()["job"]["status"] == "queued"
+
+
+def test_create_sentinel2_job_with_compare_date(client, monkeypatch):
+    username = make_user()
+    login(client, username)
+    aoi = {
+        "type": "Polygon",
+        "coordinates": [[[106.5, 20.5], [106.6, 20.5], [106.6, 20.6], [106.5, 20.6], [106.5, 20.5]]],
+    }
+    pair = {
+        "target_date": "2026-10-16",
+        "compare_date": "2025-11-25",
+        "cloud_threshold_used": 20.0,
+        "before": {"scene_id": "custom_prev_scene", "date": "2025-11-25", "tide_level_m": 0.3},
+        "after": {"scene_id": "current_scene", "date": "2026-10-16", "tide_level_m": 0.35},
+        "tide_delta_m": 0.05,
+        "tide_source": "Open-Meteo Marine",
+        "warnings": [],
+    }
+    calls = []
+
+    def select_pair(target_date, geometry, user_id, cloud_threshold=20.0, compare_date=None):
+        calls.append((target_date.isoformat(), geometry, str(user_id), cloud_threshold, compare_date))
+        return pair
+
+    monkeypatch.setattr(cds_app, "_select_sentinel2_pair", select_pair)
+
+    response = client.post(
+        "/api/jobs",
+        json={
+            "job_type": "sentinel2",
+            "name": "Compare date job",
+            "params": {
+                "target_date": "2026-10-16",
+                "compare_date": "2025-11-25",
+                "aoi": aoi,
+            },
+        },
+    )
+
+    assert response.status_code == 201
+    job = response.json()["job"]
+    assert job["params"]["before_date"] == "2025-11-25"
+    assert job["params"]["after_date"] == "2026-10-16"
+    assert job["params"]["target_date"] == "2026-10-16"
+    assert job["params"]["compare_date"] == "2025-11-25"
+    assert job["params"]["scene_pair"] == pair
+    assert calls[0][4] == date(2025, 11, 25)
+
+
+def test_create_sentinel2_job_rejects_compare_date_on_or_after_target(client):
+    login(client, make_user())
+    aoi = {
+        "type": "Polygon",
+        "coordinates": [[[106.5, 20.5], [106.6, 20.5], [106.6, 20.6], [106.5, 20.6], [106.5, 20.5]]],
+    }
+
+    res_equal = client.post(
+        "/api/jobs",
+        json={
+            "job_type": "sentinel2",
+            "params": {"target_date": "2026-10-16", "compare_date": "2026-10-16", "aoi": aoi},
+        },
+    )
+    assert res_equal.status_code == 400
+    assert res_equal.json()["error"] == "Ngày so sánh phải trước ngày mục tiêu."
+
+    res_after = client.post(
+        "/api/jobs",
+        json={
+            "job_type": "sentinel2",
+            "params": {"target_date": "2026-10-16", "compare_date": "2026-10-17", "aoi": aoi},
+        },
+    )
+    assert res_after.status_code == 400
+    assert res_after.json()["error"] == "Ngày so sánh phải trước ngày mục tiêu."
 
 
 def test_create_sentinel2_job_rejects_out_of_range_cloud_threshold(client):
@@ -146,8 +223,8 @@ def test_sentinel2_pair_api_uses_default_and_custom_cloud_threshold(client, monk
     }
     calls = []
 
-    def select_pair(target_date, geometry, user_id, cloud_threshold):
-        calls.append((target_date.isoformat(), geometry, str(user_id), cloud_threshold))
+    def select_pair(target_date, geometry, user_id, cloud_threshold, compare_date=None):
+        calls.append((target_date.isoformat(), geometry, str(user_id), cloud_threshold, compare_date))
         return {"cloud_threshold_used": cloud_threshold, "before": {}, "after": {}}
 
     monkeypatch.setattr(cds_app, "_select_sentinel2_pair", select_pair)
@@ -160,17 +237,29 @@ def test_sentinel2_pair_api_uses_default_and_custom_cloud_threshold(client, monk
         "/api/sentinel2/pair",
         params={"date": "2026-11-11", "aoi": json.dumps(aoi), "cloud_threshold": 32.5},
     )
+    compare_response = client.get(
+        "/api/sentinel2/pair",
+        params={"date": "2026-11-11", "compare_date": "2025-10-15", "aoi": json.dumps(aoi)},
+    )
     invalid_response = client.get(
         "/api/sentinel2/pair",
         params={"date": "2026-11-11", "aoi": json.dumps(aoi), "cloud_threshold": 100.1},
+    )
+    invalid_compare = client.get(
+        "/api/sentinel2/pair",
+        params={"date": "2026-11-11", "compare_date": "2026-11-11", "aoi": json.dumps(aoi)},
     )
 
     assert default_response.status_code == 200
     assert default_response.json()["cloud_threshold_used"] == 20.0
     assert custom_response.status_code == 200
     assert custom_response.json()["cloud_threshold_used"] == 32.5
+    assert compare_response.status_code == 200
     assert invalid_response.status_code == 400
-    assert [call[3] for call in calls] == [20.0, 32.5]
+    assert invalid_compare.status_code == 400
+    assert invalid_compare.json()["error"] == "Ngày so sánh phải trước ngày mục tiêu."
+    assert [call[3] for call in calls[:2]] == [20.0, 32.5]
+    assert calls[2][4] == date(2025, 10, 15)
 
 
 def test_delete_permission(client):

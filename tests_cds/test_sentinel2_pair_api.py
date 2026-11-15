@@ -122,3 +122,56 @@ def test_pair_api_returns_fallback_fields_when_tide_rule_not_met(monkeypatch):
     assert result["fallback"] is True
     assert len(result["warnings"]) == 1
     assert "Không có cặp cảnh đạt điều kiện triều thấp" in result["warnings"][0]
+
+
+def test_pair_api_forwards_compare_date(monkeypatch):
+    expected = {"before": {"scene_id": "old"}, "after": {"scene_id": "new"}, "compare_date": "2025-11-25"}
+    calls = []
+    monkeypatch.setattr(cds_app.cds_secrets, "get_user_ee_credentials", lambda _user_id: None)
+    monkeypatch.setattr(cds_app, "validate_sentinel2_aoi", lambda value: value)
+
+    def select(target_date, aoi, **kwargs):
+        calls.append((target_date, aoi, kwargs))
+        return expected
+
+    monkeypatch.setattr(chon_canh, "select_scene_pair", select)
+    result = cds_app.read_sentinel2_pair(
+        date(2026, 10, 16),
+        json.dumps(AOI),
+        15,
+        compare_date=date(2025, 11, 25),
+        user={"id": "user-1"},
+    )
+
+    assert result == expected
+    assert calls == [(date(2026, 10, 16), AOI, {"cloud_threshold": 15, "compare_date": date(2025, 11, 25)})]
+
+
+def test_pair_api_rejects_compare_date_on_or_after_target():
+    try:
+        cds_app.read_sentinel2_pair(
+            date(2026, 10, 16),
+            json.dumps(AOI),
+            15,
+            compare_date=date(2026, 10, 16),
+            user={"id": "user-1"},
+        )
+    except cds_app.HTTPException as exc:
+        assert exc.status_code == 400
+        assert exc.detail == "Ngày so sánh phải trước ngày mục tiêu."
+    else:
+        raise AssertionError("expected HTTP 400")
+
+    try:
+        cds_app.read_sentinel2_pair(
+            date(2026, 10, 16),
+            json.dumps(AOI),
+            15,
+            compare_date=date(2026, 10, 17),
+            user={"id": "user-1"},
+        )
+    except cds_app.HTTPException as exc:
+        assert exc.status_code == 400
+        assert exc.detail == "Ngày so sánh phải trước ngày mục tiêu."
+    else:
+        raise AssertionError("expected HTTP 400")

@@ -535,6 +535,7 @@ class Sentinel2Params(BaseModel):
     after_scene_id: str = Field(min_length=1, max_length=200, pattern=r"^[A-Za-z0-9_-]+$")
     aoi: dict
     target_date: date | None = None
+    compare_date: date | None = None
     scene_pair: dict | None = None
     cloud_threshold: float = Field(20.0, ge=0, le=100, allow_inf_nan=False)
 
@@ -549,8 +550,15 @@ class Sentinel2TargetDateParams(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     target_date: date
+    compare_date: date | None = None
     aoi: dict
     cloud_threshold: float = Field(20.0, ge=0, le=100, allow_inf_nan=False)
+
+    @model_validator(mode="after")
+    def compare_date_must_be_before_target(self):
+        if self.compare_date is not None and self.compare_date >= self.target_date:
+            raise ValueError("Ngày so sánh phải trước ngày mục tiêu.")
+        return self
 
 
 def validate_sentinel2_aoi(value):
@@ -770,7 +778,10 @@ def create_job(body: JobCreate, user=Depends(current_user)):
         if "target_date" in body.params:
             try:
                 target = Sentinel2TargetDateParams.model_validate(body.params)
-            except ValidationError:
+            except ValidationError as exc:
+                for error in exc.errors():
+                    if "Ngày so sánh phải trước ngày mục tiêu." in str(error.get("msg", "")):
+                        raise err(400, "Ngày so sánh phải trước ngày mục tiêu.")
                 raise err(400, "Tham số Sentinel-2 không hợp lệ.") from None
             aoi = validate_sentinel2_aoi(target.aoi)
             pair = _select_sentinel2_pair(
@@ -778,6 +789,7 @@ def create_job(body: JobCreate, user=Depends(current_user)):
                 aoi,
                 user["id"],
                 cloud_threshold=target.cloud_threshold,
+                compare_date=target.compare_date,
             )
             try:
                 s2 = Sentinel2Params.model_validate(
@@ -788,6 +800,7 @@ def create_job(body: JobCreate, user=Depends(current_user)):
                         "after_scene_id": pair["after"]["scene_id"],
                         "aoi": aoi,
                         "target_date": target.target_date,
+                        "compare_date": target.compare_date,
                         "scene_pair": pair,
                         "cloud_threshold": target.cloud_threshold,
                     }
@@ -1030,14 +1043,24 @@ def _select_sentinel2_pair(
     geometry: dict,
     user_id: str,
     cloud_threshold: float = 20.0,
+    compare_date: date | None = None,
 ) -> dict:
     from cds.sentinel2.chon_canh import ScenePairUnavailable, TideDataUnavailable, select_scene_pair
     from cds.sentinel2.errors import EARTH_ENGINE_NOT_CONFIGURED_MESSAGE, EarthEngineNotConfigured
 
+    extra = {}
+    if compare_date is not None:
+        extra["compare_date"] = compare_date
+
     try:
         credentials = cds_secrets.get_user_ee_credentials(user_id)
         if credentials is None:
-            return select_scene_pair(target_date, geometry, cloud_threshold=cloud_threshold)
+            return select_scene_pair(
+                target_date,
+                geometry,
+                cloud_threshold=cloud_threshold,
+                **extra,
+            )
         credentials_info, project = credentials
         return select_scene_pair(
             target_date,
@@ -1045,6 +1068,7 @@ def _select_sentinel2_pair(
             credentials_info=credentials_info,
             project=project,
             cloud_threshold=cloud_threshold,
+            **extra,
         )
     except EarthEngineNotConfigured as exc:
         log.warning("Sentinel-2 pair lookup failed (%s).", type(exc).__name__)
@@ -1063,6 +1087,8 @@ def _select_sentinel2_pair(
         raise err(422, str(exc)) from exc
     except ValueError as exc:
         log.warning("Sentinel-2 pair lookup failed (%s).", type(exc).__name__)
+        if "Ngày so sánh phải trước ngày mục tiêu." in str(exc):
+            raise err(400, "Ngày so sánh phải trước ngày mục tiêu.") from exc
         raise err(400, "AOI phải nằm trong ranh giới nghiên cứu đã duyệt.") from exc
 
 
@@ -1071,8 +1097,11 @@ def read_sentinel2_pair(
     date: date,
     aoi: str = Query(..., max_length=200_000),
     cloud_threshold: float = Query(20.0, ge=0, le=100, allow_inf_nan=False),
+    compare_date: date | None = None,
     user=Depends(current_user),
 ):
+    if compare_date is not None and compare_date >= date:
+        raise err(400, "Ngày so sánh phải trước ngày mục tiêu.")
     import json
 
     try:
@@ -1080,7 +1109,7 @@ def read_sentinel2_pair(
     except json.JSONDecodeError:
         raise err(400, "AOI phải là GeoJSON hợp lệ.") from None
     geometry = validate_sentinel2_aoi(geometry)
-    return _select_sentinel2_pair(date, geometry, user["id"], cloud_threshold)
+    return _select_sentinel2_pair(date, geometry, user["id"], cloud_threshold, compare_date=compare_date)
 
 
 @api.get("/jobs")
