@@ -40,6 +40,8 @@ FEATURE_BANDS = (*REFLECTANCE_BANDS, "MSAVI2", "MNDWI", "NDRE", "EVI2")
 CLASS_PALETTE = ["26734d", "3478a8", "b08a55", "a3a841"]
 CHANGE_PALETTE = ["38a66a", "cf5148"]
 
+CONFIDENCE_THRESHOLD = 0.75
+CONFIDENCE_LEVEL_HIGH = "CAO"
 CLOUD_SCORE_THRESHOLD = 0.60
 PROVISIONAL_EVI2_THRESHOLD = 0.40
 PROVISIONAL_CLOSED_FOREST_MASK = object()
@@ -459,6 +461,12 @@ def _classify(ee, image, cloud_scores, geometry, classifier):
     return features.classify(classifier).rename("class").toInt16()
 
 
+def _classify_probability(ee, image, cloud_scores, geometry, classifier):
+    features = _feature_image(ee, image, cloud_scores, geometry)
+    prob_classifier = classifier.setOutputMode("MULTIPROBABILITY")
+    return features.classify(prob_classifier).rename("probabilities")
+
+
 def _retrained_classifier(ee, before_image, before_cloud, after_image, after_cloud, geometry):
     samples = _training_samples(ee)
     before_features = _feature_image(ee, before_image, before_cloud, None)
@@ -626,8 +634,8 @@ def _write_statistics(out_dir: Path, stats: dict[str, Any]) -> None:
         file.write("\n")
 
     rows = (
-        ("gain_m2", stats["gain_m2"], "m2"),
-        ("loss_m2", stats["loss_m2"], "m2"),
+        ("gain_m2", stats.get("gain_raw_m2", stats["gain_m2"]), "m2"),
+        ("loss_m2", stats.get("loss_raw_m2", stats["loss_m2"]), "m2"),
         ("total_m2", stats["total_m2"], "m2"),
         ("valid_m2", stats["valid_m2"], "m2"),
         ("invalid_m2", stats["invalid_m2"], "m2"),
@@ -674,8 +682,8 @@ def _write_query_file(
         file.write("\n")
 
 
-def _write_change_vectors(ee, forest_change, geometry, output_dir: Path) -> dict[str, Any]:
-    from cds.sentinel2.vector import MIN_PATCH_AREA_M2, write_change_exports
+def _vectorize_change_layer(ee, forest_change, geometry):
+    from cds.sentinel2.vector import MIN_PATCH_AREA_M2
 
     change_mask = forest_change.gt(0).And(forest_change.lte(2))
     classes = forest_change.updateMask(change_mask).rename("class")
@@ -694,7 +702,23 @@ def _write_change_vectors(ee, forest_change, geometry, output_dir: Path) -> dict
     payload = vectors.filter(ee.Filter.gte("area_m2", MIN_PATCH_AREA_M2)).getInfo()
     if not payload:
         payload = {"type": "FeatureCollection", "features": []}
-    return write_change_exports(payload, output_dir)
+    return payload
+
+
+def _write_change_vectors(
+    ee,
+    forest_change,
+    geometry,
+    output_dir: Path,
+    forest_change_display=None,
+) -> dict[str, Any]:
+    from cds.sentinel2.vector import write_change_exports
+
+    raw_payload = _vectorize_change_layer(ee, forest_change, geometry)
+    if forest_change_display is not None:
+        display_payload = _vectorize_change_layer(ee, forest_change_display, geometry)
+        return write_change_exports(raw_payload, output_dir, display_payload=display_payload)
+    return write_change_exports(raw_payload, output_dir)
 
 
 def run_sentinel2(
@@ -725,6 +749,7 @@ def run_sentinel2(
     if classifier_mode == CLASSIFIER_MODE_TEACHER:
         classifier = ee.Classifier.load(CLASSIFIER_ASSET)
         classify = lambda image, cloud: _classify(ee, image, cloud, geometry, classifier)
+        classify_prob = lambda image, cloud: _classify_probability(ee, image, cloud, geometry, classifier)
     elif classifier_mode == CLASSIFIER_MODE_RETRAINED:
         classifier = _retrained_classifier(
             ee,
@@ -735,8 +760,10 @@ def run_sentinel2(
             geometry,
         )
         classify = lambda image, cloud: _classify(ee, image, cloud, geometry, classifier)
+        classify_prob = lambda image, cloud: _classify_probability(ee, image, cloud, geometry, classifier)
     else:
         classify = lambda image, cloud: _classify_provisional(ee, image, cloud, geometry)
+        classify_prob = None
     before_class = classify(before_image, before_cloud)
     progress(20, "Classifying before scene")
     after_class = classify(after_image, after_cloud)
@@ -749,13 +776,38 @@ def run_sentinel2(
     after_forest = after_class.eq(0).And(valid)
     gain = before_class.neq(0).And(after_forest)
     loss = before_forest.And(after_class.neq(0))
+
+    if classify_prob is not None:
+        before_prob = classify_prob(before_image, before_cloud)
+        after_prob = classify_prob(after_image, after_cloud)
+        before_forest_prob = before_prob.arrayGet([0])
+        after_forest_prob = after_prob.arrayGet([0])
+        gain_high = gain.And(after_forest_prob.gte(CONFIDENCE_THRESHOLD)).And(
+            before_forest_prob.lte(round(1.0 - CONFIDENCE_THRESHOLD, 2))
+        )
+        loss_high = loss.And(before_forest_prob.gte(CONFIDENCE_THRESHOLD)).And(
+            after_forest_prob.lte(round(1.0 - CONFIDENCE_THRESHOLD, 2))
+        )
+    else:
+        gain_high = gain
+        loss_high = loss
+
     forest_change = ee.Image.constant(0).where(gain, 1).where(loss, 2).rename("change").updateMask(gain.Or(loss))
+    forest_change_display = (
+        ee.Image.constant(0)
+        .where(gain_high, 1)
+        .where(loss_high, 2)
+        .rename("change")
+        .updateMask(gain_high.Or(loss_high))
+    )
 
     pixel_area = ee.Image.pixelArea()
     area_bands = (
         pixel_area.updateMask(gain)
         .rename("gain_m2")
         .addBands(pixel_area.updateMask(loss).rename("loss_m2"))
+        .addBands(pixel_area.updateMask(gain_high).rename("gain_high_m2"))
+        .addBands(pixel_area.updateMask(loss_high).rename("loss_high_m2"))
         .addBands(pixel_area.updateMask(valid).rename("valid_m2"))
         .addBands(pixel_area.rename("total_m2"))
     )
@@ -774,6 +826,8 @@ def run_sentinel2(
 
     gain_m2 = round(_number(area_values.get("gain_m2")), 1)
     loss_m2 = round(_number(area_values.get("loss_m2")), 1)
+    gain_high_m2 = round(_number(area_values.get("gain_high_m2")), 1)
+    loss_high_m2 = round(_number(area_values.get("loss_high_m2")), 1)
     total_m2 = round(total_m2, 1)
     valid_m2 = round(valid_m2, 1)
     invalid_m2 = round(max(0, total_m2 - valid_m2), 1)
@@ -785,9 +839,9 @@ def run_sentinel2(
     output_dir.mkdir(parents=True, exist_ok=True)
     _download_preview(before_class, CLASS_PALETTE, 0, 3, geometry, output_dir / "s2_truoc.png")
     _download_preview(after_class, CLASS_PALETTE, 0, 3, geometry, output_dir / "s2_sau.png")
-    _download_preview(forest_change, CHANGE_PALETTE, 1, 2, geometry, output_dir / "s2_bien_dong.png")
+    _download_preview(forest_change_display, CHANGE_PALETTE, 1, 2, geometry, output_dir / "s2_bien_dong.png")
     progress(80, "Vectorizing forest change patches")
-    patch_areas = _write_change_vectors(ee, forest_change, geometry, output_dir)
+    patch_areas = _write_change_vectors(ee, forest_change, geometry, output_dir, forest_change_display)
 
     if classifier_mode == CLASSIFIER_MODE_TEACHER:
         classification_notice = "Teacher Random Forest labels; output is a class label, not a probability."
@@ -839,19 +893,24 @@ def run_sentinel2(
         ),
         "classification_notice": classification_notice,
         "classification_thresholds": classification_thresholds,
+        "confidence_threshold": CONFIDENCE_THRESHOLD,
+        "confidence_level": CONFIDENCE_LEVEL_HIGH,
         "crs": CRS,
         "scale_m": SCALE_METERS,
         "cloud_score_threshold": CLOUD_SCORE_THRESHOLD,
         "target_date": params.get("target_date"),
         "scene_pair": params.get("scene_pair"),
-        "gain_m2": gain_m2,
-        "loss_m2": loss_m2,
+        "gain_m2": gain_high_m2,
+        "loss_m2": loss_high_m2,
+        "gain_raw_m2": gain_m2,
+        "loss_raw_m2": loss_m2,
         "total_m2": total_m2,
         "valid_m2": valid_m2,
         "invalid_m2": invalid_m2,
         "valid_pct": valid_pct,
         "invalid_pct": invalid_pct,
-        "areas": {"gain": gain_m2, "loss": loss_m2},
+        "areas": {"gain": gain_high_m2, "loss": loss_high_m2},
+        "raw_areas": {"gain": gain_m2, "loss": loss_m2},
         "change_patches": patch_areas,
         "warnings": warnings,
     }
