@@ -252,7 +252,7 @@ Hệ thống hỗ trợ 3 loại việc: `uav` (ảnh trực giao có tọa đ�
 - **Danh sách tệp cho phép theo loại việc**:
   - **UAV**: `bien_dong.{shp,shx,dbf,prj,cpg}`, `lop_bien_dong.tif`, `ban_do_bien_dong.{png,pdf}`, `bao_cao.{html,json}`, `dien_tich.csv`, `danh_sach_vung.csv`, `ket_qua.zip`, `xem_anh_truoc.jpg`, `xem_anh_sau.jpg`, `xem_lop_phu.png`.
   - **Flycam**: `flycam_khung_bao.{shp,shx,dbf,prj,cpg,zip,csv}`, `flycam_khung_bao_README.txt`, `thong_ke.json`, `image_*.{png,json}`, `ket_qua.zip`, `xem_anh_*.jpg`.
-  - **Sentinel-2**: `s2_truoc.png`, `s2_sau.png`, `s2_bien_dong.png`, `s2_truy_van.json`, `s2_thong_ke.json`, `s2_thong_ke.csv`, `s2_bien_dong.geojson`, `s2_vung_bien_dong.{gpkg,csv,txt,shp,shx,dbf,prj,cpg,kml,kmz}`. Tầng hiển thị (`s2_thong_ke.json`, `s2_bien_dong.geojson`, `s2_bien_dong.png`) lọc biến động tin cậy cao (≥ 0.75); các tệp xuất (`s2_thong_ke.csv`, `s2_vung_bien_dong.*`) giữ nguyên biến động thô không kèm cột độ tin cậy.
+  - **Sentinel-2**: `s2_truoc.png`, `s2_sau.png`, `s2_bien_dong.png`, `s2_truy_van.json`, `s2_thong_ke.json`, `s2_thong_ke.csv`, `s2_bien_dong.geojson`, `s2_vung_bien_dong.{gpkg,csv,txt,shp,shx,dbf,prj,cpg,kml,kmz}`. Số liệu hiển thị và các tệp tải về đồng nhất một bộ số thống kê diện tích dự báo, không áp dụng bộ lọc xác suất/độ tin cậy.
 
 ---
 
@@ -261,7 +261,7 @@ Hệ thống hỗ trợ 3 loại việc: `uav` (ảnh trực giao có tọa đ�
 ### 5.1 Tra cứu danh mục cảnh ứng viên: `GET /api/sentinel2/scenes`
 - **Tham số**:
   - `date`: Ngày mục tiêu định dạng `YYYY-MM-DD`.
-  - `aoi`: Chuỗi GeoJSON (Polygon hoặc MultiPolygon, diện tích ≤ 0.05 độ², ≤ 2000 đỉnh).
+  - `aoi`: (Tùy chọn) Chuỗi GeoJSON (Polygon hoặc MultiPolygon, diện tích ≤ 0.05 độ², ≤ 2000 đỉnh). Nếu bỏ qua, hệ thống mặc định dùng toàn bộ ranh nghiên cứu `Ranh_RNM_TB`.
   - `limit`: Số lượng cảnh trả về (tối đa 50).
 - **Phản hồi 200**: Danh sách các cảnh vệ tinh Sentinel-2 L2A quanh ngày mục tiêu kèm thông tin tỷ lệ mây, độ phủ và chỉ số phản xạ băng đỏ B4.
 
@@ -269,15 +269,16 @@ Hệ thống hỗ trợ 3 loại việc: `uav` (ảnh trực giao có tọa đ�
 - **Tham số**:
   - `date`: Ngày mục tiêu quan sát (`YYYY-MM-DD`).
   - `compare_date`: (Tùy chọn) Ngày so sánh mong muốn (`YYYY-MM-DD`). Phải nhỏ hơn `date`. Nếu cung cấp `compare_date >= date`, trả về lỗi `400` kèm thông báo `"Ngày so sánh phải trước ngày mục tiêu."`. Nếu bỏ qua, hệ thống mặc định tìm theo cùng kỳ năm trước.
-  - `aoi`: GeoJSON vùng nghiên cứu.
-  - `cloud_threshold`: Ngưỡng mây tối đa trong AOI (0 đến 100%, mặc định 20%).
+  - `aoi`: (Tùy chọn) GeoJSON vùng nghiên cứu. Nếu bỏ qua, hệ thống mặc định dùng toàn bộ ranh nghiên cứu `Ranh_RNM_TB`.
+  - `cloud_threshold`: Ngưỡng mây tối đa trong ranh (0 đến 100%, mặc định 10%).
 - **Tiêu chuẩn lựa chọn**:
   1. Cặp ảnh giữa ngày so sánh (mặc định cùng kỳ năm trước hoặc theo `compare_date` nếu chỉ định) và ngày mục tiêu (trong khoảng ±45 ngày quanh mốc so sánh, tự động mở rộng thêm ±15 ngày thành ±60 ngày nếu chưa tìm thấy cảnh đạt chuẩn).
-  2. Mây trong AOI ≤ ngưỡng yêu cầu; độ phủ AOI ≥ 99%; tỷ lệ điểm kiểm tra không mây/bóng mây ≥ 95%.
-  3. Tiêu chuẩn triều thấp: Mực triều tại thời điểm chụp thuộc 30% mức triều thấp nhất trong chu kỳ quan sát (tích hợp dữ liệu trạm khí tượng thủy văn / Open-Meteo Marine).
+  2. Mây trong ranh ≤ ngưỡng yêu cầu (mặc định 10%); độ phủ ranh ≥ 99%; tỷ lệ điểm kiểm tra không mây/bóng mây ≥ 95%; độ mù B4 lõi rừng kín ≤ 0.025.
+  3. Tiêu chuẩn triều xuống: Mực nước đang rút (tốc độ ≤ -0.02 m/h) hoặc thuộc 30% mức triều thấp nhất trong chu kỳ quan sát (tích hợp dữ liệu trạm khí tượng hải văn Open-Meteo Marine).
+  4. Thứ tự ưu tiên: Cảnh năm nay gần ngày mục tiêu nhất; cảnh năm trước ưu tiên mực triều gần cảnh năm nay nhất, rồi đến gần ngày mục tiêu.
 - **Phản hồi 200**:
-  - Khi thỏa mãn cả 3 tiêu chuẩn: `tide_rule_met: true`, `fallback: false`, `warnings: []`.
-  - Khi không tìm thấy cặp đạt chuẩn triều: Tự động lùi về cặp cảnh quang học sạch nhất và trả về `tide_rule_met: false`, `fallback: true` kèm danh sách cảnh báo chi tiết `warnings`.
+  - Khi thỏa mãn các tiêu chuẩn: `tide_rule_met: true`, `fallback: false`, `warnings: []`.
+  - Khi không tìm thấy cặp đạt chuẩn triều: Tự động chọn cặp có chênh triều nhỏ nhất và trả về `tide_rule_met: false`, `fallback: true` kèm danh sách cảnh báo chi tiết `warnings`. Cung cấp `tide_delta_m` là độ chênh triều giữa hai cảnh.
 - **Lỗi thường gặp**:
   - `400`: Tọa độ AOI nằm ngoài phạm vi nghiên cứu hoặc tham số không hợp lệ.
   - `409`: Khóa Earth Engine của người dùng không thể giải mã (cần nạp lại khóa).
