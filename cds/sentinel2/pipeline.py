@@ -776,7 +776,15 @@ def run_sentinel2(
 
     if used_teacher_asset:
         classify = lambda image, cloud: _classify(ee, image, cloud, geometry, classifier)
-        classify_prob = lambda image, cloud: _classify_probability(ee, image, cloud, geometry, classifier)
+        prob_classifier = _retrained_classifier(
+            ee,
+            before_image,
+            before_cloud,
+            after_image,
+            after_cloud,
+            geometry,
+        )
+        classify_prob = lambda image, cloud: _classify_probability(ee, image, cloud, geometry, prob_classifier)
     elif classifier_mode == CLASSIFIER_MODE_RETRAINED:
         classifier = _retrained_classifier(
             ee,
@@ -871,8 +879,18 @@ def run_sentinel2(
     patch_areas = _write_change_vectors(ee, forest_change, geometry, output_dir, forest_change_display)
 
     if used_teacher_asset:
-        classification_notice = "Teacher Random Forest model loaded from Earth Engine asset."
-        classification_thresholds = None
+        classification_notice = (
+            "Teacher Random Forest model loaded from Earth Engine asset; "
+            "confidence mask (≥0.75) computed from retrained Random Forest multiprobability."
+        )
+        classification_thresholds = {
+            "order": CLASS_ORDER,
+            "cloud_score_min": CLOUD_SCORE_THRESHOLD,
+            "trees": RETRAINED_TREE_COUNT,
+            "seed": RETRAINED_SEED,
+            "bag_fraction": 0.5,
+            "features": list(FEATURE_BANDS),
+        }
         warnings = [
             "Classifier OA 97.9% (143 points) and 97.6% (123 UAV points) do not represent change-map accuracy. "
             "UAV validation covers about 5 km2; water labels use B11 from input imagery, and class 3 has one validation point."
@@ -914,7 +932,7 @@ def run_sentinel2(
         "after_scene": after_info,
         "model_asset": CLASSIFIER_ASSET if used_teacher_asset else None,
         "model_used": (
-            "teacher_asset"
+            "teacher_asset_classes_with_retrained_probabilities"
             if used_teacher_asset
             else "retrained_from_teacher_samples"
             if classifier_mode == CLASSIFIER_MODE_RETRAINED
