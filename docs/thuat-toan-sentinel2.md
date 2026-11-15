@@ -59,7 +59,7 @@ flowchart TD
 - **Bộ nhớ đệm (Caching):** Dữ liệu triều được lưu đệm trong bộ nhớ 6 giờ (`TIDE_CACHE_TTL_SECONDS = 21600`) để giảm tải truy vấn mạng.
 
 ### 3.2. Tiêu chí chọn cảnh triều thấp
-1. **Cửa sổ thời gian mùa:** Cảnh ảnh phải nằm trong khoảng $\pm 60$ ngày so với ngày mục tiêu (`SEASON_WINDOW_DAYS = 60`) để đảm bảo tính tương đồng về góc chiếu sáng và chu kỳ sinh trưởng.
+1. **Cửa sổ thời gian mùa:** Cảnh ảnh phải nằm trong khoảng $\pm 45$ ngày so với ngày mục tiêu (`SEASON_WINDOW_DAYS = 45`) để đảm bảo tính tương đồng về góc chiếu sáng và chu kỳ sinh trưởng.
 2. **Ngưỡng phân vị triều rút:** Phân vị mực nước tại thời điểm vệ tinh chụp phải đạt mức triều thấp: $\text{Percentile} \le 30.0\%$ (`MAX_TIDE_PERCENTILE = 30.0`).
 3. **Pha triều:** Ưu tiên thời điểm triều đang rút (`rate_m_per_hour <= -0.02 m/h`) hoặc đạt chân triều.
 4. **Độ tương đồng mực nước:** Chênh lệch mực nước biển giữa hai thời điểm chụp của cặp cảnh không vượt quá 0.3 mét (`MAX_TIDE_DELTA_M = 0.3`).
@@ -102,3 +102,10 @@ Biến động giữa thời kỳ 1 ($T_1$) và thời kỳ 2 ($T_2$) được t
   - Bản đồ chuyên đề định dạng PNG xem trước (`s2_bien_dong.png`).
   - Lớp vector biến động định dạng GeoJSON (`s2_bien_dong.geojson`), GeoPackage (`s2_vung_bien_dong.gpkg`), Shapefile (`s2_vung_bien_dong.shp`), KML/KMZ cho Google Earth.
   - Tệp bảng số liệu tổng hợp diện tích theo hecta và tỷ lệ phần trăm (`s2_thong_ke.json`, `s2_thong_ke.csv`).
+
+### 5.3. Lọc độ tin cậy hiển thị và xuất dữ liệu thô
+- **Ngưỡng tin cậy dự báo ($\ge 0.75$):** Khi phân loại với Random Forest, hệ thống trích xuất xác suất dự báo lớp rừng của mô hình (`MULTIPROBABILITY`).
+- **Tầng hiển thị web (`s2_thong_ke.json`, `s2_bien_dong.geojson`, `s2_bien_dong.png`):** Chỉ hiển thị và trực quan hóa các vùng biến động có độ tin cậy cao:
+  - Tăng diện tích rừng tin cậy cao: $P_{\text{sau}}(\text{forest}) \ge 0.75$ và $P_{\text{trước}}(\text{forest}) \le 0.25$.
+  - Mất diện tích rừng tin cậy cao: $P_{\text{trước}}(\text{forest}) \ge 0.75$ và $P_{\text{sau}}(\text{forest}) \le 0.25$.
+- **Tệp xuất dữ liệu phục vụ GIS chuyên sâu (`s2_thong_ke.csv`, `s2_vung_bien_dong.*`):** Giữ nguyên toàn bộ vùng biến động thô đã phát hiện, không đính kèm cột độ tin cậy để tinh gọn dữ liệu xuất.
