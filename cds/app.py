@@ -533,11 +533,11 @@ class Sentinel2Params(BaseModel):
     after_date: date
     before_scene_id: str = Field(min_length=1, max_length=200, pattern=r"^[A-Za-z0-9_-]+$")
     after_scene_id: str = Field(min_length=1, max_length=200, pattern=r"^[A-Za-z0-9_-]+$")
-    aoi: dict
+    aoi: dict | None = None
     target_date: date | None = None
     compare_date: date | None = None
     scene_pair: dict | None = None
-    cloud_threshold: float = Field(20.0, ge=0, le=100, allow_inf_nan=False)
+    cloud_threshold: float = Field(10.0, ge=0, le=100, allow_inf_nan=False)
 
     @model_validator(mode="after")
     def dates_are_ordered(self):
@@ -551,8 +551,8 @@ class Sentinel2TargetDateParams(BaseModel):
 
     target_date: date
     compare_date: date | None = None
-    aoi: dict
-    cloud_threshold: float = Field(20.0, ge=0, le=100, allow_inf_nan=False)
+    aoi: dict | None = None
+    cloud_threshold: float = Field(10.0, ge=0, le=100, allow_inf_nan=False)
 
     @model_validator(mode="after")
     def compare_date_must_be_before_target(self):
@@ -562,6 +562,8 @@ class Sentinel2TargetDateParams(BaseModel):
 
 
 def validate_sentinel2_aoi(value):
+    if value is None:
+        return None
     if not isinstance(value, dict) or set(value) != {"type", "coordinates"}:
         raise err(400, "AOI phải là GeoJSON Polygon hoặc MultiPolygon.")
     if value.get("type") not in ("Polygon", "MultiPolygon"):
@@ -625,7 +627,7 @@ class Sentinel2SceneImage(BaseModel):
 
     scene_id: str = Field(min_length=1, max_length=200, pattern=r"^[A-Za-z0-9_-]+$")
     scene_date: date
-    aoi: dict
+    aoi: dict | None = None
     kind: Literal["preview", "geotiff"] = "preview"
 
 
@@ -663,7 +665,7 @@ async def sentinel2_scene_image(body: Sentinel2SceneImage, user=Depends(session_
     return Response(content=data, media_type=media_type, headers=headers)
 
 
-def sentinel2_scenes(day, aoi, limit=100, user_id=None):
+def sentinel2_scenes(day, aoi=None, limit=100, user_id=None):
     from cds.sentinel2.errors import EARTH_ENGINE_NOT_CONFIGURED_MESSAGE, EarthEngineNotConfigured
     from cds.sentinel2.pipeline import list_scenes
 
@@ -1024,25 +1026,28 @@ def query_districts(province_id: str | None = None, user=Depends(current_user)):
 @api.get("/sentinel2/scenes")
 def read_sentinel2_scenes(
     date: date,
-    aoi: str = Query(..., max_length=200_000),
+    aoi: str | None = Query(None, max_length=200_000),
     limit: int = Query(20, ge=1, le=100),
     user=Depends(current_user),
 ):
     import json
 
-    try:
-        geometry = json.loads(aoi)
-    except json.JSONDecodeError:
-        raise err(400, "AOI phải là GeoJSON hợp lệ.") from None
-    geometry = validate_sentinel2_aoi(geometry)
+    if aoi:
+        try:
+            geometry = json.loads(aoi)
+        except json.JSONDecodeError:
+            raise err(400, "AOI phải là GeoJSON hợp lệ.") from None
+        geometry = validate_sentinel2_aoi(geometry)
+    else:
+        geometry = None
     return {"items": sentinel2_scenes(date, geometry, limit, user_id=user["id"])}
 
 
 def _select_sentinel2_pair(
     target_date: date,
-    geometry: dict,
-    user_id: str,
-    cloud_threshold: float = 20.0,
+    geometry: dict | None = None,
+    user_id: str = "",
+    cloud_threshold: float = 10.0,
     compare_date: date | None = None,
 ) -> dict:
     from cds.sentinel2.chon_canh import ScenePairUnavailable, TideDataUnavailable, select_scene_pair
@@ -1053,7 +1058,7 @@ def _select_sentinel2_pair(
         extra["compare_date"] = compare_date
 
     try:
-        credentials = cds_secrets.get_user_ee_credentials(user_id)
+        credentials = cds_secrets.get_user_ee_credentials(user_id) if user_id else None
         if credentials is None:
             return select_scene_pair(
                 target_date,
@@ -1095,8 +1100,8 @@ def _select_sentinel2_pair(
 @api.get("/sentinel2/pair")
 def read_sentinel2_pair(
     date: date,
-    aoi: str = Query(..., max_length=200_000),
-    cloud_threshold: float = Query(20.0, ge=0, le=100, allow_inf_nan=False),
+    aoi: str | None = Query(None, max_length=200_000),
+    cloud_threshold: float = Query(10.0, ge=0, le=100, allow_inf_nan=False),
     compare_date: date | None = None,
     user=Depends(current_user),
 ):
@@ -1104,11 +1109,14 @@ def read_sentinel2_pair(
         raise err(400, "Ngày so sánh phải trước ngày mục tiêu.")
     import json
 
-    try:
-        geometry = json.loads(aoi)
-    except json.JSONDecodeError:
-        raise err(400, "AOI phải là GeoJSON hợp lệ.") from None
-    geometry = validate_sentinel2_aoi(geometry)
+    if aoi:
+        try:
+            geometry = json.loads(aoi)
+        except json.JSONDecodeError:
+            raise err(400, "AOI phải là GeoJSON hợp lệ.") from None
+        geometry = validate_sentinel2_aoi(geometry)
+    else:
+        geometry = None
     return _select_sentinel2_pair(date, geometry, user["id"], cloud_threshold, compare_date=compare_date)
 
 
