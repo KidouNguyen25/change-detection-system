@@ -178,6 +178,17 @@ Nếu chưa có sẵn PostgreSQL/PostGIS, bạn có thể khởi chạy nhanh d�
 docker compose up -d db
 ```
 
+Nếu cơ sở dữ liệu sử dụng cổng khác mặc định (hoặc chạy trên máy chủ khác), hãy thiết lập biến môi trường `CDS_DATABASE_URL` (dạng `postgresql://cds:cds@localhost:<cổng>/cds`):
+
+- Trên Linux / macOS:
+  ```bash
+  export CDS_DATABASE_URL="postgresql://cds:cds@localhost:5432/cds"
+  ```
+- Trên Windows (PowerShell):
+  ```powershell
+  $env:CDS_DATABASE_URL="postgresql://cds:cds@localhost:5432/cds"
+  ```
+
 Sau khi CSDL sẵn sàng, khởi tạo cấu trúc bảng:
 
 ```bash
@@ -193,10 +204,22 @@ uv run cds init-db
 
 Tạo tài khoản quản trị viên thông qua giao diện dòng lệnh CLI:
 
-```bash
-uv run cds create-user admin --admin
-```
-Nhập mật khẩu cho tài khoản tại dấu nhắc bảo mật.
+- Nhập mật khẩu trực tiếp tại dấu nhắc bảo mật (chế độ tương tác):
+  ```bash
+  uv run cds create-user admin --admin
+  ```
+
+- Hoặc truyền mật khẩu qua biến môi trường (chế độ tự động hóa):
+  - Trên Linux / macOS:
+    ```bash
+    export ADMIN_PW="MatKhauQuanTri123!"
+    uv run cds create-user admin --admin --password-env ADMIN_PW
+    ```
+  - Trên Windows (PowerShell):
+    ```powershell
+    $env:ADMIN_PW="MatKhauQuanTri123!"
+    uv run cds create-user admin --admin --password-env ADMIN_PW
+    ```
 
 ### Bước 5: Khởi chạy máy chủ dịch vụ
 
