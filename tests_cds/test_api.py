@@ -251,14 +251,14 @@ def test_sentinel2_pair_api_uses_default_and_custom_cloud_threshold(client, monk
     )
 
     assert default_response.status_code == 200
-    assert default_response.json()["cloud_threshold_used"] == 20.0
+    assert default_response.json()["cloud_threshold_used"] == 10.0
     assert custom_response.status_code == 200
     assert custom_response.json()["cloud_threshold_used"] == 32.5
     assert compare_response.status_code == 200
     assert invalid_response.status_code == 400
     assert invalid_compare.status_code == 400
     assert invalid_compare.json()["error"] == "Ngày so sánh phải trước ngày mục tiêu."
-    assert [call[3] for call in calls[:2]] == [20.0, 32.5]
+    assert [call[3] for call in calls[:2]] == [10.0, 32.5]
     assert calls[2][4] == date(2025, 10, 15)
 
 
