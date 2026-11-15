@@ -15,6 +15,14 @@ class _Image:
         self.calls["class_limit"] = value
         return self
 
+    def connectedPixelCount(self, maxSize=10, eightConnected=False):
+        self.calls["connected_pixel_count"] = (maxSize, eightConnected)
+        return self
+
+    def gte(self, value):
+        self.calls["gte_value"] = value
+        return self
+
     def And(self, _other):
         return self
 
@@ -71,10 +79,13 @@ def test_pipeline_vectorizes_gain_loss_and_applies_minimum_patch_filter(monkeypa
     assert result == {"feature_count": 0}
     assert calls["change_values"] == ("gt", 0)
     assert calls["class_limit"] == 2
+    assert calls["connected_pixel_count"] == (10, False)
+    assert calls["gte_value"] == 10
     assert calls["filter"] == ("area_m2", vector.MIN_PATCH_AREA_M2)
     assert calls["reduce"]["geometry"] == "aoi"
     assert calls["reduce"]["crs"] == pipeline.CRS
     assert calls["reduce"]["scale"] == pipeline.SCALE_METERS
+    assert calls["reduce"]["tileScale"] == 8
     assert calls["reduce"]["geometryType"] == "polygon"
     assert written == {"payload": payload, "output_dir": tmp_path}
 
