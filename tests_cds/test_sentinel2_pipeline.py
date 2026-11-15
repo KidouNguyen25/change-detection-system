@@ -74,6 +74,14 @@ class _List:
         return [item.getInfo() for item in self.items]
 
 
+class _FakeClassifier:
+    def setOutputMode(self, _mode):
+        return self
+
+    def __eq__(self, other):
+        return other == "classifier-v2" or self is other
+
+
 class _Image:
     def __init__(self, ee, scene_id="scene", day="2026-01-01"):
         self.ee = ee
@@ -132,6 +140,13 @@ class _Image:
     def toInt16(self):
         return self
 
+    def arrayGet(self, *_args):
+        return self
+
+    def lte(self, value):
+        self.ee.thresholds.append(value)
+        return self
+
     def gte(self, value):
         self.ee.thresholds.append(value)
         return self
@@ -145,6 +160,8 @@ class _Image:
             {
                 "gain_m2": 1200,
                 "loss_m2": 3400,
+                "gain_high_m2": 1000,
+                "loss_high_m2": 2800,
                 "valid_m2": 9000,
                 "total_m2": 10000,
             }
@@ -271,7 +288,7 @@ class _FakeEE:
         self.Algorithms = type(
             "Algorithms", (), {"If": staticmethod(lambda condition, yes, no: yes if condition else no)}
         )
-        self.Classifier = type("Classifier", (), {"load": staticmethod(lambda _asset: "classifier-v2")})
+        self.Classifier = type("Classifier", (), {"load": staticmethod(lambda _asset: _FakeClassifier())})
 
 
 def _use_fake(monkeypatch, ee):
@@ -503,7 +520,7 @@ def test_run_sentinel2_uses_retrained_classifier(monkeypatch, tmp_path):
     ee = _FakeEE()
     _use_fake(monkeypatch, ee)
     monkeypatch.setenv(pipeline.CLASSIFIER_MODE_ENV, pipeline.CLASSIFIER_MODE_RETRAINED)
-    retrained = object()
+    retrained = _FakeClassifier()
     calls = []
     monkeypatch.setattr(
         pipeline,
@@ -566,10 +583,15 @@ def test_run_sentinel2_writes_previews_and_statistics(monkeypatch, tmp_path):
         lambda percent, _step: progress.append(percent),
     )
 
-    assert result["gain_m2"] == 1200
-    assert result["loss_m2"] == 3400
+    assert result["gain_m2"] == 1000
+    assert result["loss_m2"] == 2800
+    assert result["gain_raw_m2"] == 1200
+    assert result["loss_raw_m2"] == 3400
     assert "stable_m2" not in result
-    assert result["areas"] == {"gain": 1200, "loss": 3400}
+    assert result["confidence_threshold"] == 0.75
+    assert result["confidence_level"] == "CAO"
+    assert result["areas"] == {"gain": 1000, "loss": 2800}
+    assert result["raw_areas"] == {"gain": 1200, "loss": 3400}
     assert result["valid_pct"] == 90
     assert result["invalid_pct"] == 10
     assert result["before_scene"]["date"] == "2026-01-01"
@@ -582,7 +604,9 @@ def test_run_sentinel2_writes_previews_and_statistics(monkeypatch, tmp_path):
     assert (tmp_path / "s2_thong_ke.csv").is_file()
     stats_json = json.loads((tmp_path / "s2_thong_ke.json").read_text(encoding="utf-8"))
     assert "stable_m2" not in stats_json
-    assert stats_json["areas"] == {"gain": 1200, "loss": 3400}
+    assert stats_json["areas"] == {"gain": 1000, "loss": 2800}
+    assert stats_json["confidence_threshold"] == 0.75
+    assert stats_json["confidence_level"] == "CAO"
     stats_csv = (tmp_path / "s2_thong_ke.csv").read_text(encoding="utf-8")
     assert "stable_m2" not in stats_csv
     assert "gain_m2,1200.0,m2" in stats_csv
@@ -641,6 +665,15 @@ class _PixelRaster:
     def rename(self, name):
         return _PixelRaster(self.values, self.valid, name)
 
+    def arrayGet(self, *_args):
+        return self
+
+    def lte(self, value):
+        return _PixelRaster([item <= value for item in self.values], self.valid)
+
+    def gte(self, value):
+        return _PixelRaster([item >= value for item in self.values], self.valid)
+
     def addBands(self, other):
         return _PixelBands([self, other])
 
@@ -667,16 +700,22 @@ def test_run_sentinel2_counts_change_matrix_and_excludes_masked_pixels(monkeypat
     monkeypatch.setenv(pipeline.CLASSIFIER_MODE_ENV, pipeline.CLASSIFIER_MODE_TEACHER)
     before = _PixelRaster([1, 0, 1, 0, 0], [True, True, True, True, False])
     after = _PixelRaster([0, 1, 0, 0, 1], [True, True, False, True, True])
+    before_prob = _PixelRaster([0.1, 0.9, 0.1, 0.9, 0.9], [True, True, True, True, False])
+    after_prob = _PixelRaster([0.9, 0.1, 0.9, 0.9, 0.1], [True, True, False, True, True])
     previews = []
 
     def classify(_ee, image, _cloud, _geometry, _classifier):
         return before if image.scene_id == "before-scene" else after
+
+    def classify_prob(_ee, image, _cloud, _geometry, _classifier):
+        return before_prob if image.scene_id == "before-scene" else after_prob
 
     def write_preview(image, _palette, _minimum, _maximum, _geometry, output):
         previews.append(image)
         output.write_bytes(b"fake-preview")
 
     monkeypatch.setattr(pipeline, "_classify", classify)
+    monkeypatch.setattr(pipeline, "_classify_probability", classify_prob)
     monkeypatch.setattr(pipeline, "_download_preview", write_preview)
     monkeypatch.setattr(pipeline, "_write_change_vectors", lambda *_args: {"feature_count": 0})
     ee.Image.constant = lambda _value: _PixelRaster([0] * 5)
