@@ -38,7 +38,7 @@ REFLECTANCE_BANDS = (
 # Feature bands follow mau_S2 Sentinel-2 v2 asset contract; no source model file is loaded.
 FEATURE_BANDS = (*REFLECTANCE_BANDS, "MSAVI2", "MNDWI", "NDRE", "EVI2")
 CLASS_PALETTE = ["26734d", "3478a8", "b08a55", "a3a841"]
-CHANGE_PALETTE = ["38a66a", "cf5148", "d2c68d"]
+CHANGE_PALETTE = ["38a66a", "cf5148"]
 
 CLOUD_SCORE_THRESHOLD = 0.60
 PROVISIONAL_EVI2_THRESHOLD = 0.40
@@ -628,7 +628,6 @@ def _write_statistics(out_dir: Path, stats: dict[str, Any]) -> None:
     rows = (
         ("gain_m2", stats["gain_m2"], "m2"),
         ("loss_m2", stats["loss_m2"], "m2"),
-        ("stable_m2", stats["stable_m2"], "m2"),
         ("total_m2", stats["total_m2"], "m2"),
         ("valid_m2", stats["valid_m2"], "m2"),
         ("invalid_m2", stats["invalid_m2"], "m2"),
@@ -750,22 +749,13 @@ def run_sentinel2(
     after_forest = after_class.eq(0).And(valid)
     gain = before_class.neq(0).And(after_forest)
     loss = before_forest.And(after_class.neq(0))
-    stable = before_forest.And(after_forest)
-    forest_change = (
-        ee.Image.constant(0)
-        .where(gain, 1)
-        .where(loss, 2)
-        .where(stable, 3)
-        .rename("change")
-        .updateMask(gain.Or(loss).Or(stable))
-    )
+    forest_change = ee.Image.constant(0).where(gain, 1).where(loss, 2).rename("change").updateMask(gain.Or(loss))
 
     pixel_area = ee.Image.pixelArea()
     area_bands = (
         pixel_area.updateMask(gain)
         .rename("gain_m2")
         .addBands(pixel_area.updateMask(loss).rename("loss_m2"))
-        .addBands(pixel_area.updateMask(stable).rename("stable_m2"))
         .addBands(pixel_area.updateMask(valid).rename("valid_m2"))
         .addBands(pixel_area.rename("total_m2"))
     )
@@ -784,7 +774,6 @@ def run_sentinel2(
 
     gain_m2 = round(_number(area_values.get("gain_m2")), 1)
     loss_m2 = round(_number(area_values.get("loss_m2")), 1)
-    stable_m2 = round(_number(area_values.get("stable_m2")), 1)
     total_m2 = round(total_m2, 1)
     valid_m2 = round(valid_m2, 1)
     invalid_m2 = round(max(0, total_m2 - valid_m2), 1)
@@ -796,7 +785,7 @@ def run_sentinel2(
     output_dir.mkdir(parents=True, exist_ok=True)
     _download_preview(before_class, CLASS_PALETTE, 0, 3, geometry, output_dir / "s2_truoc.png")
     _download_preview(after_class, CLASS_PALETTE, 0, 3, geometry, output_dir / "s2_sau.png")
-    _download_preview(forest_change, CHANGE_PALETTE, 1, 3, geometry, output_dir / "s2_bien_dong.png")
+    _download_preview(forest_change, CHANGE_PALETTE, 1, 2, geometry, output_dir / "s2_bien_dong.png")
     progress(80, "Vectorizing forest change patches")
     patch_areas = _write_change_vectors(ee, forest_change, geometry, output_dir)
 
@@ -857,13 +846,12 @@ def run_sentinel2(
         "scene_pair": params.get("scene_pair"),
         "gain_m2": gain_m2,
         "loss_m2": loss_m2,
-        "stable_m2": stable_m2,
         "total_m2": total_m2,
         "valid_m2": valid_m2,
         "invalid_m2": invalid_m2,
         "valid_pct": valid_pct,
         "invalid_pct": invalid_pct,
-        "areas": {"gain": gain_m2, "loss": loss_m2, "stable": stable_m2},
+        "areas": {"gain": gain_m2, "loss": loss_m2},
         "change_patches": patch_areas,
         "warnings": warnings,
     }

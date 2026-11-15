@@ -89,10 +89,10 @@ Hệ thống hỗ trợ cơ chế phân loại hiện đại `retrained` (huấn
 ## 5. Phát hiện biến động và đo đạc diện tích không gian
 
 ### 5.1. Ma trận chuyển đổi lớp biến động
-Biến động giữa thời kỳ 1 ($T_1$) và thời kỳ 2 ($T_2$) được tổng hợp thành 3 trạng thái chính:
+Biến động giữa thời kỳ 1 ($T_1$) và thời kỳ 2 ($T_2$) được tổng hợp thành 2 trạng thái dự báo chính:
 - **Tăng diện tích rừng (Gain):** Vùng ở $T_1$ là mặt nước/bãi bùn/khác chuyển sang $T_2$ là rừng ngập mặn (Mã màu `#38a66a`).
 - **Mất diện tích rừng (Loss):** Vùng ở $T_1$ là rừng ngập mặn chuyển sang $T_2$ mất rừng (thành nước, bãi bùn hoặc công trình) (Mã màu `#cf5148`).
-- **Duy trì ổn định (Stable Forest):** Rừng tồn tại ổn định qua cả hai thời kỳ (Mã màu `#d2c68d`).
+- **Lưu ý:** Hệ thống chỉ thống kê 2 lớp tăng và giảm, không thống kê lớp rừng ổn định. Dữ liệu biến động được xác định là dữ liệu dự báo từ ảnh vệ tinh viễn thám, chưa kiểm chứng thực địa.
 
 ### 5.2. Chuyển đổi hệ tọa độ và đo đạc diện tích
 - Dữ liệu raster biến động được vector hóa thành các đa giác không gian.

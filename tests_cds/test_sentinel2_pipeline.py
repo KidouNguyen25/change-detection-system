@@ -145,7 +145,6 @@ class _Image:
             {
                 "gain_m2": 1200,
                 "loss_m2": 3400,
-                "stable_m2": 5600,
                 "valid_m2": 9000,
                 "total_m2": 10000,
             }
@@ -569,7 +568,8 @@ def test_run_sentinel2_writes_previews_and_statistics(monkeypatch, tmp_path):
 
     assert result["gain_m2"] == 1200
     assert result["loss_m2"] == 3400
-    assert result["stable_m2"] == 5600
+    assert "stable_m2" not in result
+    assert result["areas"] == {"gain": 1200, "loss": 3400}
     assert result["valid_pct"] == 90
     assert result["invalid_pct"] == 10
     assert result["before_scene"]["date"] == "2026-01-01"
@@ -580,6 +580,13 @@ def test_run_sentinel2_writes_previews_and_statistics(monkeypatch, tmp_path):
     assert (tmp_path / "s2_bien_dong.png").is_file()
     assert (tmp_path / "s2_thong_ke.json").is_file()
     assert (tmp_path / "s2_thong_ke.csv").is_file()
+    stats_json = json.loads((tmp_path / "s2_thong_ke.json").read_text(encoding="utf-8"))
+    assert "stable_m2" not in stats_json
+    assert stats_json["areas"] == {"gain": 1200, "loss": 3400}
+    stats_csv = (tmp_path / "s2_thong_ke.csv").read_text(encoding="utf-8")
+    assert "stable_m2" not in stats_csv
+    assert "gain_m2,1200.0,m2" in stats_csv
+    assert "loss_m2,3400.0,m2" in stats_csv
     assert (tmp_path / "s2_truy_van.json").is_file()
     query_payload = json.loads((tmp_path / "s2_truy_van.json").read_text(encoding="utf-8"))
     assert query_payload["before_scene_id"] == "before-scene"
@@ -689,11 +696,11 @@ def test_run_sentinel2_counts_change_matrix_and_excludes_masked_pixels(monkeypat
 
     assert result["gain_m2"] == 100
     assert result["loss_m2"] == 100
-    assert result["stable_m2"] == 100
+    assert "stable_m2" not in result
     assert result["valid_m2"] == 300
     assert result["invalid_m2"] == 200
-    assert previews[2].values == [1, 2, 0, 3, 0]
-    assert previews[2].valid == [True, True, False, True, False]
+    assert previews[2].values == [1, 2, 0, 0, 0]
+    assert previews[2].valid == [True, True, False, False, False]
 
 
 class _FakeGeometry:

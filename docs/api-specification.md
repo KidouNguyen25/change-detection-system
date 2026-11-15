@@ -225,7 +225,7 @@ Hệ thống hỗ trợ 3 loại việc: `uav` (ảnh trực giao có tọa đ�
   - Tiến độ: `status`, `status_label`, `progress` (0.0 đến 1.0), `step`, `message`, `error`.
   - Mốc thời gian: `created_at`, `queued_at`, `started_at`, `finished_at`.
   - Chính sách lưu trữ: `saved_at` (null nếu chưa lưu, timestamptz khi đã lưu), `archived_at` (null nếu chưa xóa mềm).
-  - Kết quả (khi `done`): `areas` (diện tích các lớp), `result` (chi tiết số liệu), `files` (danh sách tệp kết quả sẵn sàng tải).
+  - Kết quả (khi `done`): `areas` (diện tích các lớp; đối với Sentinel-2 chỉ bao gồm diện tích dự báo tăng `gain` và giảm `loss`, không thống kê rừng ổn định), `result` (chi tiết số liệu), `files` (danh sách tệp kết quả sẵn sàng tải).
 
 ### 4.6 Lưu việc (Đánh dấu giữ lâu dài): `POST /api/jobs/{job_id}/save`
 - **Xác thực**: Bắt buộc là chủ của việc.
