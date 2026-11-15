@@ -257,34 +257,11 @@ def list_scene_candidates(
             ee.ImageCollection(CLOUD_SCORE_COLLECTION).filterDate(start_day, end_exclusive).filterBounds(geometry)
         )
 
-        def encode_scene(value):
-            image = ee.Image(value)
-            return ee.Feature(
-                None,
-                {
-                    "scene_id": image.get("system:index"),
-                    "date": ee.Date(image.get("system:time_start")).format("YYYY-MM-dd"),
-                    "capture_time_ms": image.get("system:time_start"),
-                    "tile": image.get("MGRS_TILE"),
-                    "cloud_pct": image.get("CLOUDY_PIXEL_PERCENTAGE"),
-                },
-            )
-
-        encoded = (
-            scenes.sort("system:time_start").limit(MAX_SCENES).toList(MAX_SCENES).map(encode_scene).getInfo() or []
-        )
-
-        result = []
         reducer = ee.Reducer.mean().combine(ee.Reducer.median(), sharedInputs=True)
         training_samples = _training_samples(ee) if closed_forest_mask is TEACHER_CLOSED_FOREST_SAMPLES else None
-        for feature in encoded:
-            properties = feature.get("properties") or {}
-            scene_id = properties.get("scene_id")
-            capture_time_ms = properties.get("capture_time_ms")
-            if not scene_id or capture_time_ms is None:
-                continue
 
-            image = ee.Image(scenes.filter(ee.Filter.eq("system:index", scene_id)).first())
+        def encode_scene(value):
+            image = ee.Image(value)
             linked = image.linkCollection(cloud_scores, ["cs"])
             clear_mask = linked.select("cs").gte(CLOUD_SCORE_THRESHOLD)
             coverage = image.select("B4").mask().unmask(0, False).rename("coverage")
@@ -295,27 +272,58 @@ def list_scene_candidates(
                 TEACHER_CLOSED_FOREST_SAMPLES,
             ):
                 b4 = b4.updateMask(_provisional_closed_forest_mask(linked))
-            else:
+            elif closed_forest_mask is not None:
                 b4 = b4.updateMask(closed_forest_mask)
+
             metrics = (
-                coverage.rename("coverage_mean")
-                .addBands(clear.rename("clear_mean"))
-                .addBands(b4.rename("b4_median"))
+                coverage.addBands(clear)
+                .addBands(b4)
                 .reduceRegion(
                     reducer=reducer,
                     geometry=geometry,
                     scale=SCALE_METERS,
                     crs=CRS,
                     maxPixels=MAX_PIXELS,
-                    tileScale=4,
+                    tileScale=8,
                 )
-                .getInfo()
-                or {}
             )
-            b4_median = None if metrics.get("b4_median") is None else _number(metrics["b4_median"])
-            sample_clean_pct = _sample_clean_pct(ee, clear, training_samples) if training_samples is not None else None
-            clear_fraction = _number(metrics.get("clear_mean")) or 0
-            coverage_fraction = _number(metrics.get("coverage_mean")) or 0
+            properties = {
+                "scene_id": image.get("system:index"),
+                "date": ee.Date(image.get("system:time_start")).format("YYYY-MM-dd"),
+                "capture_time_ms": image.get("system:time_start"),
+                "tile": image.get("MGRS_TILE"),
+                "cloud_pct": image.get("CLOUDY_PIXEL_PERCENTAGE"),
+                "coverage_mean": metrics.get("coverage_mean"),
+                "clear_mean": metrics.get("clear_mean"),
+                "b4_median": metrics.get("b4_median"),
+            }
+            if training_samples is not None:
+                properties["sample_clean_mean"] = clear.reduceRegions(
+                    collection=training_samples,
+                    reducer=ee.Reducer.first(),
+                    scale=SCALE_METERS,
+                    crs=CRS,
+                    tileScale=8,
+                ).aggregate_mean("first")
+            return ee.Feature(None, properties)
+
+        encoded = (
+            scenes.sort("system:time_start").limit(MAX_SCENES).toList(MAX_SCENES).map(encode_scene).getInfo() or []
+        )
+
+        result = []
+        for feature in encoded:
+            properties = feature.get("properties") or {}
+            scene_id = properties.get("scene_id")
+            capture_time_ms = properties.get("capture_time_ms")
+            if not scene_id or capture_time_ms is None:
+                continue
+
+            clear_fraction = _number(properties.get("clear_mean")) or 0
+            coverage_fraction = _number(properties.get("coverage_mean")) or 0
+            b4_median = None if properties.get("b4_median") is None else _number(properties.get("b4_median"))
+            sample_clean_mean = properties.get("sample_clean_mean")
+            sample_clean_pct = None if sample_clean_mean is None else _number(sample_clean_mean) * 100
             result.append(
                 {
                     "scene_id": str(scene_id),
