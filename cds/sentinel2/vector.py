@@ -245,12 +245,17 @@ def _write_gpkg(features: list[dict[str, Any]], output_dir: Path) -> None:
         conn.close()
 
 
-def write_change_exports(payload: dict[str, Any], output_dir: str | Path) -> dict[str, Any]:
+def write_change_exports(
+    payload: dict[str, Any],
+    output_dir: str | Path,
+    display_payload: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """Filter sub-0.1 ha polygons and write GeoJSON, CSV, TXT, SHP, KML, KMZ, and GPKG."""
     output_path = Path(output_dir)
     output_path.mkdir(parents=True, exist_ok=True)
     features = _feature_collection(payload)
-    collection = {"type": "FeatureCollection", "features": features}
+    display_features = _feature_collection(display_payload) if display_payload is not None else features
+    collection = {"type": "FeatureCollection", "features": display_features}
     (output_path / "s2_bien_dong.geojson").write_text(
         json.dumps(collection, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
         encoding="utf-8",
