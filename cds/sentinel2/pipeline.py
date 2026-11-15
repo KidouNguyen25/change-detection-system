@@ -40,8 +40,6 @@ FEATURE_BANDS = (*REFLECTANCE_BANDS, "MSAVI2", "MNDWI", "NDRE", "EVI2")
 CLASS_PALETTE = ["26734d", "3478a8", "b08a55", "a3a841"]
 CHANGE_PALETTE = ["38a66a", "cf5148"]
 
-CONFIDENCE_THRESHOLD = 0.75
-CONFIDENCE_LEVEL_HIGH = "CAO"
 CLOUD_SCORE_THRESHOLD = 0.60
 PROVISIONAL_EVI2_THRESHOLD = 0.40
 PROVISIONAL_CLOSED_FOREST_MASK = object()
@@ -128,12 +126,14 @@ def _date_window(day: str) -> tuple[str, str]:
     return day, (parsed + timedelta(days=1)).isoformat()
 
 
-def _geometry(ee, aoi: dict[str, Any]):
+def _geometry(ee, aoi: dict[str, Any] | None = None):
+    boundary = ee.FeatureCollection(BOUNDARY_ASSET).geometry(maxError=10)
+    if not aoi:
+        return boundary
     if not isinstance(aoi, dict) or aoi.get("type") not in ("Polygon", "MultiPolygon"):
         raise ValueError("AOI must be a GeoJSON Polygon or MultiPolygon.")
 
     geometry = ee.Geometry(aoi)
-    boundary = ee.FeatureCollection(BOUNDARY_ASSET).geometry(maxError=10)
     inside = geometry.intersection(boundary, maxError=10)
     inside_area = inside.area(maxError=10).getInfo()
     if float(inside_area or 0) <= AREA_TOLERANCE_M2:
@@ -150,7 +150,7 @@ def _collections(ee, day: str, geometry):
 
 def list_scenes(
     day: str,
-    aoi: dict[str, Any],
+    aoi: dict[str, Any] | None = None,
     limit: int = 100,
     credentials_info: dict[str, Any] | None = None,
     project: str | None = None,
@@ -237,7 +237,7 @@ def _provisional_closed_forest_mask(linked_image):
 def list_scene_candidates(
     start_day: str,
     end_day: str,
-    aoi: dict[str, Any],
+    aoi: dict[str, Any] | None = None,
     credentials_info: dict[str, Any] | None = None,
     project: str | None = None,
     closed_forest_mask: Any | None = None,
@@ -289,45 +289,31 @@ def list_scene_candidates(
             clear_mask = linked.select("cs").gte(CLOUD_SCORE_THRESHOLD)
             coverage = image.select("B4").mask().unmask(0, False).rename("coverage")
             clear = clear_mask.unmask(0, False).rename("clear")
-            if closed_forest_mask is TEACHER_CLOSED_FOREST_SAMPLES:
-                b4_median = None
-                sample_clean_pct = _sample_clean_pct(ee, clear, training_samples)
-                metrics = (
-                    coverage.rename("coverage_mean")
-                    .addBands(clear.rename("clear_mean"))
-                    .reduceRegion(
-                        reducer=ee.Reducer.mean(),
-                        geometry=geometry,
-                        scale=SCALE_METERS,
-                        crs=CRS,
-                        maxPixels=MAX_PIXELS,
-                        tileScale=4,
-                    )
-                    .getInfo()
-                    or {}
-                )
+            b4 = image.select("B4").divide(10_000).updateMask(clear_mask).rename("b4")
+            if closed_forest_mask is None or closed_forest_mask in (
+                PROVISIONAL_CLOSED_FOREST_MASK,
+                TEACHER_CLOSED_FOREST_SAMPLES,
+            ):
+                b4 = b4.updateMask(_provisional_closed_forest_mask(linked))
             else:
-                b4 = image.select("B4").divide(10_000).updateMask(clear_mask).rename("b4")
-                if closed_forest_mask is PROVISIONAL_CLOSED_FOREST_MASK:
-                    b4 = b4.updateMask(_provisional_closed_forest_mask(linked))
-                elif closed_forest_mask is not None:
-                    b4 = b4.updateMask(closed_forest_mask)
-                metrics = (
-                    coverage.addBands(clear)
-                    .addBands(b4)
-                    .reduceRegion(
-                        reducer=reducer,
-                        geometry=geometry,
-                        scale=SCALE_METERS,
-                        crs=CRS,
-                        maxPixels=MAX_PIXELS,
-                        tileScale=4,
-                    )
-                    .getInfo()
-                    or {}
+                b4 = b4.updateMask(closed_forest_mask)
+            metrics = (
+                coverage.rename("coverage_mean")
+                .addBands(clear.rename("clear_mean"))
+                .addBands(b4.rename("b4_median"))
+                .reduceRegion(
+                    reducer=reducer,
+                    geometry=geometry,
+                    scale=SCALE_METERS,
+                    crs=CRS,
+                    maxPixels=MAX_PIXELS,
+                    tileScale=4,
                 )
-                b4_median = None if metrics.get("b4_median") is None else _number(metrics["b4_median"])
-                sample_clean_pct = None
+                .getInfo()
+                or {}
+            )
+            b4_median = None if metrics.get("b4_median") is None else _number(metrics["b4_median"])
+            sample_clean_pct = _sample_clean_pct(ee, clear, training_samples) if training_samples is not None else None
             clear_fraction = _number(metrics.get("clear_mean")) or 0
             coverage_fraction = _number(metrics.get("coverage_mean")) or 0
             result.append(
@@ -472,12 +458,6 @@ def _classify(ee, image, cloud_scores, geometry, classifier):
     return features.classify(classifier).rename("class").toInt16()
 
 
-def _classify_probability(ee, image, cloud_scores, geometry, classifier):
-    features = _feature_image(ee, image, cloud_scores, geometry)
-    prob_classifier = classifier.setOutputMode("MULTIPROBABILITY")
-    return features.classify(prob_classifier).rename("probabilities")
-
-
 def _retrained_classifier(ee, before_image, before_cloud, after_image, after_cloud, geometry):
     samples = _training_samples(ee)
     before_features = _feature_image(ee, before_image, before_cloud, None)
@@ -577,8 +557,8 @@ def _download_bytes(url: str, limit: int) -> bytes:
 def scene_image(
     scene_id: str,
     scene_date: str,
-    aoi: dict[str, Any],
-    kind: str,
+    aoi: dict[str, Any] | None = None,
+    kind: str = "preview",
     credentials_info: dict[str, Any] | None = None,
     project: str | None = None,
 ) -> tuple[bytes, str, str]:
@@ -644,15 +624,17 @@ def _write_statistics(out_dir: Path, stats: dict[str, Any]) -> None:
         json.dump(stats, file, ensure_ascii=False, indent=2, allow_nan=False)
         file.write("\n")
 
-    rows = (
-        ("gain_m2", stats.get("gain_raw_m2", stats["gain_m2"]), "m2"),
-        ("loss_m2", stats.get("loss_raw_m2", stats["loss_m2"]), "m2"),
+    rows = [
+        ("gain_m2", stats["gain_m2"], "m2"),
+        ("loss_m2", stats["loss_m2"], "m2"),
         ("total_m2", stats["total_m2"], "m2"),
         ("valid_m2", stats["valid_m2"], "m2"),
         ("invalid_m2", stats["invalid_m2"], "m2"),
         ("valid_pct", stats["valid_pct"], "percent"),
         ("invalid_pct", stats["invalid_pct"], "percent"),
-    )
+    ]
+    if stats.get("tide_delta_m") is not None:
+        rows.append(("tide_delta_m", stats["tide_delta_m"], "m"))
     with (out_dir / "s2_thong_ke.csv").open("w", encoding="utf-8", newline="") as file:
         writer = csv.writer(file)
         writer.writerow(("metric", "value", "unit"))
@@ -666,7 +648,7 @@ def _write_query_file(
     after_info: dict[str, Any],
 ) -> None:
     scene_pair = params.get("scene_pair") or {}
-    cloud_threshold = params.get("cloud_threshold") or scene_pair.get("cloud_threshold_used", 20.0)
+    cloud_threshold = params.get("cloud_threshold") or scene_pair.get("cloud_threshold_used", 10.0)
     query_info = {
         "target_date": str(params.get("target_date") or params.get("after_date")),
         "aoi": params.get("aoi"),
@@ -721,14 +703,10 @@ def _write_change_vectors(
     forest_change,
     geometry,
     output_dir: Path,
-    forest_change_display=None,
 ) -> dict[str, Any]:
     from cds.sentinel2.vector import write_change_exports
 
     raw_payload = _vectorize_change_layer(ee, forest_change, geometry)
-    if forest_change_display is not None:
-        display_payload = _vectorize_change_layer(ee, forest_change_display, geometry)
-        return write_change_exports(raw_payload, output_dir, display_payload=display_payload)
     return write_change_exports(raw_payload, output_dir)
 
 
@@ -747,7 +725,7 @@ def run_sentinel2(
     if after_date <= before_date:
         raise ValueError("After date must be later than before date.")
 
-    geometry = _geometry(ee, params["aoi"])
+    geometry = _geometry(ee, params.get("aoi"))
     before_collection, before_cloud = _collections(ee, before_date, geometry)
     after_collection, after_cloud = _collections(ee, after_date, geometry)
     before_image, before_info = _select_scene(ee, before_collection, params["before_scene_id"], before_date, geometry)
@@ -776,15 +754,6 @@ def run_sentinel2(
 
     if used_teacher_asset:
         classify = lambda image, cloud: _classify(ee, image, cloud, geometry, classifier)
-        prob_classifier = _retrained_classifier(
-            ee,
-            before_image,
-            before_cloud,
-            after_image,
-            after_cloud,
-            geometry,
-        )
-        classify_prob = lambda image, cloud: _classify_probability(ee, image, cloud, geometry, prob_classifier)
     elif classifier_mode == CLASSIFIER_MODE_RETRAINED:
         classifier = _retrained_classifier(
             ee,
@@ -795,10 +764,9 @@ def run_sentinel2(
             geometry,
         )
         classify = lambda image, cloud: _classify(ee, image, cloud, geometry, classifier)
-        classify_prob = lambda image, cloud: _classify_probability(ee, image, cloud, geometry, classifier)
     else:
         classify = lambda image, cloud: _classify_provisional(ee, image, cloud, geometry)
-        classify_prob = None
+
     before_class = classify(before_image, before_cloud)
     progress(20, "Classifying before scene")
     after_class = classify(after_image, after_cloud)
@@ -812,37 +780,13 @@ def run_sentinel2(
     gain = before_class.neq(0).And(after_forest)
     loss = before_forest.And(after_class.neq(0))
 
-    if classify_prob is not None:
-        before_prob = classify_prob(before_image, before_cloud)
-        after_prob = classify_prob(after_image, after_cloud)
-        before_forest_prob = before_prob.arrayGet([0])
-        after_forest_prob = after_prob.arrayGet([0])
-        gain_high = gain.And(after_forest_prob.gte(CONFIDENCE_THRESHOLD)).And(
-            before_forest_prob.lte(round(1.0 - CONFIDENCE_THRESHOLD, 2))
-        )
-        loss_high = loss.And(before_forest_prob.gte(CONFIDENCE_THRESHOLD)).And(
-            after_forest_prob.lte(round(1.0 - CONFIDENCE_THRESHOLD, 2))
-        )
-    else:
-        gain_high = gain
-        loss_high = loss
-
     forest_change = ee.Image.constant(0).where(gain, 1).where(loss, 2).rename("change").updateMask(gain.Or(loss))
-    forest_change_display = (
-        ee.Image.constant(0)
-        .where(gain_high, 1)
-        .where(loss_high, 2)
-        .rename("change")
-        .updateMask(gain_high.Or(loss_high))
-    )
 
     pixel_area = ee.Image.pixelArea()
     area_bands = (
         pixel_area.updateMask(gain)
         .rename("gain_m2")
         .addBands(pixel_area.updateMask(loss).rename("loss_m2"))
-        .addBands(pixel_area.updateMask(gain_high).rename("gain_high_m2"))
-        .addBands(pixel_area.updateMask(loss_high).rename("loss_high_m2"))
         .addBands(pixel_area.updateMask(valid).rename("valid_m2"))
         .addBands(pixel_area.rename("total_m2"))
     )
@@ -861,8 +805,6 @@ def run_sentinel2(
 
     gain_m2 = round(_number(area_values.get("gain_m2")), 1)
     loss_m2 = round(_number(area_values.get("loss_m2")), 1)
-    gain_high_m2 = round(_number(area_values.get("gain_high_m2")), 1)
-    loss_high_m2 = round(_number(area_values.get("loss_high_m2")), 1)
     total_m2 = round(total_m2, 1)
     valid_m2 = round(valid_m2, 1)
     invalid_m2 = round(max(0, total_m2 - valid_m2), 1)
@@ -874,23 +816,13 @@ def run_sentinel2(
     output_dir.mkdir(parents=True, exist_ok=True)
     _download_preview(before_class, CLASS_PALETTE, 0, 3, geometry, output_dir / "s2_truoc.png")
     _download_preview(after_class, CLASS_PALETTE, 0, 3, geometry, output_dir / "s2_sau.png")
-    _download_preview(forest_change_display, CHANGE_PALETTE, 1, 2, geometry, output_dir / "s2_bien_dong.png")
+    _download_preview(forest_change, CHANGE_PALETTE, 1, 2, geometry, output_dir / "s2_bien_dong.png")
     progress(80, "Vectorizing forest change patches")
-    patch_areas = _write_change_vectors(ee, forest_change, geometry, output_dir, forest_change_display)
+    patch_areas = _write_change_vectors(ee, forest_change, geometry, output_dir)
 
     if used_teacher_asset:
-        classification_notice = (
-            "Teacher Random Forest model loaded from Earth Engine asset; "
-            "confidence mask (≥0.75) computed from retrained Random Forest multiprobability."
-        )
-        classification_thresholds = {
-            "order": CLASS_ORDER,
-            "cloud_score_min": CLOUD_SCORE_THRESHOLD,
-            "trees": RETRAINED_TREE_COUNT,
-            "seed": RETRAINED_SEED,
-            "bag_fraction": 0.5,
-            "features": list(FEATURE_BANDS),
-        }
+        classification_notice = "Teacher Random Forest model loaded from Earth Engine asset."
+        classification_thresholds = None
         warnings = [
             "Classifier OA 97.9% (143 points) and 97.6% (123 UAV points) do not represent change-map accuracy. "
             "UAV validation covers about 5 km2; water labels use B11 from input imagery, and class 3 has one validation point."
@@ -927,12 +859,18 @@ def run_sentinel2(
             },
         }
         warnings = [classification_notice]
+
+    scene_pair = params.get("scene_pair") or {}
+    tide_delta_m = scene_pair.get("tide_delta_m")
+    if tide_delta_m is None and before_info.get("tide_m") is not None and after_info.get("tide_m") is not None:
+        tide_delta_m = round(abs(before_info["tide_m"] - after_info["tide_m"]), 3)
+
     stats = {
         "before_scene": before_info,
         "after_scene": after_info,
         "model_asset": CLASSIFIER_ASSET if used_teacher_asset else None,
         "model_used": (
-            "teacher_asset_classes_with_retrained_probabilities"
+            "teacher_asset"
             if used_teacher_asset
             else "retrained_from_teacher_samples"
             if classifier_mode == CLASSIFIER_MODE_RETRAINED
@@ -947,24 +885,20 @@ def run_sentinel2(
         ),
         "classification_notice": classification_notice,
         "classification_thresholds": classification_thresholds,
-        "confidence_threshold": CONFIDENCE_THRESHOLD,
-        "confidence_level": CONFIDENCE_LEVEL_HIGH,
         "crs": CRS,
         "scale_m": SCALE_METERS,
         "cloud_score_threshold": CLOUD_SCORE_THRESHOLD,
         "target_date": params.get("target_date"),
         "scene_pair": params.get("scene_pair"),
-        "gain_m2": gain_high_m2,
-        "loss_m2": loss_high_m2,
-        "gain_raw_m2": gain_m2,
-        "loss_raw_m2": loss_m2,
+        "tide_delta_m": tide_delta_m,
+        "gain_m2": gain_m2,
+        "loss_m2": loss_m2,
         "total_m2": total_m2,
         "valid_m2": valid_m2,
         "invalid_m2": invalid_m2,
         "valid_pct": valid_pct,
         "invalid_pct": invalid_pct,
-        "areas": {"gain": gain_high_m2, "loss": loss_high_m2},
-        "raw_areas": {"gain": gain_m2, "loss": loss_m2},
+        "areas": {"gain": gain_m2, "loss": loss_m2},
         "change_patches": patch_areas,
         "warnings": warnings,
     }
