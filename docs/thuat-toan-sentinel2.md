@@ -76,6 +76,11 @@ Nếu trong cửa sổ thời gian không tồn tại cặp cảnh nào thỏa m
 Hệ thống mặc định sử dụng asset mô hình Random Forest chính thức của đề tài (`teacher`) lưu trên Google Earth Engine:
 - **Đường dẫn asset mô hình:** `projects/mimetic-gravity-459606-a5/assets/RNM_TB_UAV2026/rf_rnm_S2_20260114_trieuthap_v2`.
 - **Yêu cầu phân quyền truy cập:** Tài khoản Google Cloud / Service Account của người dùng cần được cấp quyền **Reader** trên thư mục asset `RNM_TB_UAV2026` của dự án `mimetic-gravity-459606-a5`.
+- **Kiến trúc mô hình kết hợp (Dual-model) khi dùng asset:**
+  - Asset bộ phân loại lưu trên Earth Engine ở chế độ cố định `CLASSIFICATION`. Earth Engine không cho phép gọi `.setOutputMode("MULTIPROBABILITY")` trên asset đã lưu (sẽ phát sinh lỗi `Image.classify: Trainer only supports the mode 'CLASSIFICATION'`).
+  - Do đó, hệ thống trích xuất bản đồ phân loại 4 lớp trực tiếp từ asset của thầy qua `classifier` ở chế độ `CLASSIFICATION` gốc mà không thay đổi cấu hình output mode.
+  - Đồng thời, để lọc mặt nạ tin cậy cao ($\ge 0.75$), hệ thống chạy mô hình Random Forest huấn luyện lại (`_retrained_classifier` từ 572 mẫu chuẩn, đã kiểm chứng khớp 100% với mô hình của thầy tại 715 điểm chuẩn) ở chế độ `MULTIPROBABILITY` trên cùng ảnh vệ tinh.
+  - Trường dữ liệu kết quả ghi nhận minh bạch: `model_used: "teacher_asset_classes_with_retrained_probabilities"`, `classification: "teacher_model"`.
 - **Cơ chế tự động chuyển đổi an toàn (Fallback):** Trước khi phân loại, hệ thống tự động kiểm tra quyền đọc asset qua `ee.data.getAsset(...)`. Nếu khóa của người dùng chưa có quyền Reader, hệ thống tự động quay về chế độ `retrained` (huấn luyện lại từ tập mẫu chuẩn `mau_huanluyen_nguong70_v2.geojson` với 500 cây quyết định, seed 42) và ghi rõ thông báo trong danh sách cảnh báo `warnings`.
 - **4 lớp phân loại bề mặt:**
   1. **`forest` (Rừng ngập mặn):** Mã màu hex `#26734d`.
