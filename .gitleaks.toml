@@ -1,0 +1,14 @@
+title = "cds gitleaks"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Chuoi mau trong tai lieu, test va giao dien (khong phai bi mat that)"
+paths = [
+  '''docs/api-specification\.md''',
+  '''docs/ban-giao/kiem-nghiem-atlas\.md''',
+  '''tests_cds/.*''',
+  '''web/app\.js''',
+  '''cds/secrets\.py''',
+]
