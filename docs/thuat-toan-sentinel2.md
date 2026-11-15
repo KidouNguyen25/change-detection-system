@@ -1,6 +1,6 @@
 # Đặc tả thuật toán phân tích ảnh vệ tinh Sentinel-2 (Google Earth Engine)
 
-Tài liệu đặc tả chi tiết thuật toán lựa chọn cảnh ảnh, xử lý mây, mô hình triều, phân loại rừng ngập mặn và tính toán biến động bề mặt đất từ dữ liệu ảnh vệ tinh Sentinel-2 trong hệ thống Change Detection System (CDS) phiên bản **1.0.0**.
+Tài liệu đặc tả chi tiết thuật toán lựa chọn cảnh ảnh, xử lý mây, mô hình triều, phân loại rừng ngập mặn và tính toán biến động bề mặt đất từ dữ liệu ảnh vệ tinh Sentinel-2 trong hệ thống Change Detection System (CDS) phiên bản **1.0.6**.
 
 Toàn bộ thuật toán được hiện thực tại gói `cds/sentinel2/` và tương tác với nền tảng **Google Earth Engine (GEE)**.
 
@@ -27,14 +27,16 @@ Thuật toán sử dụng 10 băng phản xạ bề mặt cơ sở và 4 chỉ s
 
 ---
 
-## 2. Tiêu chuẩn lọc mây và chất lượng điểm ảnh (Cloud Score+)
+## 2. Tiêu chuẩn lọc mây, độ mù và chất lượng điểm ảnh
 
 Để đảm bảo không bị ảnh hưởng bởi mây, bóng mây và màng mây mỏng (cirrus), thuật toán sử dụng dải băng chất lượng `cs_cdf` từ **Cloud Score+**:
 - **Ngưỡng điểm ảnh sạch mây:** `cs_cdf >= 0.60`. Các điểm ảnh có chỉ số nhỏ hơn 0.60 được coi là bị che phủ bởi mây hoặc bóng mây và bị che chắn (masking).
+- **Ranh nghiên cứu mặc định:** Asset `projects/mimetic-gravity-459606-a5/assets/RNM_TB_UAV2026/Ranh_RNM_TB` (33.742 ha). Người dùng không cần vẽ hay nạp AOI ngoài phạm vi này.
 - **Tiêu chuẩn chất lượng cho một cảnh ảnh hợp lệ:**
-  - Tỷ lệ mây trên vùng nghiên cứu (AOI): `MAX_AOI_CLOUD_PCT <= 20.0%`.
-  - Tỷ lệ che phủ không gian của cảnh trên AOI: `MIN_AOI_COVERAGE_PCT >= 99.0%`.
+  - Tỷ lệ mây tính trong ranh nghiên cứu: `MAX_AOI_CLOUD_PCT <= 10.0%`.
+  - Tỷ lệ che phủ không gian của cảnh trên ranh nghiên cứu: `MIN_AOI_COVERAGE_PCT >= 99.0%`.
   - Tỷ lệ điểm ảnh sạch đạt chuẩn trên các điểm mẫu đại diện: `MIN_SAMPLE_CLEAN_PCT >= 95.0%`.
+  - Ngưỡng độ mù quang học B4: Trung vị phản xạ kênh đỏ B4 trên lõi rừng kín `B4_RUNG_MAX <= 0.025`.
 
 ---
 
@@ -44,10 +46,10 @@ Do đặc thù rừng ngập mặn ven biển chịu ảnh hưởng mạnh của
 
 ```mermaid
 flowchart TD
-    Start["Yêu cầu chọn cặp cảnh: Ngày mục tiêu T1 & T2, AOI"] --> Search["Tìm kiếm cảnh Sentinel-2 trong cửa sổ mùa ±45 ngày"]
-    Search --> CloudFilter["Lọc Cloud Score+ >= 0.60, Mây AOI <= 20%, Độ phủ >= 99%"]
+    Start["Yêu cầu chọn cặp cảnh: Ngày mục tiêu, Ranh nghiên cứu"] --> Search["Tìm kiếm cảnh Sentinel-2 trong cửa sổ mùa ±45 ngày"]
+    Search --> CloudFilter["Lọc Cloud Score+ >= 0.60, Mây trong ranh <= 10%, Phủ ranh >= 99%, B4 lõi rừng <= 0.025"]
     CloudFilter --> TideQuery["Truy vấn mực nước triều từ Open-Meteo Marine API"]
-    TideQuery --> TideFilter{"Kiểm tra tiêu chuẩn triều:<br/>- Phân vị triều <= 30%<br/>- Đang triều rút hoặc chân triều<br/>- Chênh lệch triều giữa 2 cảnh <= 0.3 m"}
+    TideQuery --> TideFilter{"Kiểm tra tiêu chuẩn triều:<br/>- Triều xuống: đang rút <= -0.02 m/h hoặc phân vị <= 30%<br/>- Cảnh năm nay: gần ngày mục tiêu nhất<br/>- Cảnh năm trước: ưu tiên mực triều gần cảnh năm nay"}
     TideFilter -- Đạt chuẩn --> OptimalPair["Trả về cặp cảnh tối ưu (HTTP 200)"]
     TideFilter -- Không có cặp hoàn hảo --> ClosestPair["Tìm cặp gần nhất trong tập ứng viên<br/>và cảnh báo lý do (HTTP 422)"]
 ```
@@ -59,15 +61,15 @@ flowchart TD
 - **Bộ nhớ đệm (Caching):** Dữ liệu triều được lưu đệm trong bộ nhớ 6 giờ (`TIDE_CACHE_TTL_SECONDS = 21600`) để giảm tải truy vấn mạng.
 
 ### 3.2. Tiêu chí chọn cảnh triều thấp
-1. **Cửa sổ thời gian mùa:** Cảnh ảnh ban đầu được tìm kiếm trong khoảng $\pm 45$ ngày so với ngày mục tiêu (`SEASON_WINDOW_DAYS = 45`) để đảm bảo tính tương đồng về góc chiếu sáng và chu kỳ sinh trưởng. Nếu một bên không tìm thấy cảnh đạt tiêu chí quang học (mây AOI $\le 20\%$, độ phủ $\ge 99\%$, mẫu sạch $\ge 95\%$), hệ thống tự động mở rộng thêm $\pm 15$ ngày (tổng $\pm 60$ ngày, `EXPANDED_WINDOW_DAYS = 60`) và ghi rõ trong danh sách cảnh báo `warnings` trước khi trả về lỗi HTTP 422 nếu vẫn không có cảnh.
-2. **Ngưỡng phân vị triều rút:** Phân vị mực nước tại thời điểm vệ tinh chụp phải đạt mức triều thấp: $\text{Percentile} \le 30.0\%$ (`MAX_TIDE_PERCENTILE = 30.0`).
-3. **Pha triều:** Ưu tiên thời điểm triều đang rút (`rate_m_per_hour <= -0.02 m/h`) hoặc đạt chân triều.
-4. **Độ tương đồng mực nước:** Chênh lệch mực nước biển giữa hai thời điểm chụp của cặp cảnh không vượt quá 0.3 mét (`MAX_TIDE_DELTA_M = 0.3`).
+1. **Cửa sổ thời gian mùa:** Cảnh ảnh ban đầu được tìm kiếm trong khoảng $\pm 45$ ngày so với ngày mục tiêu (`SEASON_WINDOW_DAYS = 45`) để đảm bảo tính tương đồng về góc chiếu sáng và chu kỳ sinh trưởng. Nếu một bên không tìm thấy cảnh đạt tiêu chí quang học (mây $\le 10\%$, độ phủ $\ge 99\%$, mẫu sạch $\ge 95\%$, B4 lõi rừng $\le 0.025$), hệ thống tự động mở rộng thêm $\pm 15$ ngày (tổng $\pm 60$ ngày, `EXPANDED_WINDOW_DAYS = 60`) và ghi rõ trong danh sách cảnh báo `warnings` trước khi trả về lỗi HTTP 422 nếu vẫn không có cảnh.
+2. **Tiêu chuẩn triều xuống:** Cảnh được chụp lúc triều xuống: mực nước đang rút (`rate_m_per_hour <= -0.02 m/h`) hoặc thuộc mức triều thấp (`Percentile <= 30.0%`).
+3. **Cảnh năm nay:** Lấy cảnh đạt điều kiện có ngày chụp gần ngày nhập nhất. Nếu hai cảnh lệch bằng nhau thì lấy cảnh ít mây hơn.
+4. **Cảnh năm trước:** Cùng mùa quanh ngày nhập lùi một năm, đạt điều kiện triều xuống, ưu tiên mực triều gần cảnh năm nay nhất, rồi đến gần ngày mục tiêu. Nếu độ chênh triều giữa hai cảnh vượt quá 0.3 m (`MAX_TIDE_DELTA_M = 0.3`), hệ thống chọn cảnh có chênh triều nhỏ nhất kèm cảnh báo trong `warnings`.
 
 ### 3.3. Xử lý trường hợp ngoại lệ (Closest Pair Recommendation)
 Nếu trong cửa sổ thời gian không tồn tại cặp cảnh nào thỏa mãn đồng thời 100% các tiêu chí khắt khe trên:
-- API không trả về lỗi trống mà trả về mã **HTTP 422 Unprocessable Entity** kèm thông tin phân tích chi tiết.
-- Hệ thống tự động tính điểm phạt tổng hợp (dựa trên độ lệch ngày, tỷ lệ mây và độ chênh triều) để tìm và đề xuất **cặp cảnh gần đạt nhất (Closest Pair)**, nêu rõ nguyên nhân vì sao chưa đạt điều kiện lý tưởng để người dùng chủ động đánh giá.
+- API trả về mã **HTTP 422 Unprocessable Entity** kèm thông tin phân tích chi tiết.
+- Hệ thống tự động liệt kê chi tiết từng cảnh bị loại (do mây, độ phủ hay điều kiện triều) để người dùng chủ động đánh giá.
 
 ---
 
@@ -76,17 +78,16 @@ Nếu trong cửa sổ thời gian không tồn tại cặp cảnh nào thỏa m
 Hệ thống mặc định sử dụng asset mô hình Random Forest chính thức của đề tài (`teacher`) lưu trên Google Earth Engine:
 - **Đường dẫn asset mô hình:** `projects/mimetic-gravity-459606-a5/assets/RNM_TB_UAV2026/rf_rnm_S2_20260114_trieuthap_v2`.
 - **Yêu cầu phân quyền truy cập:** Tài khoản Google Cloud / Service Account của người dùng cần được cấp quyền **Reader** trên thư mục asset `RNM_TB_UAV2026` của dự án `mimetic-gravity-459606-a5`.
-- **Kiến trúc mô hình kết hợp (Dual-model) khi dùng asset:**
-  - Asset bộ phân loại lưu trên Earth Engine ở chế độ cố định `CLASSIFICATION`. Earth Engine không cho phép gọi `.setOutputMode("MULTIPROBABILITY")` trên asset đã lưu (sẽ phát sinh lỗi `Image.classify: Trainer only supports the mode 'CLASSIFICATION'`).
-  - Do đó, hệ thống trích xuất bản đồ phân loại 4 lớp trực tiếp từ asset của thầy qua `classifier` ở chế độ `CLASSIFICATION` gốc mà không thay đổi cấu hình output mode.
-  - Đồng thời, để lọc mặt nạ tin cậy cao ($\ge 0.75$), hệ thống chạy mô hình Random Forest huấn luyện lại (`_retrained_classifier` từ 572 mẫu chuẩn, đã kiểm chứng khớp 100% với mô hình của thầy tại 715 điểm chuẩn) ở chế độ `MULTIPROBABILITY` trên cùng ảnh vệ tinh.
-  - Trường dữ liệu kết quả ghi nhận minh bạch: `model_used: "teacher_asset_classes_with_retrained_probabilities"`, `classification: "teacher_model"`.
-- **Cơ chế tự động chuyển đổi an toàn (Fallback):** Trước khi phân loại, hệ thống tự động kiểm tra quyền đọc asset qua `ee.data.getAsset(...)`. Nếu khóa của người dùng chưa có quyền Reader, hệ thống tự động quay về chế độ `retrained` (huấn luyện lại từ tập mẫu chuẩn `mau_huanluyen_nguong70_v2.geojson` với 500 cây quyết định, seed 42) và ghi rõ thông báo trong danh sách cảnh báo `warnings`.
-- **4 lớp phân loại bề mặt:**
-  1. **`forest` (Rừng ngập mặn):** Mã màu hex `#26734d`.
-  2. **`water` (Mặt nước / Cửa sông):** Mã màu hex `#3478a8`.
-  3. **`mud` (Bãi bồi bùn lầy ven biển):** Mã màu hex `#b08a55`.
-  4. **`other_vegetation` (Thực vật khác / Đất phi lâm nghiệp):** Mã màu hex `#a3a841`.
+- **Cơ chế phân loại trực tiếp:**
+  - Asset bộ phân loại chạy ở chế độ `CLASSIFICATION` thuần túy.
+  - Phân loại trực tiếp 4 lớp bề mặt:
+    1. **`forest` (Lớp 0 - Rừng ngập mặn):** Mã màu hex `#26734d`.
+    2. **`water` (Lớp 1 - Mặt nước / Cửa sông):** Mã màu hex `#3478a8`.
+    3. **`mud` (Lớp 2 - Bãi bồi bùn lầy ven biển):** Mã màu hex `#b08a55`.
+    4. **`other_vegetation` (Lớp 3 - Thực vật khác / Đất phi lâm nghiệp):** Mã màu hex `#a3a841`.
+  - Phân loại nhị phân rừng / không rừng: Điểm ảnh có giá trị phân loại `0` là rừng ngập mặn, các giá trị khác (`1, 2, 3`) là không rừng.
+  - Không sử dụng lọc xác suất hoặc độ tin cậy để tránh loại bỏ biến động thực tế.
+- **Cơ chế tự động chuyển đổi an toàn (Fallback):** Trước khi phân loại, hệ thống tự động kiểm tra quyền đọc asset qua `ee.data.getAsset(...)`. Nếu khóa của người dùng chưa có quyền Reader, hệ thống tự động quay về chế độ `retrained` (huấn luyện lại từ tập mẫu chuẩn `mau_huanluyen_nguong70_v2.geojson` với 500 cây quyết định, seed 42) ở chế độ `CLASSIFICATION` thuần túy và ghi rõ thông báo trong danh sách cảnh báo `warnings`.
 
 ---
 
@@ -94,22 +95,12 @@ Hệ thống mặc định sử dụng asset mô hình Random Forest chính th�
 
 ### 5.1. Ma trận chuyển đổi lớp biến động
 Biến động giữa thời kỳ 1 ($T_1$) và thời kỳ 2 ($T_2$) được tổng hợp thành 2 trạng thái dự báo chính:
-- **Tăng diện tích rừng (Gain):** Vùng ở $T_1$ là mặt nước/bãi bùn/khác chuyển sang $T_2$ là rừng ngập mặn (Mã màu `#38a66a`).
-- **Mất diện tích rừng (Loss):** Vùng ở $T_1$ là rừng ngập mặn chuyển sang $T_2$ mất rừng (thành nước, bãi bùn hoặc công trình) (Mã màu `#cf5148`).
+- **Tăng diện tích rừng (Gain):** Vùng ở $T_1$ không phải rừng chuyển sang $T_2$ là rừng ngập mặn (Mã màu `#38a66a`).
+- **Mất diện tích rừng (Loss):** Vùng ở $T_1$ là rừng ngập mặn chuyển sang $T_2$ không còn là rừng (Mã màu `#cf5148`).
 - **Lưu ý:** Hệ thống chỉ thống kê 2 lớp tăng và giảm, không thống kê lớp rừng ổn định. Dữ liệu biến động được xác định là dữ liệu dự báo từ ảnh vệ tinh viễn thám, chưa kiểm chứng thực địa.
 
 ### 5.2. Chuyển đổi hệ tọa độ và đo đạc diện tích
 - Dữ liệu raster biến động được vector hóa thành các đa giác không gian.
 - **Hệ tọa độ tính toán:** Chuyển đổi từ hệ tọa độ địa lý WGS84 (`EPSG:4326`) sang hệ tọa độ phẳng mét chuẩn của khu vực: **UTM Zone 48N (`EPSG:32648`)**.
 - **Lọc nhiễu diện tích tối thiểu:** Các đa giác manh mún có diện tích nhỏ hơn **0.1 hecta** ($1.000\text{ m}^2$) được tự động lọc bỏ để loại bỏ sai số biên điểm ảnh viễn thám.
-- **Định dạng xuất:** Hệ thống tự động tạo các tệp kết quả:
-  - Bản đồ chuyên đề định dạng PNG xem trước (`s2_bien_dong.png`).
-  - Lớp vector biến động định dạng GeoJSON (`s2_bien_dong.geojson`), GeoPackage (`s2_vung_bien_dong.gpkg`), Shapefile (`s2_vung_bien_dong.shp`), KML/KMZ cho Google Earth.
-  - Tệp bảng số liệu tổng hợp diện tích theo hecta và tỷ lệ phần trăm (`s2_thong_ke.json`, `s2_thong_ke.csv`).
-
-### 5.3. Lọc độ tin cậy hiển thị và xuất dữ liệu thô
-- **Ngưỡng tin cậy dự báo ($\ge 0.75$):** Khi phân loại với Random Forest, hệ thống trích xuất xác suất dự báo lớp rừng của mô hình (`MULTIPROBABILITY`).
-- **Tầng hiển thị web (`s2_thong_ke.json`, `s2_bien_dong.geojson`, `s2_bien_dong.png`):** Chỉ hiển thị và trực quan hóa các vùng biến động có độ tin cậy cao:
-  - Tăng diện tích rừng tin cậy cao: $P_{\text{sau}}(\text{forest}) \ge 0.75$ và $P_{\text{trước}}(\text{forest}) \le 0.25$.
-  - Mất diện tích rừng tin cậy cao: $P_{\text{trước}}(\text{forest}) \ge 0.75$ và $P_{\text{sau}}(\text{forest}) \le 0.25$.
-- **Tệp xuất dữ liệu phục vụ GIS chuyên sâu (`s2_thong_ke.csv`, `s2_vung_bien_dong.*`):** Giữ nguyên toàn bộ vùng biến động thô đã phát hiện, không đính kèm cột độ tin cậy để tinh gọn dữ liệu xuất.
+- **Định dạng xuất:** Hệ thống tự động tạo các tệp kết quả đồng nhất một bộ số liệu diện tích (`s2_thong_ke.json`, `s2_thong_ke.csv`, `s2_bien_dong.geojson`, `s2_vung_bien_dong.*`). Không áp dụng bộ lọc độ tin cậy riêng giữa hiển thị và tệp tải về.
