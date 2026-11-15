@@ -724,7 +724,8 @@ function showSentinel2Error(target, err) {
 }
 
 function s2TideWarningHtml(pair) {
-  if (!pair || (!pair.fallback && pair.tide_rule_met !== false)) return '';
+  const hasWarnings = Array.isArray(pair && pair.warnings) && pair.warnings.length > 0;
+  if (!pair || (!pair.fallback && pair.tide_rule_met !== false && !hasWarnings)) return '';
   const warnLines = Array.isArray(pair.warnings) && pair.warnings.length
     ? pair.warnings.map((w) => `<div>${esc(w)}</div>`).join('')
     : '<div>Không có cặp cảnh đạt điều kiện triều thấp (30% thấp nhất trong ±45 ngày).</div>';
