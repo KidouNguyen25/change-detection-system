@@ -45,7 +45,7 @@ Dùng đúng tệp zip phát hành `change-detection-system-1.0.0.zip`, giải n
 |---|---|---|
 | Docker, `docker compose build --no-cache` rồi `up -d` | Thành công; `/api/health` ok; việc mẫu UAV và Flycam đều `done` | Dựng nguội 151,5 giây |
 | Container Linux sạch (`python:3.12-slim`) và PostGIS, cài không Docker bằng `uv` | Thành công; `uv sync` 33 giây; việc mẫu UAV và Flycam `done`; 217 test qua | `uv sync` 33 giây |
-| Windows, `uv sync` rồi `init-db`, `create-user`, `serve` với PostGIS riêng | `uv sync` 159 giây; `init-db`, `create-user` và `/api/health` ok; chưa có xác nhận bằng nhật ký cho việc mẫu | `uv sync` 159 giây |
+| Windows, `uv sync` rồi `init-db`, `create-user`, `serve` với PostGIS riêng | `uv sync` 159 giây; `init-db`, `create-user` và `/api/health` ok; việc mẫu UAV và Flycam `done` (81,9 giây) | `uv sync` 159 giây |
 
 ### Chỗ vướng thêm và cách xử lý
 
