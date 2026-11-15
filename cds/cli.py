@@ -152,6 +152,8 @@ def main():
     s = sub.add_parser("init-db", help="tạo bảng")
     s.set_defaults(func=init_db_cmd)
 
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8", errors="replace")
     args = p.parse_args()
     load_env_file()
     args.func(args)
