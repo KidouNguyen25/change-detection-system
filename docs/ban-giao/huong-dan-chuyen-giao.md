@@ -29,11 +29,11 @@ Bộ phân loại và ranh giới nghiên cứu là hai asset Earth Engine, khô
 | `CLASSIFIER_ASSET` | Bộ phân loại Random Forest 4 lớp |
 | `BOUNDARY_ASSET` | Ranh giới nghiên cứu |
 
-Hai đường dẫn này trỏ tới project Earth Engine của nhóm nghiên cứu. Có hai lựa chọn:
-1. Giữ nguyên: nhóm nghiên cứu cấp quyền đọc (Reader) cho service account của từng người dùng bên nhận.
+Hai đường dẫn này trỏ tới project Earth Engine của nhóm nghiên cứu (`mimetic-gravity-459606-a5`). Có hai lựa chọn:
+1. Giữ nguyên: nhóm nghiên cứu cấp quyền đọc (**Reader**) trên thư mục asset `RNM_TB_UAV2026` cho service account của từng người dùng bên nhận.
 2. Dùng project riêng: sao chép hai asset sang project của bên nhận, rồi sửa hai hằng số trên và dựng lại. Hai đường dẫn hiện **chưa** cấu hình được bằng biến môi trường.
 
-Chế độ phân loại mặc định là huấn luyện lại từ mẫu đi kèm (`cds/sentinel2/data/mau_huanluyen_nguong70_v2.geojson`, 572 điểm), nên chế độ này không cần asset bộ phân loại nhưng vẫn cần asset ranh giới.
+Chế độ phân loại mặc định sử dụng asset bộ phân loại chính thức của thầy (`CLASSIFIER_ASSET`). Trước khi phân loại, hệ thống tự động kiểm tra quyền đọc qua `ee.data.getAsset()`. Nếu service account của người dùng chưa được cấp quyền Reader trên asset, hệ thống tự động chuyển sang chế độ huấn luyện lại từ tập mẫu đi kèm (`cds/sentinel2/data/mau_huanluyen_nguong70_v2.geojson`, 572 điểm) và ghi rõ cảnh báo trong kết quả. Cả hai chế độ đều cần quyền đọc asset ranh giới nghiên cứu `BOUNDARY_ASSET`.
 
 ## 4. Sao lưu
 
