@@ -60,12 +60,10 @@ Hệ thống giữ trạng thái nhập liệu và tiến độ gửi việc nga
 
 1. Vào **Phân tích → Sentinel-2 (Vệ tinh)** (`#/new/sentinel2`).
 2. Nhập **Tên việc** và **Khu vực**.
-3. Xác định **Vùng nghiên cứu (AOI)**:
-   - Mặc định hệ thống nạp sẵn ranh mẫu Thái Thụy và hiển thị trên bản đồ xem trước.
-   - Hoặc chọn **Tải tệp** (Shapefile `.zip` gồm đủ `.shp`, `.dbf`, `.prj`; hoặc KML, KMZ, GeoJSON), hoặc chọn **Dán GeoJSON**. Hệ thống tự quy đổi về WGS84 và kiểm tra diện tích.
-4. Chọn **Ngày phân tích mục tiêu (Năm nay)**, chọn cách xác định **Ngày kỳ trước** (**Tự động (hệ thống tìm cùng kỳ năm trước)** hoặc **Chọn ngày so sánh** rồi nhập ngày trước ngày mục tiêu), chỉnh **Ngưỡng mây (%)** (mặc định `20%`), rồi bấm **Tìm cặp cảnh tối ưu** (hệ thống chỉ tìm cặp cảnh khi bấm nút này, không tự chạy khi đổi ngày):
-   - Hệ thống tìm trong cửa sổ ±45 ngày quanh ngày chọn (và quanh ngày kỳ trước theo lựa chọn tự động cùng ngày năm trước hoặc ngày so sánh), mở thêm ±15 ngày nếu không có cảnh đạt, với tiêu chí chuẩn: mây trong AOI ≤ ngưỡng, độ phủ ≥ 99%, điểm mẫu sạch ≥ 95%, mực triều thuộc 30% thấp nhất (dữ liệu Open-Meteo Marine).
-   - Nếu không tìm thấy cặp đạt triều thấp, hệ thống trả về **cặp cảnh gần nhất kèm khung cảnh báo màu vàng** nêu rõ phân vị triều của hai cảnh để bạn cân nhắc ảnh hưởng lên bãi bùn và mặt nước.
+3. Ranh vùng nghiên cứu: Mặc định hệ thống cố định theo toàn bộ ranh `Ranh_RNM_TB` (33.742 ha) của đề tài và hiển thị đường ranh trên bản đồ xem trước (người dùng không cần vẽ hoặc nạp tệp AOI).
+4. Chọn **Ngày phân tích mục tiêu (Năm nay)**, chọn cách xác định **Ngày kỳ trước** (**Tự động (hệ thống tìm cùng kỳ năm trước)** hoặc **Chọn ngày so sánh** rồi nhập ngày trước ngày mục tiêu), chỉnh **Ngưỡng mây (%)** (mặc định `10%`), rồi bấm **Tìm cặp cảnh tối ưu** (hệ thống chỉ tìm cặp cảnh khi bấm nút này, không tự chạy khi đổi ngày):
+   - Hệ thống tìm trong cửa sổ ±45 ngày quanh ngày chọn (mở thêm ±15 ngày nếu không có cảnh đạt), với tiêu chí: mây trong ranh ≤ ngưỡng (mặc định 10%), độ phủ ranh ≥ 99%, điểm mẫu sạch ≥ 95%, độ mù B4 lõi rừng ≤ 0.025, và điều kiện triều xuống (đang rút hoặc phân vị ≤ 30%).
+   - Cảnh năm nay được chọn là cảnh gần ngày mục tiêu nhất; cảnh năm trước ưu tiên mực triều gần cảnh năm nay nhất để hạn chế sai lệch diện tích bãi bùn/mặt nước. Nếu độ chênh triều vượt 0.3 m, hệ thống hiển thị cảnh báo kèm độ chênh.
 5. Kiểm tra ảnh xem trước của cảnh trước/sau và bấm **Gửi tính toán** để tạo việc.
 
 ![Biểu mẫu tạo việc Sentinel-2](images/phan-tich-sentinel2.png)
@@ -116,7 +114,7 @@ Bấm vào tên việc có trạng thái **Hoàn thành** trong danh sách để
   - Theo từng ảnh: ảnh kết quả `<tên>.png` và khung bao `<tên>.json`.
 
 ### 5.3. Kết quả Sentinel-2
-- **Xem trực quan:** bản đồ tương tác Leaflet hiển thị vùng **Rừng tăng (dự báo)** và **Rừng mất (dự báo)** ở mức chắc chắn (**độ tin cậy ≥ 0,75** cho cả tăng và mất), kèm khung cảnh báo triều (nếu là cặp dự phòng) và lưu ý giới hạn mô hình Random Forest. Hệ thống chỉ thống kê hai lớp tăng và giảm, không thống kê lớp rừng ổn định; các số liệu là dự báo từ ảnh vệ tinh, chưa kiểm chứng thực địa. Các tệp tải về không áp dụng lọc hoặc kèm cột độ tin cậy.
+- **Xem trực quan:** bản đồ tương tác Leaflet hiển thị đường ranh nghiên cứu cùng các vùng **Rừng tăng (dự báo)** và **Rừng mất (dự báo)**, kèm khung cảnh báo triều (nếu là cặp dự phòng) và lưu ý giới hạn mô hình Random Forest. Hệ thống phân loại trực tiếp theo mô hình Random Forest của đề tài (lớp 0 = rừng, các lớp khác = không rừng), chỉ thống kê hai lớp tăng và giảm diện tích (không có lớp rừng ổn định); số liệu hiển thị trên giao diện và trong tệp tải về là đồng nhất một bộ số.
 
 ![Kết quả phân tích Sentinel-2 (dự báo)](images/ket-qua-sentinel2.png)
 
