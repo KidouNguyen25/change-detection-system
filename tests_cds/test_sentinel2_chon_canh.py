@@ -539,3 +539,84 @@ def test_select_scene_pair_rejects_compare_date_on_or_after_target():
             scene_loader=lambda *a, **k: [],
             tide_loader=_fake_tides,
         )
+
+
+def test_select_scene_pair_expands_window_by_15_days_for_previous_year():
+    # 2025-09-20 is 52 days before 2025-11-11 (outside ±45d, inside ±60d)
+    candidates = [
+        _candidate("current-scene", datetime(2026, 11, 9, 3, 30, tzinfo=timezone.utc)),
+        _candidate("previous-expanded-scene", datetime(2025, 9, 20, 3, 30, tzinfo=timezone.utc)),
+    ]
+
+    def scene_loader(start, end, aoi, credentials_info=None, project=None):
+        start_d = date.fromisoformat(start)
+        end_d = date.fromisoformat(end)
+        return [
+            scene for scene in candidates if start_d <= datetime.fromisoformat(scene["capture_time"]).date() <= end_d
+        ]
+
+    result = chon_canh.select_scene_pair(
+        "2026-11-11",
+        {"type": "Polygon", "coordinates": []},
+        scene_loader=scene_loader,
+        tide_loader=_fake_tides,
+    )
+
+    assert result["after"]["scene_id"] == "current-scene"
+    assert result["before"]["scene_id"] == "previous-expanded-scene"
+    assert result["window_expanded"] is True
+    assert result["current_window_days"] == 45
+    assert result["previous_window_days"] == 60
+    assert any("mở rộng thêm ±15 ngày" in w for w in result["warnings"])
+
+
+def test_select_scene_pair_expands_window_by_15_days_for_current_year():
+    # 2026-09-20 is 52 days before 2026-11-11 (outside ±45d, inside ±60d)
+    candidates = [
+        _candidate("current-expanded-scene", datetime(2026, 9, 20, 3, 30, tzinfo=timezone.utc)),
+        _candidate("previous-scene", datetime(2025, 11, 9, 3, 30, tzinfo=timezone.utc)),
+    ]
+
+    def scene_loader(start, end, aoi, credentials_info=None, project=None):
+        start_d = date.fromisoformat(start)
+        end_d = date.fromisoformat(end)
+        return [
+            scene for scene in candidates if start_d <= datetime.fromisoformat(scene["capture_time"]).date() <= end_d
+        ]
+
+    result = chon_canh.select_scene_pair(
+        "2026-11-11",
+        {"type": "Polygon", "coordinates": []},
+        scene_loader=scene_loader,
+        tide_loader=_fake_tides,
+    )
+
+    assert result["after"]["scene_id"] == "current-expanded-scene"
+    assert result["before"]["scene_id"] == "previous-scene"
+    assert result["window_expanded"] is True
+    assert result["current_window_days"] == 60
+    assert result["previous_window_days"] == 45
+    assert any("mở rộng thêm ±15 ngày" in w for w in result["warnings"])
+
+
+def test_select_scene_pair_fails_when_scene_beyond_60_days():
+    # 2026-08-15 is 88 days before 2026-11-11 (beyond 60d)
+    candidates = [
+        _candidate("too-far-scene", datetime(2026, 8, 15, 3, 30, tzinfo=timezone.utc)),
+        _candidate("previous-scene", datetime(2025, 11, 9, 3, 30, tzinfo=timezone.utc)),
+    ]
+
+    def scene_loader(start, end, aoi, credentials_info=None, project=None):
+        start_d = date.fromisoformat(start)
+        end_d = date.fromisoformat(end)
+        return [
+            scene for scene in candidates if start_d <= datetime.fromisoformat(scene["capture_time"]).date() <= end_d
+        ]
+
+    with pytest.raises(chon_canh.ScenePairUnavailable, match="trong ±60 ngày"):
+        chon_canh.select_scene_pair(
+            "2026-11-11",
+            {"type": "Polygon", "coordinates": []},
+            scene_loader=scene_loader,
+            tide_loader=_fake_tides,
+        )
