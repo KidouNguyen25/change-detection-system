@@ -727,7 +727,7 @@ function s2TideWarningHtml(pair) {
   if (!pair || (!pair.fallback && pair.tide_rule_met !== false)) return '';
   const warnLines = Array.isArray(pair.warnings) && pair.warnings.length
     ? pair.warnings.map((w) => `<div>${esc(w)}</div>`).join('')
-    : '<div>Không có cặp cảnh đạt điều kiện triều thấp (30% thấp nhất trong ±60 ngày).</div>';
+    : '<div>Không có cặp cảnh đạt điều kiện triều thấp (30% thấp nhất trong ±45 ngày).</div>';
   const bPct = pair.before && pair.before.tide_percentile != null ? `${fmt(pair.before.tide_percentile, 1)}%` : '—';
   const aPct = pair.after && pair.after.tide_percentile != null ? `${fmt(pair.after.tide_percentile, 1)}%` : '—';
   return `<div class="s2-tide-warn" role="alert" style="padding:10px 12px;border:1px solid var(--c3);background:rgba(245,158,11,.12);color:var(--c3);font-size:12px;line-height:1.45;display:flex;flex-direction:column;gap:4px">${warnLines}<div>Phân vị triều: Cảnh trước <b>${bPct}</b> · Cảnh sau <b>${aPct}</b></div></div>`;
@@ -811,7 +811,7 @@ function newSentinel2Page() {
   const field = (id, label, type = 'text', extra = '') => `<div><label for="${id}">${label}</label><input id="${id}" type="${type}" ${extra}></div>`;
 
   app.innerHTML = `<div class="page">${BG}<div class="layout">
-    ${sidebar('new', `<div class="side-body"><h2>Lưu ý mô hình</h2><p style="font-size:12px;line-height:1.5;margin:0">Hệ thống tự động lựa chọn cặp cảnh Sentinel-2 đạt chuẩn: mây trong ranh &le; 20%, phủ ranh &ge; 99%, &ge; 95% điểm mẫu sạch, mực triều thuộc 30% thấp nhất trong ±60 ngày (Open-Meteo Marine); tìm trong ±60 ngày quanh ngày chọn và cùng ngày năm trước. Hai cảnh xét riêng, không cần bằng nhau. Độ phân giải không gian 10 m.</p></div>`)}
+    ${sidebar('new', `<div class="side-body"><h2>Lưu ý mô hình</h2><p style="font-size:12px;line-height:1.5;margin:0">Hệ thống tự động lựa chọn cặp cảnh Sentinel-2 đạt chuẩn: mây trong ranh &le; 20%, phủ ranh &ge; 99%, &ge; 95% điểm mẫu sạch, mực triều thuộc 30% thấp nhất trong ±45 ngày (Open-Meteo Marine); tìm trong ±45 ngày quanh ngày chọn và cùng ngày năm trước. Hai cảnh xét riêng, không cần bằng nhau. Độ phân giải không gian 10 m.</p></div>`)}
     <main class="panel new"><form id="f" novalidate>
       <div class="new-head"><h1>Phân tích mới</h1>${analysisTabsHtml('sentinel2')}</div>
       <div class="info"><h2>Thông tin & Vùng nghiên cứu</h2>
