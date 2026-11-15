@@ -59,7 +59,7 @@ flowchart TD
 - **Bộ nhớ đệm (Caching):** Dữ liệu triều được lưu đệm trong bộ nhớ 6 giờ (`TIDE_CACHE_TTL_SECONDS = 21600`) để giảm tải truy vấn mạng.
 
 ### 3.2. Tiêu chí chọn cảnh triều thấp
-1. **Cửa sổ thời gian mùa:** Cảnh ảnh phải nằm trong khoảng $\pm 45$ ngày so với ngày mục tiêu (`SEASON_WINDOW_DAYS = 45`) để đảm bảo tính tương đồng về góc chiếu sáng và chu kỳ sinh trưởng.
+1. **Cửa sổ thời gian mùa:** Cảnh ảnh ban đầu được tìm kiếm trong khoảng $\pm 45$ ngày so với ngày mục tiêu (`SEASON_WINDOW_DAYS = 45`) để đảm bảo tính tương đồng về góc chiếu sáng và chu kỳ sinh trưởng. Nếu một bên không tìm thấy cảnh đạt tiêu chí quang học (mây AOI $\le 20\%$, độ phủ $\ge 99\%$, mẫu sạch $\ge 95\%$), hệ thống tự động mở rộng thêm $\pm 15$ ngày (tổng $\pm 60$ ngày, `EXPANDED_WINDOW_DAYS = 60`) và ghi rõ trong danh sách cảnh báo `warnings` trước khi trả về lỗi HTTP 422 nếu vẫn không có cảnh.
 2. **Ngưỡng phân vị triều rút:** Phân vị mực nước tại thời điểm vệ tinh chụp phải đạt mức triều thấp: $\text{Percentile} \le 30.0\%$ (`MAX_TIDE_PERCENTILE = 30.0`).
 3. **Pha triều:** Ưu tiên thời điểm triều đang rút (`rate_m_per_hour <= -0.02 m/h`) hoặc đạt chân triều.
 4. **Độ tương đồng mực nước:** Chênh lệch mực nước biển giữa hai thời điểm chụp của cặp cảnh không vượt quá 0.3 mét (`MAX_TIDE_DELTA_M = 0.3`).
