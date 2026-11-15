@@ -33,18 +33,19 @@ async function request(method, url, body) {
 }
 
 export async function getSentinel2SceneImage({ sceneId, sceneDate, aoi, kind }) {
+  const body = {
+    scene_id: sceneId,
+    scene_date: sceneDate,
+    kind,
+  };
+  if (aoi != null) body.aoi = typeof aoi === 'string' ? JSON.parse(aoi) : aoi;
   let res;
   try {
     res = await fetch('/api/sentinel2/scene-image', {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        scene_id: sceneId,
-        scene_date: sceneDate,
-        aoi: typeof aoi === 'string' ? JSON.parse(aoi) : aoi,
-        kind,
-      }),
+      body: JSON.stringify(body),
     });
   } catch { throw new ApiError('Không kết nối được máy chủ.', 0); }
   if (!res.ok) {
@@ -124,15 +125,14 @@ export async function getSentinel2Scenes(date, aoi, limit = 20, cloudThreshold) 
   return (await request('GET', '/api/sentinel2/scenes?' + q)).items;
 }
 
-export async function getSentinel2Pair(date, aoi, cloudThreshold, compareDate) {
-  const q = new URLSearchParams({
-    date,
-    aoi: typeof aoi === 'string' ? aoi : JSON.stringify(aoi),
-  });
+export async function getSentinel2Pair(date, cloudThreshold, compareDate) {
+  const q = new URLSearchParams({ date });
   if (cloudThreshold !== undefined) q.set('cloud_threshold', String(cloudThreshold));
   if (compareDate) q.set('compare_date', compareDate);
   return await request('GET', '/api/sentinel2/pair?' + q);
 }
+
+export const getSentinel2Boundary = () => request('GET', '/api/sentinel2/boundary');
 
 export const getJobFileJson = (id, name) => request('GET', fileUrl(id, name));
 
