@@ -22,7 +22,7 @@ TIDE_TIMEZONE = "Asia/Bangkok"
 TIDE_CELL_SELECTION = "sea"
 TIDE_RATE_EBB_THRESHOLD_M_PER_HOUR = -0.02
 MAX_TIDE_DELTA_M = 0.3
-SEASON_WINDOW_DAYS = 60
+SEASON_WINDOW_DAYS = 45
 MAX_AOI_CLOUD_PCT = 20.0
 MIN_AOI_COVERAGE_PCT = 99.0
 MIN_SAMPLE_CLEAN_PCT = 95.0
@@ -222,7 +222,7 @@ def tide_at_capture(samples: tuple[TideSample, ...] | list[TideSample], capture_
 def tide_percentile(
     samples: tuple[TideSample, ...] | list[TideSample], capture_time: datetime, level_m: float
 ) -> float | None:
-    """Percent of all hourly samples in the ±60-day tide series whose level is below level_m."""
+    """Percent of all hourly samples in the ±45-day tide series whose level is below level_m."""
     valid = [float(s.sea_level_m) for s in samples if s.sea_level_m is not None]
     if not valid:
         return None
@@ -363,7 +363,7 @@ def _nearest_scene_details(
 
     nearest.sort(key=lambda item: (item[0], item[1]))
     if not nearest:
-        return "Không có cảnh Sentinel-2 trong cửa sổ ±60 ngày."
+        return "Không có cảnh Sentinel-2 trong cửa sổ ±45 ngày."
 
     details = []
     for _, scene_id, local_date, cloud_pct, coverage_pct, sample_clean, failures in nearest[:limit]:
@@ -450,7 +450,7 @@ def _annotate_candidates_with_tide(
                 "tide_level_m": round(context.sea_level_m, 3),
                 "tide_rate_m_per_hour": round(context.rate_m_per_hour, 4),
                 "tide_percentile": round(percentile, 1) if percentile is not None else None,
-                "tide_rule": "low_tide_percentile_30_in_60d" if is_low_tide else "none",
+                "tide_rule": "low_tide_percentile_30_in_45d" if is_low_tide else "none",
             }
         )
     return annotated
@@ -463,7 +463,7 @@ def _tide_qualified_candidates(
     tide_loader,
 ) -> list[dict[str, Any]]:
     annotated = _annotate_candidates_with_tide(scenes, start, end, tide_loader)
-    return [scene for scene in annotated if scene.get("tide_rule") == "low_tide_percentile_30_in_60d"]
+    return [scene for scene in annotated if scene.get("tide_rule") == "low_tide_percentile_30_in_45d"]
 
 
 def select_scene_pair(
@@ -519,7 +519,7 @@ def select_scene_pair(
         details = _nearest_scene_details(current_scenes, target, current_start, current_end, cloud_threshold)
         raise ScenePairUnavailable(
             f"Không có cảnh năm hiện tại đạt đồng thời mây AOI ≤{cloud_threshold:g}%, coverage ≥99% "
-            f"và ≥95% điểm mẫu sạch trong ±60 ngày. {details}"
+            f"và ≥95% điểm mẫu sạch trong ±45 ngày. {details}"
         )
     if not previous_candidates:
         details = _nearest_scene_details(
@@ -527,7 +527,7 @@ def select_scene_pair(
         )
         raise ScenePairUnavailable(
             f"Không có cảnh năm trước đạt đồng thời mây AOI ≤{cloud_threshold:g}%, coverage ≥99% "
-            f"và ≥95% điểm mẫu sạch trong ±60 ngày. {details}"
+            f"và ≥95% điểm mẫu sạch trong ±45 ngày. {details}"
         )
 
     current_annotated = _annotate_candidates_with_tide(current_candidates, current_start, current_end, tide_loader)
@@ -535,18 +535,18 @@ def select_scene_pair(
     if not current_annotated:
         details = _nearest_scene_details(current_candidates, target, current_start, current_end, cloud_threshold)
         raise ScenePairUnavailable(
-            f"Không có cảnh năm hiện tại có dữ liệu triều hợp lệ trong ±60 ngày (ngưỡng mây AOI đã dùng ≤{cloud_threshold:g}%). {details}"
+            f"Không có cảnh năm hiện tại có dữ liệu triều hợp lệ trong ±45 ngày (ngưỡng mây AOI đã dùng ≤{cloud_threshold:g}%). {details}"
         )
     if not previous_annotated:
         details = _nearest_scene_details(
             previous_candidates, previous_target, previous_start, previous_end, cloud_threshold
         )
         raise ScenePairUnavailable(
-            f"Không có cảnh năm trước có dữ liệu triều hợp lệ trong ±60 ngày (ngưỡng mây AOI đã dùng ≤{cloud_threshold:g}%). {details}"
+            f"Không có cảnh năm trước có dữ liệu triều hợp lệ trong ±45 ngày (ngưỡng mây AOI đã dùng ≤{cloud_threshold:g}%). {details}"
         )
 
-    current_with_tide = [s for s in current_annotated if s.get("tide_rule") == "low_tide_percentile_30_in_60d"]
-    previous_with_tide = [s for s in previous_annotated if s.get("tide_rule") == "low_tide_percentile_30_in_60d"]
+    current_with_tide = [s for s in current_annotated if s.get("tide_rule") == "low_tide_percentile_30_in_45d"]
+    previous_with_tide = [s for s in previous_annotated if s.get("tide_rule") == "low_tide_percentile_30_in_45d"]
 
     if current_with_tide and previous_with_tide:
         tide_rule_met = True
@@ -587,7 +587,7 @@ def select_scene_pair(
         prev_str = f"{prev_pct:g}" if prev_pct is not None else "không xác định"
         curr_str = f"{curr_pct:g}" if curr_pct is not None else "không xác định"
         warnings = [
-            f"Không có cặp cảnh đạt điều kiện triều thấp (30% thấp nhất trong ±60 ngày). "
+            f"Không có cặp cảnh đạt điều kiện triều thấp (30% thấp nhất trong ±45 ngày). "
             f"Đây là cặp gần nhất, triều không thấp: cảnh trước ở phân vị {prev_str}%, "
             f"cảnh sau ở phân vị {curr_str}%. Diện tích nước và bùn có thể bị ảnh hưởng."
         ]

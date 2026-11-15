@@ -44,7 +44,7 @@ Do đặc thù rừng ngập mặn ven biển chịu ảnh hưởng mạnh của
 
 ```mermaid
 flowchart TD
-    Start["Yêu cầu chọn cặp cảnh: Ngày mục tiêu T1 & T2, AOI"] --> Search["Tìm kiếm cảnh Sentinel-2 trong cửa sổ mùa ±60 ngày"]
+    Start["Yêu cầu chọn cặp cảnh: Ngày mục tiêu T1 & T2, AOI"] --> Search["Tìm kiếm cảnh Sentinel-2 trong cửa sổ mùa ±45 ngày"]
     Search --> CloudFilter["Lọc Cloud Score+ >= 0.60, Mây AOI <= 20%, Độ phủ >= 99%"]
     CloudFilter --> TideQuery["Truy vấn mực nước triều từ Open-Meteo Marine API"]
     TideQuery --> TideFilter{"Kiểm tra tiêu chuẩn triều:<br/>- Phân vị triều <= 30%<br/>- Đang triều rút hoặc chân triều<br/>- Chênh lệch triều giữa 2 cảnh <= 0.3 m"}

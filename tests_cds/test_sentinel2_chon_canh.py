@@ -370,7 +370,7 @@ def test_select_scene_pair_does_not_ignore_tide_api_failure():
         _candidate("previous", datetime(2025, 11, 9, 3, 30, tzinfo=timezone.utc)),
     ]
 
-    with pytest.raises(chon_canh.TideDataUnavailable, match="2026-09-12"):
+    with pytest.raises(chon_canh.TideDataUnavailable, match="2026-09-27"):
         chon_canh.select_scene_pair(
             "2026-11-11",
             {},
@@ -432,7 +432,7 @@ def test_select_scene_pair_fallback_when_scenes_not_at_low_tide(monkeypatch):
     assert result["fallback"] is True
     assert len(result["warnings"]) == 1
     warning = result["warnings"][0]
-    assert "Không có cặp cảnh đạt điều kiện triều thấp (30% thấp nhất trong ±60 ngày)." in warning
+    assert "Không có cặp cảnh đạt điều kiện triều thấp (30% thấp nhất trong ±45 ngày)." in warning
     assert "Đây là cặp gần nhất, triều không thấp: cảnh trước ở phân vị" in warning
     assert "Diện tích nước và bùn có thể bị ảnh hưởng." in warning
     assert result["before"]["scene_id"] == "previous"

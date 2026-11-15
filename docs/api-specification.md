@@ -272,7 +272,7 @@ Hệ thống hỗ trợ 3 loại việc: `uav` (ảnh trực giao có tọa đ�
   - `aoi`: GeoJSON vùng nghiên cứu.
   - `cloud_threshold`: Ngưỡng mây tối đa trong AOI (0 đến 100%, mặc định 20%).
 - **Tiêu chuẩn lựa chọn**:
-  1. Cặp ảnh giữa ngày so sánh (mặc định cùng kỳ năm trước hoặc theo `compare_date` nếu chỉ định) và ngày mục tiêu (trong khoảng ±60 ngày quanh mốc so sánh).
+  1. Cặp ảnh giữa ngày so sánh (mặc định cùng kỳ năm trước hoặc theo `compare_date` nếu chỉ định) và ngày mục tiêu (trong khoảng ±45 ngày quanh mốc so sánh).
   2. Mây trong AOI ≤ ngưỡng yêu cầu; độ phủ AOI ≥ 99%; tỷ lệ điểm kiểm tra không mây/bóng mây ≥ 95%.
   3. Tiêu chuẩn triều thấp: Mực triều tại thời điểm chụp thuộc 30% mức triều thấp nhất trong chu kỳ quan sát (tích hợp dữ liệu trạm khí tượng thủy văn / Open-Meteo Marine).
 - **Phản hồi 200**:

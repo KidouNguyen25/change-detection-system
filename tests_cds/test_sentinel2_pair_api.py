@@ -108,7 +108,7 @@ def test_pair_api_returns_fallback_fields_when_tide_rule_not_met(monkeypatch):
         "tide_rule_met": False,
         "fallback": True,
         "warnings": [
-            "Không có cặp cảnh đạt điều kiện triều thấp (30% thấp nhất trong ±60 ngày). "
+            "Không có cặp cảnh đạt điều kiện triều thấp (30% thấp nhất trong ±45 ngày). "
             "Đây là cặp gần nhất, triều không thấp: cảnh trước ở phân vị 45%, cảnh sau ở phân vị 55%. "
             "Diện tích nước và bùn có thể bị ảnh hưởng."
         ],

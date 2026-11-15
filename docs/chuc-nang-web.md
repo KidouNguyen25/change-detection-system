@@ -51,7 +51,7 @@ Giao diện giữ trạng thái nhập liệu và tiến độ chạy nền khi 
 | Chức năng | Trạng thái |
 |---|---|
 | Xác định vùng nghiên cứu (AOI): tải tệp (Shapefile `.zip`, KML, KMZ, GeoJSON), dán GeoJSON, hoặc dùng ranh mặc định Thái Thụy, có bản đồ Leaflet xem trước AOI và tính diện tích (ha) | Đã có |
-| Tìm cặp cảnh tối ưu tự động theo ngày mục tiêu và ngưỡng mây (%) trong cửa sổ ±60 ngày, kèm ảnh xem trước cảnh trước/sau | Đã có |
+| Tìm cặp cảnh tối ưu tự động theo ngày mục tiêu và ngưỡng mây (%) trong cửa sổ ±45 ngày, kèm ảnh xem trước cảnh trước/sau | Đã có |
 | Chế độ dự phòng (fallback) khi không có cặp triều thấp (≤ 30%): trả cặp gần nhất kèm khung cảnh báo vàng và phân vị triều từng cảnh | Đã có |
 | Chọn chế độ chỉ định cặp cảnh thủ công (tìm danh sách cảnh theo ngày) | Đã có |
 | Báo lỗi rõ khi khóa Earth Engine chưa cấu hình hoặc không đọc được (**HTTP 409**) kèm nút **Mở Hồ sơ để tải lại khóa** | Đã có |
