@@ -116,7 +116,7 @@ Bấm vào tên việc có trạng thái **Hoàn thành** trong danh sách để
   - Theo từng ảnh: ảnh kết quả `<tên>.png` và khung bao `<tên>.json`.
 
 ### 5.3. Kết quả Sentinel-2
-- **Xem trực quan:** bản đồ tương tác Leaflet hiển thị vùng **Rừng tăng (dự báo)** và **Rừng mất (dự báo)**, kèm khung cảnh báo triều (nếu là cặp dự phòng) và lưu ý giới hạn mô hình Random Forest. Hệ thống chỉ thống kê hai lớp tăng và giảm, không thống kê lớp rừng ổn định; các số liệu là dự báo từ ảnh vệ tinh, chưa kiểm chứng thực địa.
+- **Xem trực quan:** bản đồ tương tác Leaflet hiển thị vùng **Rừng tăng (dự báo)** và **Rừng mất (dự báo)** ở mức chắc chắn (**độ tin cậy ≥ 0,75** cho cả tăng và mất), kèm khung cảnh báo triều (nếu là cặp dự phòng) và lưu ý giới hạn mô hình Random Forest. Hệ thống chỉ thống kê hai lớp tăng và giảm, không thống kê lớp rừng ổn định; các số liệu là dự báo từ ảnh vệ tinh, chưa kiểm chứng thực địa. Các tệp tải về không áp dụng lọc hoặc kèm cột độ tin cậy.
 
 ![Kết quả phân tích Sentinel-2 (dự báo)](images/ket-qua-sentinel2.png)
 
