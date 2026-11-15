@@ -54,3 +54,13 @@ def test_create_user_with_empty_password_env(monkeypatch):
     with pytest.raises(SystemExit) as exc_info:
         create_user(args)
     assert "rỗng hoặc không tồn tại" in str(exc_info.value)
+
+
+def test_cli_prints_vietnamese_on_cp1252_console():
+    import os
+    import subprocess
+    import sys
+
+    env = {**os.environ, "PYTHONIOENCODING": "cp1252", "PYTHONUTF8": "0"}
+    r = subprocess.run([sys.executable, "-m", "cds.cli", "--help"], env=env, capture_output=True)
+    assert r.returncode == 0, r.stderr.decode(errors="replace")
