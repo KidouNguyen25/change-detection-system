@@ -70,6 +70,12 @@ class _List:
     def map(self, function):
         return _List([function(item) for item in self.items])
 
+    def size(self):
+        return _Number(len(self.items))
+
+    def slice(self, start, end=None):
+        return _List(self.items[start:end])
+
     def getInfo(self):
         return [item.getInfo() for item in self.items]
 
@@ -473,6 +479,19 @@ def test_list_scene_candidates_computes_sample_clean_pct_for_teacher_samples(mon
     )
     assert len(scenes) == 1
     assert scenes[0]["sample_clean_pct"] == 99.0
+
+
+def test_list_scene_candidates_batches_reduction_queries(monkeypatch):
+    ee = _FakeEE()
+    _use_fake(monkeypatch, ee)
+    images = [_Image(ee, f"scene-{i}", "2026-01-01") for i in range(9)]
+    collection = _Collection(ee, pipeline.S2_COLLECTION)
+    collection.toList = lambda _limit: _List(images)
+    ee.ImageCollection = lambda _asset: collection
+
+    scenes = pipeline.list_scene_candidates("2026-01-01", "2026-01-10", AOI)
+
+    assert len(scenes) == 9
 
 
 def test_classify_uses_fourteen_feature_bands_and_cloud_score_mask(monkeypatch):
