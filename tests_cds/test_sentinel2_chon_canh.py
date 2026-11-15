@@ -621,3 +621,50 @@ def test_select_scene_pair_fails_when_scene_beyond_60_days():
             scene_loader=scene_loader,
             tide_loader=_fake_tides,
         )
+
+
+def test_select_scene_pair_accepts_coverage_at_least_90_percent():
+    candidates = [
+        _candidate(
+            "current-scene",
+            datetime(2026, 10, 16, 3, 30, tzinfo=timezone.utc),
+            coverage=90.9,
+        ),
+        _candidate(
+            "previous-scene",
+            datetime(2025, 10, 16, 3, 30, tzinfo=timezone.utc),
+            coverage=90.5,
+        ),
+    ]
+
+    result = chon_canh.select_scene_pair(
+        "2026-10-16",
+        {},
+        scene_loader=lambda *_args, **_kwargs: candidates,
+        tide_loader=_fake_tides,
+    )
+    assert result["after"]["scene_id"] == "current-scene"
+    assert result["before"]["scene_id"] == "previous-scene"
+
+
+def test_select_scene_pair_rejects_coverage_under_90_percent():
+    candidates = [
+        _candidate(
+            "current-low-cov",
+            datetime(2026, 10, 16, 3, 30, tzinfo=timezone.utc),
+            coverage=89.5,
+        ),
+        _candidate(
+            "previous-scene",
+            datetime(2025, 10, 16, 3, 30, tzinfo=timezone.utc),
+            coverage=90.5,
+        ),
+    ]
+
+    with pytest.raises(chon_canh.ScenePairUnavailable, match="coverage ≥90%"):
+        chon_canh.select_scene_pair(
+            "2026-10-16",
+            {},
+            scene_loader=lambda *_args, **_kwargs: candidates,
+            tide_loader=_fake_tides,
+        )
