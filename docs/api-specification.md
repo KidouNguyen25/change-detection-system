@@ -273,7 +273,7 @@ Hệ thống hỗ trợ 3 loại việc: `uav` (ảnh trực giao có tọa đ�
   - `cloud_threshold`: Ngưỡng mây tối đa trong ranh (0 đến 100%, mặc định 10%).
 - **Tiêu chuẩn lựa chọn**:
   1. Cặp ảnh giữa ngày so sánh (mặc định cùng kỳ năm trước hoặc theo `compare_date` nếu chỉ định) và ngày mục tiêu (trong khoảng ±45 ngày quanh mốc so sánh, tự động mở rộng thêm ±15 ngày thành ±60 ngày nếu chưa tìm thấy cảnh đạt chuẩn).
-  2. Mây trong ranh ≤ ngưỡng yêu cầu (mặc định 10%); độ phủ ranh ≥ 99%; tỷ lệ điểm kiểm tra không mây/bóng mây ≥ 95%; độ mù B4 lõi rừng kín ≤ 0.025.
+  2. Mây trong ranh ≤ ngưỡng yêu cầu (mặc định 10%); độ phủ ranh ≥ 90%; tỷ lệ điểm kiểm tra không mây/bóng mây ≥ 95%; độ mù B4 lõi rừng kín ≤ 0.025.
   3. Tiêu chuẩn triều xuống: Mực nước đang rút (tốc độ ≤ -0.02 m/h) hoặc thuộc 30% mức triều thấp nhất trong chu kỳ quan sát (tích hợp dữ liệu trạm khí tượng hải văn Open-Meteo Marine).
   4. Thứ tự ưu tiên: Cảnh năm nay gần ngày mục tiêu nhất; cảnh năm trước ưu tiên mực triều gần cảnh năm nay nhất, rồi đến gần ngày mục tiêu.
 - **Phản hồi 200**:
