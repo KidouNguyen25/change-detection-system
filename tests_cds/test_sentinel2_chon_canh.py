@@ -668,3 +668,29 @@ def test_select_scene_pair_rejects_coverage_under_90_percent():
             scene_loader=lambda *_args, **_kwargs: candidates,
             tide_loader=_fake_tides,
         )
+
+
+def test_select_scene_pair_accepts_candidate_with_low_sample_clean_pct():
+    candidates = [
+        _candidate(
+            "current-scene",
+            datetime(2026, 10, 16, 3, 30, tzinfo=timezone.utc),
+            sample_clean=72.5,
+        ),
+        _candidate(
+            "previous-scene",
+            datetime(2025, 10, 16, 3, 30, tzinfo=timezone.utc),
+            sample_clean=65.0,
+        ),
+    ]
+
+    result = chon_canh.select_scene_pair(
+        "2026-10-16",
+        {},
+        scene_loader=lambda *_args, **_kwargs: candidates,
+        tide_loader=_fake_tides,
+    )
+    assert result["after"]["scene_id"] == "current-scene"
+    assert result["after"]["sample_clean_pct"] == 72.5
+    assert result["before"]["scene_id"] == "previous-scene"
+    assert result["before"]["sample_clean_pct"] == 65.0
