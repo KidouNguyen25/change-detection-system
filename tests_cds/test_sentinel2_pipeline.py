@@ -74,6 +74,11 @@ class _List:
         return [item.getInfo() for item in self.items]
 
 
+class _FakeSmileRF:
+    def train(self, **_kwargs):
+        return _FakeClassifier()
+
+
 class _FakeClassifier:
     def setOutputMode(self, _mode):
         return self
@@ -90,6 +95,13 @@ class _Image:
 
     def linkCollection(self, *_args):
         return self
+
+    def sampleRegions(self, **_kwargs):
+        class _SampleRegions:
+            def merge(self, _other):
+                return self
+
+        return _SampleRegions()
 
     def select(self, bands):
         self.ee.selected_bands.append(bands)
@@ -288,7 +300,14 @@ class _FakeEE:
         self.Algorithms = type(
             "Algorithms", (), {"If": staticmethod(lambda condition, yes, no: yes if condition else no)}
         )
-        self.Classifier = type("Classifier", (), {"load": staticmethod(lambda _asset: _FakeClassifier())})
+        self.Classifier = type(
+            "Classifier",
+            (),
+            {
+                "load": staticmethod(lambda _asset: _FakeClassifier()),
+                "smileRandomForest": staticmethod(lambda **_kwargs: _FakeSmileRF()),
+            },
+        )
         self.data = type("Data", (), {"getAsset": staticmethod(lambda _asset: {"type": "CLASSIFIER"})})
         self.FeatureCollection = lambda payload: payload
 
@@ -804,9 +823,62 @@ def test_run_sentinel2_uses_teacher_asset_when_accessible(monkeypatch, tmp_path)
     )
 
     assert result["model_asset"] == pipeline.CLASSIFIER_ASSET
-    assert result["model_used"] == "teacher_asset"
+    assert result["model_used"] == "teacher_asset_classes_with_retrained_probabilities"
     assert result["classification"] == "teacher_model"
     assert "Teacher Random Forest model" in result["classification_notice"]
+
+
+class _StrictClassifierAsset:
+    """Mock an Earth Engine saved asset that only supports CLASSIFICATION mode."""
+
+    def setOutputMode(self, mode):
+        if mode != "CLASSIFICATION":
+            raise RuntimeError("Image.classify: Trainer only supports the mode 'CLASSIFICATION'")
+        return self
+
+    def __eq__(self, other):
+        return other == "classifier-v2" or self is other
+
+
+def test_run_sentinel2_teacher_asset_does_not_call_set_output_mode_on_asset(monkeypatch, tmp_path):
+    ee = _FakeEE()
+    _use_fake(monkeypatch, ee)
+    monkeypatch.delenv(pipeline.CLASSIFIER_MODE_ENV, raising=False)
+
+    strict_asset = _StrictClassifierAsset()
+    ee.Classifier.load = lambda _asset: strict_asset
+
+    retrained = _FakeClassifier()
+    retrained_calls = []
+    monkeypatch.setattr(
+        pipeline,
+        "_retrained_classifier",
+        lambda *_args: retrained_calls.append(_args) or retrained,
+    )
+    monkeypatch.setattr(
+        pipeline,
+        "_classify",
+        lambda _ee, image, _cloud, _geometry, _classifier: _Image(_ee, image.scene_id, image.day),
+    )
+    monkeypatch.setattr(pipeline, "_download_preview", lambda *_args: None)
+    monkeypatch.setattr(pipeline, "_write_change_vectors", lambda *_args: {"feature_count": 0})
+
+    result = pipeline.run_sentinel2(
+        {
+            "before_date": "2026-01-01",
+            "after_date": "2026-02-01",
+            "before_scene_id": "before-scene",
+            "after_scene_id": "after-scene",
+            "aoi": AOI,
+        },
+        str(tmp_path),
+        lambda *_args: None,
+    )
+
+    assert result["model_asset"] == pipeline.CLASSIFIER_ASSET
+    assert result["model_used"] == "teacher_asset_classes_with_retrained_probabilities"
+    assert result["classification"] == "teacher_model"
+    assert len(retrained_calls) == 1
 
 
 def test_run_sentinel2_falls_back_to_retrained_when_teacher_asset_unreadable(monkeypatch, tmp_path):
