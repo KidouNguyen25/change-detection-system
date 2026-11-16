@@ -645,11 +645,47 @@ def _write_statistics(out_dir: Path, stats: dict[str, Any]) -> None:
         ("loss_count", stats.get("loss_count", 0), "count"),
         ("feature_count", stats.get("feature_count", 0), "count"),
         ("total_m2", stats["total_m2"], "m2"),
+        ("total_ha", stats.get("total_ha", round(stats["total_m2"] / 10_000, 4)), "ha"),
         ("valid_m2", stats["valid_m2"], "m2"),
+        ("valid_ha", stats.get("valid_ha", round(stats["valid_m2"] / 10_000, 4)), "ha"),
         ("invalid_m2", stats["invalid_m2"], "m2"),
+        ("invalid_ha", stats.get("invalid_ha", round(stats["invalid_m2"] / 10_000, 4)), "ha"),
         ("valid_pct", stats["valid_pct"], "percent"),
         ("invalid_pct", stats["invalid_pct"], "percent"),
     ]
+
+    optional_metrics = [
+        ("before_valid_ha", "ha"),
+        ("before_cloud_ha", "ha"),
+        ("before_forest_raw_ha", "ha"),
+        ("before_forest_filtered_ha", "ha"),
+        ("after_valid_ha", "ha"),
+        ("after_cloud_ha", "ha"),
+        ("after_forest_raw_ha", "ha"),
+        ("after_forest_filtered_ha", "ha"),
+        ("common_valid_ha", "ha"),
+        ("before_forest_common_ha", "ha"),
+        ("after_forest_common_ha", "ha"),
+        ("forest_both_ha", "ha"),
+        ("loss_raw_ha", "ha"),
+        ("gain_raw_ha", "ha"),
+    ]
+    for key, unit in optional_metrics:
+        if stats.get(key) is not None:
+            rows.append((key, stats[key], unit))
+
+    for i, sc in enumerate(stats.get("before_scenes_stats", []), 1):
+        if sc.get("used_ha") is not None:
+            rows.append((f"before_scene_{i}_used_ha", sc["used_ha"], "ha"))
+        if sc.get("forest_ha") is not None:
+            rows.append((f"before_scene_{i}_forest_ha", sc["forest_ha"], "ha"))
+
+    for i, sc in enumerate(stats.get("after_scenes_stats", []), 1):
+        if sc.get("used_ha") is not None:
+            rows.append((f"after_scene_{i}_used_ha", sc["used_ha"], "ha"))
+        if sc.get("forest_ha") is not None:
+            rows.append((f"after_scene_{i}_forest_ha", sc["forest_ha"], "ha"))
+
     if stats.get("tide_delta_m") is not None:
         rows.append(("tide_delta_m", stats["tide_delta_m"], "m"))
     with (out_dir / "s2_thong_ke.csv").open("w", encoding="utf-8", newline="") as file:
@@ -803,44 +839,111 @@ def run_sentinel2(
     else:
         classify = lambda image, cloud: _classify_provisional(ee, image, cloud, geometry)
 
-    before_class = classify(before_image, before_cloud)
+    before_class_list = []
+    before_used_list = []
+    accum_valid = None
+    all_before_specs = [{"scene_id": before_info["scene_id"]}]
     for extra_spec in before_scene_specs[1:]:
         extra_id = extra_spec.get("scene_id")
         if extra_id and extra_id != before_info["scene_id"]:
-            extra_img = ee.Image(f"{S2_COLLECTION}/{extra_id}")
-            extra_cloud = ee.ImageCollection(CLOUD_SCORE_COLLECTION).filter(ee.Filter.eq("system:index", extra_id))
-            before_class = before_class.unmask(classify(extra_img, extra_cloud))
+            all_before_specs.append(extra_spec)
+
+    for i, spec in enumerate(all_before_specs):
+        sid = spec.get("scene_id")
+        if i == 0:
+            c = classify(before_image, before_cloud)
+        else:
+            extra_img = ee.Image(f"{S2_COLLECTION}/{sid}")
+            extra_cloud = ee.ImageCollection(CLOUD_SCORE_COLLECTION).filter(ee.Filter.eq("system:index", sid))
+            c = classify(extra_img, extra_cloud)
+        v = c.mask().reduce(ee.Reducer.min())
+        u = v if accum_valid is None else v.And(accum_valid.Not())
+        accum_valid = v if accum_valid is None else accum_valid.Or(v)
+        before_class_list.append(c)
+        before_used_list.append(u)
+
+    before_class = before_class_list[0]
+    for c in before_class_list[1:]:
+        before_class = before_class.unmask(c)
+    before_valid = accum_valid
 
     progress(20, "Classifying before scene")
 
-    after_class = classify(after_image, after_cloud)
+    after_class_list = []
+    after_used_list = []
+    accum_valid = None
+    all_after_specs = [{"scene_id": after_info["scene_id"]}]
     for extra_spec in after_scene_specs[1:]:
         extra_id = extra_spec.get("scene_id")
         if extra_id and extra_id != after_info["scene_id"]:
-            extra_img = ee.Image(f"{S2_COLLECTION}/{extra_id}")
-            extra_cloud = ee.ImageCollection(CLOUD_SCORE_COLLECTION).filter(ee.Filter.eq("system:index", extra_id))
-            after_class = after_class.unmask(classify(extra_img, extra_cloud))
+            all_after_specs.append(extra_spec)
+
+    for i, spec in enumerate(all_after_specs):
+        sid = spec.get("scene_id")
+        if i == 0:
+            c = classify(after_image, after_cloud)
+        else:
+            extra_img = ee.Image(f"{S2_COLLECTION}/{sid}")
+            extra_cloud = ee.ImageCollection(CLOUD_SCORE_COLLECTION).filter(ee.Filter.eq("system:index", sid))
+            c = classify(extra_img, extra_cloud)
+        v = c.mask().reduce(ee.Reducer.min())
+        u = v if accum_valid is None else v.And(accum_valid.Not())
+        accum_valid = v if accum_valid is None else accum_valid.Or(v)
+        after_class_list.append(c)
+        after_used_list.append(u)
+
+    after_class = after_class_list[0]
+    for c in after_class_list[1:]:
+        after_class = after_class.unmask(c)
+    after_valid = accum_valid
 
     progress(45, "Classifying after scene")
 
-    before_valid = before_class.mask().reduce(ee.Reducer.min())
-    after_valid = after_class.mask().reduce(ee.Reducer.min())
     valid = before_valid.And(after_valid)
     before_forest = before_class.eq(0).And(valid)
     after_forest = after_class.eq(0).And(valid)
+    forest_both = before_forest.And(after_forest)
     gain = before_class.neq(0).And(after_forest)
     loss = before_forest.And(after_class.neq(0))
+
+    before_forest_raw = before_class.eq(0).And(before_valid)
+    after_forest_raw = after_class.eq(0).And(after_valid)
+    if hasattr(before_forest_raw, "connectedPixelCount"):
+        before_forest_filtered = before_forest_raw.updateMask(before_forest_raw.connectedPixelCount(10, False).gte(10))
+        after_forest_filtered = after_forest_raw.updateMask(after_forest_raw.connectedPixelCount(10, False).gte(10))
+    else:
+        before_forest_filtered = before_forest_raw
+        after_forest_filtered = after_forest_raw
 
     forest_change = ee.Image.constant(0).where(gain, 1).where(loss, 2).rename("change").updateMask(gain.Or(loss))
 
     pixel_area = ee.Image.pixelArea()
     area_bands = (
-        pixel_area.updateMask(gain)
-        .rename("gain_m2")
-        .addBands(pixel_area.updateMask(loss).rename("loss_m2"))
+        pixel_area.rename("total_m2")
         .addBands(pixel_area.updateMask(valid).rename("valid_m2"))
-        .addBands(pixel_area.rename("total_m2"))
+        .addBands(pixel_area.updateMask(before_valid).rename("before_valid_m2"))
+        .addBands(pixel_area.updateMask(after_valid).rename("after_valid_m2"))
+        .addBands(pixel_area.updateMask(before_forest_raw).rename("before_forest_raw_m2"))
+        .addBands(pixel_area.updateMask(after_forest_raw).rename("after_forest_raw_m2"))
+        .addBands(pixel_area.updateMask(before_forest_filtered).rename("before_forest_filtered_m2"))
+        .addBands(pixel_area.updateMask(after_forest_filtered).rename("after_forest_filtered_m2"))
+        .addBands(pixel_area.updateMask(before_forest).rename("before_forest_common_m2"))
+        .addBands(pixel_area.updateMask(after_forest).rename("after_forest_common_m2"))
+        .addBands(pixel_area.updateMask(forest_both).rename("forest_both_m2"))
+        .addBands(pixel_area.updateMask(loss).rename("loss_raw_m2"))
+        .addBands(pixel_area.updateMask(gain).rename("gain_raw_m2"))
+        .addBands(pixel_area.updateMask(gain).rename("gain_m2"))
+        .addBands(pixel_area.updateMask(loss).rename("loss_m2"))
     )
+
+    for i, u in enumerate(before_used_list):
+        area_bands = area_bands.addBands(pixel_area.updateMask(u).rename(f"before_s{i+1}_used_m2"))
+        area_bands = area_bands.addBands(pixel_area.updateMask(before_class_list[i].eq(0).And(u)).rename(f"before_s{i+1}_forest_m2"))
+
+    for i, u in enumerate(after_used_list):
+        area_bands = area_bands.addBands(pixel_area.updateMask(u).rename(f"after_s{i+1}_used_m2"))
+        area_bands = area_bands.addBands(pixel_area.updateMask(after_class_list[i].eq(0).And(u)).rename(f"after_s{i+1}_forest_m2"))
+
     area_values = area_bands.reduceRegion(
         reducer=ee.Reducer.sum(),
         geometry=geometry,
@@ -861,6 +964,47 @@ def run_sentinel2(
     invalid_m2 = round(max(0, total_m2 - valid_m2), 1)
     valid_pct = round(100 * valid_m2 / total_m2, 2)
     invalid_pct = round(max(0, 100 - valid_pct), 2)
+
+    gain_raw_m2 = round(_number(area_values.get("gain_raw_m2", gain_m2)), 1)
+    loss_raw_m2 = round(_number(area_values.get("loss_raw_m2", loss_m2)), 1)
+    before_valid_m2 = round(_number(area_values.get("before_valid_m2", valid_m2)), 1)
+    after_valid_m2 = round(_number(area_values.get("after_valid_m2", valid_m2)), 1)
+    before_cloud_m2 = round(max(0, total_m2 - before_valid_m2), 1)
+    after_cloud_m2 = round(max(0, total_m2 - after_valid_m2), 1)
+
+    before_forest_raw_m2 = round(_number(area_values.get("before_forest_raw_m2", 0)), 1)
+    after_forest_raw_m2 = round(_number(area_values.get("after_forest_raw_m2", 0)), 1)
+    before_forest_filtered_m2 = round(_number(area_values.get("before_forest_filtered_m2", before_forest_raw_m2)), 1)
+    after_forest_filtered_m2 = round(_number(area_values.get("after_forest_filtered_m2", after_forest_raw_m2)), 1)
+    before_forest_common_m2 = round(_number(area_values.get("before_forest_common_m2", 0)), 1)
+    after_forest_common_m2 = round(_number(area_values.get("after_forest_common_m2", 0)), 1)
+    forest_both_m2 = round(_number(area_values.get("forest_both_m2", 0)), 1)
+
+    before_scenes_stats = []
+    for i, spec in enumerate(all_before_specs):
+        sid = spec.get("scene_id")
+        u_m2 = round(_number(area_values.get(f"before_s{i+1}_used_m2", 0)), 1)
+        f_m2 = round(_number(area_values.get(f"before_s{i+1}_forest_m2", 0)), 1)
+        before_scenes_stats.append({
+            "scene_id": sid,
+            "used_m2": u_m2,
+            "used_ha": round(u_m2 / 10000.0, 2),
+            "forest_m2": f_m2,
+            "forest_ha": round(f_m2 / 10000.0, 2),
+        })
+
+    after_scenes_stats = []
+    for i, spec in enumerate(all_after_specs):
+        sid = spec.get("scene_id")
+        u_m2 = round(_number(area_values.get(f"after_s{i+1}_used_m2", 0)), 1)
+        f_m2 = round(_number(area_values.get(f"after_s{i+1}_forest_m2", 0)), 1)
+        after_scenes_stats.append({
+            "scene_id": sid,
+            "used_m2": u_m2,
+            "used_ha": round(u_m2 / 10000.0, 2),
+            "forest_m2": f_m2,
+            "forest_ha": round(f_m2 / 10000.0, 2),
+        })
 
     progress(65, "Rendering preview maps")
     output_dir = Path(out_dir)
@@ -960,10 +1104,29 @@ def run_sentinel2(
         "loss_count": loss_count,
         "feature_count": feature_count,
         "total_m2": total_m2,
+        "total_ha": round(total_m2 / 10000.0, 2),
         "valid_m2": valid_m2,
+        "valid_ha": round(valid_m2 / 10000.0, 2),
         "invalid_m2": invalid_m2,
+        "invalid_ha": round(invalid_m2 / 10000.0, 2),
         "valid_pct": valid_pct,
         "invalid_pct": invalid_pct,
+        "before_valid_ha": round(before_valid_m2 / 10000.0, 2),
+        "after_valid_ha": round(after_valid_m2 / 10000.0, 2),
+        "before_cloud_ha": round(before_cloud_m2 / 10000.0, 2),
+        "after_cloud_ha": round(after_cloud_m2 / 10000.0, 2),
+        "before_forest_raw_ha": round(before_forest_raw_m2 / 10000.0, 2),
+        "after_forest_raw_ha": round(after_forest_raw_m2 / 10000.0, 2),
+        "before_forest_filtered_ha": round(before_forest_filtered_m2 / 10000.0, 2),
+        "after_forest_filtered_ha": round(after_forest_filtered_m2 / 10000.0, 2),
+        "common_valid_ha": round(valid_m2 / 10000.0, 2),
+        "before_forest_common_ha": round(before_forest_common_m2 / 10000.0, 2),
+        "after_forest_common_ha": round(after_forest_common_m2 / 10000.0, 2),
+        "forest_both_ha": round(forest_both_m2 / 10000.0, 2),
+        "loss_raw_ha": round(loss_raw_m2 / 10000.0, 2),
+        "gain_raw_ha": round(gain_raw_m2 / 10000.0, 2),
+        "before_scenes_stats": before_scenes_stats,
+        "after_scenes_stats": after_scenes_stats,
         "areas": {"gain": final_gain_m2, "loss": final_loss_m2},
         "change_patches": patch_areas,
         "warnings": warnings,
