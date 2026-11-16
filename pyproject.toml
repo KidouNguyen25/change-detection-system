@@ -1,6 +1,6 @@
 [project]
 name = "cds"
-version = "1.0.13"
+version = "1.0.14"
 description = "Hệ thống phát hiện biến động rừng ngập mặn và tán cây"
 requires-python = ">=3.12"
 dependencies = [
