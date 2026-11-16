@@ -675,6 +675,8 @@ def _write_query_file(
         "after_date": after_info.get("date"),
         "before_scene_id": before_info.get("scene_id"),
         "after_scene_id": after_info.get("scene_id"),
+        "before_scenes": before_info.get("scenes", [before_info.get("scene_id")]),
+        "after_scenes": after_info.get("scenes", [after_info.get("scene_id")]),
         "before_cloud_pct": before_info.get("cloud_pct", before_info.get("cloud_percent")),
         "after_cloud_pct": after_info.get("cloud_pct", after_info.get("cloud_percent")),
         "before_clean_sample_points_pct": before_info.get("clean_sample_points_pct"),
@@ -750,6 +752,21 @@ def run_sentinel2(
     before_image, before_info = _select_scene(ee, before_collection, params["before_scene_id"], before_date, geometry)
     after_image, after_info = _select_scene(ee, after_collection, params["after_scene_id"], after_date, geometry)
 
+    raw_before_scenes = params.get("before_scenes")
+    if raw_before_scenes and isinstance(raw_before_scenes, list):
+        before_scene_specs = [s if isinstance(s, dict) else {"scene_id": s} for s in raw_before_scenes[:3]]
+    else:
+        before_scene_specs = [{"scene_id": params["before_scene_id"], "date": before_date}]
+
+    raw_after_scenes = params.get("after_scenes")
+    if raw_after_scenes and isinstance(raw_after_scenes, list):
+        after_scene_specs = [s if isinstance(s, dict) else {"scene_id": s} for s in raw_after_scenes[:3]]
+    else:
+        after_scene_specs = [{"scene_id": params["after_scene_id"], "date": after_date}]
+
+    before_info["scenes"] = [s.get("scene_id", s) if isinstance(s, dict) else s for s in before_scene_specs]
+    after_info["scenes"] = [s.get("scene_id", s) if isinstance(s, dict) else s for s in after_scene_specs]
+
     if before_info["scene_id"] == after_info["scene_id"]:
         raise ValueError("Before and after scenes must be different.")
 
@@ -787,8 +804,23 @@ def run_sentinel2(
         classify = lambda image, cloud: _classify_provisional(ee, image, cloud, geometry)
 
     before_class = classify(before_image, before_cloud)
+    for extra_spec in before_scene_specs[1:]:
+        extra_id = extra_spec.get("scene_id")
+        if extra_id and extra_id != before_info["scene_id"]:
+            extra_img = ee.Image(f"{S2_COLLECTION}/{extra_id}")
+            extra_cloud = ee.ImageCollection(CLOUD_SCORE_COLLECTION).filter(ee.Filter.eq("system:index", extra_id))
+            before_class = before_class.unmask(classify(extra_img, extra_cloud))
+
     progress(20, "Classifying before scene")
+
     after_class = classify(after_image, after_cloud)
+    for extra_spec in after_scene_specs[1:]:
+        extra_id = extra_spec.get("scene_id")
+        if extra_id and extra_id != after_info["scene_id"]:
+            extra_img = ee.Image(f"{S2_COLLECTION}/{extra_id}")
+            extra_cloud = ee.ImageCollection(CLOUD_SCORE_COLLECTION).filter(ee.Filter.eq("system:index", extra_id))
+            after_class = after_class.unmask(classify(extra_img, extra_cloud))
+
     progress(45, "Classifying after scene")
 
     before_valid = before_class.mask().reduce(ee.Reducer.min())
@@ -917,6 +949,8 @@ def run_sentinel2(
         "cloud_score_threshold": CLOUD_SCORE_THRESHOLD,
         "target_date": params.get("target_date"),
         "scene_pair": params.get("scene_pair"),
+        "before_scenes": before_info.get("scenes", [before_info.get("scene_id")]),
+        "after_scenes": after_info.get("scenes", [after_info.get("scene_id")]),
         "tide_delta_m": tide_delta_m,
         "gain_m2": final_gain_m2,
         "loss_m2": final_loss_m2,
