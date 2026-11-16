@@ -671,6 +671,9 @@ def test_run_sentinel2_writes_previews_and_statistics(monkeypatch, tmp_path):
     assert "stable_m2" not in stats_csv
     assert "gain_m2,1200.0,m2" in stats_csv
     assert "loss_m2,3400.0,m2" in stats_csv
+    assert "gain_count,0,count" in stats_csv
+    assert "loss_count,0,count" in stats_csv
+    assert "feature_count,0,count" in stats_csv
     assert (tmp_path / "s2_truy_van.json").is_file()
     query_payload = json.loads((tmp_path / "s2_truy_van.json").read_text(encoding="utf-8"))
     assert query_payload["before_scene_id"] == "before-scene"
