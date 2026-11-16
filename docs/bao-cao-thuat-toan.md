@@ -1,6 +1,6 @@
 # Báo cáo Thuật toán Hệ thống Phát hiện Biến động (Change Detection System - CDS)
 
-**Phiên bản hệ thống:** 1.0.13  
+**Phiên bản hệ thống:** 1.0.16  
 **Phạm vi:** Trình bày các phân hệ phân tích đang hoạt động trên giao diện Web (`web/`) và cách thức thực thi thuật toán tương ứng trong `cds/`.
 
 ---
