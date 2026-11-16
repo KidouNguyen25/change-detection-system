@@ -678,6 +678,8 @@ def test_run_sentinel2_writes_previews_and_statistics(monkeypatch, tmp_path):
     query_payload = json.loads((tmp_path / "s2_truy_van.json").read_text(encoding="utf-8"))
     assert query_payload["before_scene_id"] == "before-scene"
     assert query_payload["after_scene_id"] == "after-scene"
+    assert query_payload["before_scenes"] == ["before-scene"]
+    assert query_payload["after_scenes"] == ["after-scene"]
     assert query_payload["cloud_threshold"] == 10.0
 
 

@@ -271,6 +271,10 @@ def test_select_scene_pair_filters_quality_and_matches_tide_before_date(monkeypa
 
     assert result["after"]["scene_id"] == "current-cloud-limit"
     assert result["before"]["scene_id"] == "previous-tide-match"
+    assert "before_scenes" in result
+    assert "after_scenes" in result
+    assert len(result["before_scenes"]) >= 1
+    assert len(result["after_scenes"]) >= 1
     assert result["tide_delta_m"] == pytest.approx(0.01)
     assert result["tide_source"] == "Open-Meteo Marine"
     assert result["cloud_threshold_used"] == 10.0
