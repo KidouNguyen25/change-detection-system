@@ -34,7 +34,7 @@ from . import worker
 from . import secrets as cds_secrets
 from .db import MIN_FREE_BYTES, connect, free_bytes, init_db, job_dir
 
-VERSION = "1.0.11"
+VERSION = "1.0.12"
 COOKIE = "cds_session"
 SESSION_HOURS = 8
 MAX_UPLOAD = 4 * 1024**3
@@ -537,6 +537,8 @@ class Sentinel2Params(BaseModel):
     target_date: date | None = None
     compare_date: date | None = None
     scene_pair: dict | None = None
+    before_scenes: list[dict] | None = None
+    after_scenes: list[dict] | None = None
     cloud_threshold: float = Field(10.0, ge=0, le=100, allow_inf_nan=False)
 
     @model_validator(mode="after")
@@ -800,6 +802,8 @@ def create_job(body: JobCreate, user=Depends(current_user)):
                         "after_date": pair["after"]["date"],
                         "before_scene_id": pair["before"]["scene_id"],
                         "after_scene_id": pair["after"]["scene_id"],
+                        "before_scenes": pair.get("before_scenes"),
+                        "after_scenes": pair.get("after_scenes"),
                         "aoi": aoi,
                         "target_date": target.target_date,
                         "compare_date": target.compare_date,
