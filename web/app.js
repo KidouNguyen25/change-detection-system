@@ -1646,7 +1646,7 @@ function renderSentinel2Stats(host, stats) {
   table.className = 's2-stats-table';
   const heading = document.createElement('div');
   heading.className = 'arow h';
-  ['Biến động (dự báo)', 'm²', 'ha'].forEach((value) => {
+  ['Biến động (dự báo)', 'Số mảng', 'm²', 'ha'].forEach((value) => {
     const cell = document.createElement('span');
     cell.textContent = value;
     heading.appendChild(cell);
@@ -1667,18 +1667,31 @@ function renderSentinel2Stats(host, stats) {
     const swatch = document.createElement('i');
     swatch.style.background = color;
     name.append(swatch, document.createTextNode(label));
+
+    const countCell = document.createElement('span');
+    if (key === 'gain') {
+      const count = stats.gain_count != null ? stats.gain_count : (stats.change_patches && stats.change_patches.gain_count);
+      countCell.textContent = count != null ? `${count} mảng` : '—';
+    } else if (key === 'loss') {
+      const count = stats.loss_count != null ? stats.loss_count : (stats.change_patches && stats.change_patches.loss_count);
+      countCell.textContent = count != null ? `${count} mảng` : '—';
+    } else {
+      countCell.textContent = '—';
+    }
+
     const square = document.createElement('span');
     square.textContent = fmt(m2, 1);
     const hectares = document.createElement('span');
-    hectares.textContent = fmt(m2 / 10000, 3);
-    row.append(name, square, hectares);
+    const haVal = stats[`${key}_ha`] != null ? Number(stats[`${key}_ha`]) : m2 / 10000;
+    hectares.textContent = fmt(haVal, 3);
+    row.append(name, countCell, square, hectares);
     table.appendChild(row);
   });
   host.appendChild(table);
   if (stats.invalid_pct != null) {
     const note = document.createElement('div');
     note.style.cssText = 'font-size:11px;color:var(--muted);padding-top:4px';
-    note.textContent = `Pixel không hợp lệ/mây: ${fmt(stats.invalid_pct, 1)}%`;
+    note.textContent = `Pixel không hợp lệ/mây: ${fmt(stats.invalid_pct, 1)}% · Diện tích tăng/giảm tính theo các mảng đã lọc ≥ 0,1 ha`;
     host.appendChild(note);
   }
 }
