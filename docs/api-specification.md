@@ -252,7 +252,7 @@ Hệ thống hỗ trợ 3 loại việc: `uav` (ảnh trực giao có tọa đ�
 - **Danh sách tệp cho phép theo loại việc**:
   - **UAV**: `bien_dong.{shp,shx,dbf,prj,cpg}`, `lop_bien_dong.tif`, `ban_do_bien_dong.{png,pdf}`, `bao_cao.{html,json}`, `dien_tich.csv`, `danh_sach_vung.csv`, `ket_qua.zip`, `xem_anh_truoc.jpg`, `xem_anh_sau.jpg`, `xem_lop_phu.png`.
   - **Flycam**: `flycam_khung_bao.{shp,shx,dbf,prj,cpg,zip,csv}`, `flycam_khung_bao_README.txt`, `thong_ke.json`, `image_*.{png,json}`, `ket_qua.zip`, `xem_anh_*.jpg`.
-  - **Sentinel-2**: `s2_truoc.png`, `s2_sau.png`, `s2_bien_dong.png`, `s2_truy_van.json`, `s2_thong_ke.json`, `s2_thong_ke.csv`, `s2_bien_dong.geojson`, `s2_vung_bien_dong.{gpkg,csv,txt,shp,shx,dbf,prj,cpg,kml,kmz}`. Số liệu hiển thị và các tệp tải về đồng nhất một bộ số thống kê diện tích dự báo, không áp dụng bộ lọc xác suất/độ tin cậy.
+  - **Sentinel-2**: `s2_truoc.png`, `s2_sau.png`, `s2_bien_dong.png`, `s2_truy_van.json`, `s2_thong_ke.json`, `s2_thong_ke.csv`, `s2_bien_dong.geojson`, `s2_vung_bien_dong.{gpkg,csv,txt,shp,shx,dbf,prj,cpg,kml,kmz}`. Số liệu hiển thị và các tệp tải về đồng nhất một bộ số thống kê diện tích và số lượng mảng biến động (`gain_count`, `loss_count`, `gain_ha`, `loss_ha`) tính theo các mảng vector đã lọc nhiễu diện tích tối thiểu (≥ 0.1 ha), không áp dụng bộ lọc xác suất/độ tin cậy.
 
 ---
 

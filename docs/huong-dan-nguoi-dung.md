@@ -121,7 +121,7 @@ Bấm vào tên việc có trạng thái **Hoàn thành** trong danh sách để
 - **Tệp tải về:**
   - `s2_bien_dong.png`, `s2_truoc.png`, `s2_sau.png`: ảnh xem trước bản đồ biến động dự báo và hai cảnh trước/sau.
   - `s2_truy_van.json`: thông số truy vấn (ngày mục tiêu, ngày so sánh nếu có, AOI, ngưỡng mây, `scene_id`, mực triều và phân vị triều).
-  - `s2_thong_ke.json`, `s2_thong_ke.csv`: bảng thống kê diện tích tăng, giảm dự báo và tỷ lệ pixel hợp lệ.
+  - `s2_thong_ke.json`, `s2_thong_ke.csv`: bảng thống kê diện tích tăng, giảm dự báo, số lượng mảng biến động (`gain_count`, `loss_count`, `feature_count`) và tỷ lệ pixel hợp lệ. Diện tích tính theo các mảng vector đã lọc nhiễu ≥ 0.1 ha.
   - `s2_vung_bien_dong.csv`, `s2_vung_bien_dong.txt`, `s2_vung_bien_dong.gpkg`, `s2_vung_bien_dong.shp`, `s2_vung_bien_dong.kml`, `s2_vung_bien_dong.kmz`: dữ liệu vector các mảng biến động dự báo ở nhiều định dạng GIS.
 
 ---
