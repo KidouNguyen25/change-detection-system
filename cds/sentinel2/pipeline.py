@@ -639,6 +639,11 @@ def _write_statistics(out_dir: Path, stats: dict[str, Any]) -> None:
     rows = [
         ("gain_m2", stats["gain_m2"], "m2"),
         ("loss_m2", stats["loss_m2"], "m2"),
+        ("gain_ha", stats.get("gain_ha", round(stats["gain_m2"] / 10_000, 4)), "ha"),
+        ("loss_ha", stats.get("loss_ha", round(stats["loss_m2"] / 10_000, 4)), "ha"),
+        ("gain_count", stats.get("gain_count", 0), "count"),
+        ("loss_count", stats.get("loss_count", 0), "count"),
+        ("feature_count", stats.get("feature_count", 0), "count"),
         ("total_m2", stats["total_m2"], "m2"),
         ("valid_m2", stats["valid_m2"], "m2"),
         ("invalid_m2", stats["invalid_m2"], "m2"),
@@ -879,6 +884,14 @@ def run_sentinel2(
     if tide_delta_m is None and before_info.get("tide_m") is not None and after_info.get("tide_m") is not None:
         tide_delta_m = round(abs(before_info["tide_m"] - after_info["tide_m"]), 3)
 
+    final_gain_m2 = round(_number(patch_areas.get("gain_m2", gain_m2)), 1)
+    final_loss_m2 = round(_number(patch_areas.get("loss_m2", loss_m2)), 1)
+    gain_ha = round(_number(patch_areas.get("gain_ha", final_gain_m2 / 10_000)), 4)
+    loss_ha = round(_number(patch_areas.get("loss_ha", final_loss_m2 / 10_000)), 4)
+    gain_count = int(patch_areas.get("gain_count", 0))
+    loss_count = int(patch_areas.get("loss_count", 0))
+    feature_count = int(patch_areas.get("feature_count", 0))
+
     stats = {
         "before_scene": before_info,
         "after_scene": after_info,
@@ -905,14 +918,19 @@ def run_sentinel2(
         "target_date": params.get("target_date"),
         "scene_pair": params.get("scene_pair"),
         "tide_delta_m": tide_delta_m,
-        "gain_m2": gain_m2,
-        "loss_m2": loss_m2,
+        "gain_m2": final_gain_m2,
+        "loss_m2": final_loss_m2,
+        "gain_ha": gain_ha,
+        "loss_ha": loss_ha,
+        "gain_count": gain_count,
+        "loss_count": loss_count,
+        "feature_count": feature_count,
         "total_m2": total_m2,
         "valid_m2": valid_m2,
         "invalid_m2": invalid_m2,
         "valid_pct": valid_pct,
         "invalid_pct": invalid_pct,
-        "areas": {"gain": gain_m2, "loss": loss_m2},
+        "areas": {"gain": final_gain_m2, "loss": final_loss_m2},
         "change_patches": patch_areas,
         "warnings": warnings,
     }
