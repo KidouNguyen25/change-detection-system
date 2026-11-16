@@ -175,3 +175,20 @@ def test_pair_api_rejects_compare_date_on_or_after_target():
         assert exc.detail == "Ngày so sánh phải trước ngày mục tiêu."
     else:
         raise AssertionError("expected HTTP 400")
+
+
+def test_sentinel2_params_accepts_string_scenes_and_classifier_mode():
+    params = cds_app.Sentinel2Params(
+        before_date=date(2025, 11, 20),
+        after_date=date(2026, 10, 13),
+        before_scene_id="before_1",
+        after_scene_id="after_1",
+        before_scenes=["before_1", "before_2"],
+        after_scenes=["after_1", "after_2", "after_3"],
+        classifier_mode="teacher",
+        reproduce=True,
+    )
+    assert params.classifier_mode == "teacher"
+    assert params.before_scenes == ["before_1", "before_2"]
+    assert params.after_scenes == ["after_1", "after_2", "after_3"]
+    assert params.reproduce is True
