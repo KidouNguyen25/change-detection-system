@@ -1691,7 +1691,7 @@ function renderSentinel2Stats(host, stats) {
   if (stats.invalid_pct != null) {
     const note = document.createElement('div');
     note.style.cssText = 'font-size:11px;color:var(--muted);padding-top:4px';
-    note.textContent = `Pixel không hợp lệ/mây: ${fmt(stats.invalid_pct, 1)}% · Diện tích tăng/giảm tính theo các mảng đã lọc ≥ 0,1 ha`;
+    note.textContent = `Pixel không hợp lệ/mây: ${fmt(stats.invalid_pct, 1)}% · Diện tích tăng/giảm tính theo các mảng đã lọc ≥ 0,3 ha`;
     host.appendChild(note);
   }
 }
