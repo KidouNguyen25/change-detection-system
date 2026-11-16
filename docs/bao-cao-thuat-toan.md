@@ -101,7 +101,7 @@ Khi người dùng bấm gửi phân tích, API tạo việc và đưa vào hàn
    - Chế độ tái hiện: người dùng nhập danh sách cảnh cụ thể cho mỗi kỳ để lặp lại một phép tính, thay vì để hệ thống tự chọn cảnh.
 2. **Tính biến động & xuất kết quả:**
    - Tổng hợp 2 lớp: **Tăng diện tích rừng (Gain)** và **Mất diện tích rừng (Loss)**.
-   - Vector hóa và chuyển từ `EPSG:4326` sang **UTM Zone 48N (`EPSG:32648`)**, lọc bỏ các đa giác nhỏ hơn `0.1 ha` ($1000\text{ m}^2$).
+   - Vector hóa và chuyển từ `EPSG:4326` sang **UTM Zone 48N (`EPSG:32648`)**, lọc bỏ các đa giác nhỏ hơn `0.3 ha` ($1000\text{ m}^2$).
    - Kết quả hiển thị trực tiếp trên bản đồ Web kèm bảng thống kê (`gain_ha`, `loss_ha`, `gain_count`, `loss_count`) và tải về qua `s2_thong_ke.json`, `s2_thong_ke.csv`, `s2_bien_dong.geojson`, `s2_vung_bien_dong.*`.
 
 ---

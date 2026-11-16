@@ -52,7 +52,7 @@ Quy ước phân loại:
 | **TC-S2-04** | REQ-S2-5 | `I` | `C` | AOI không có cảnh nào đạt tiêu chí mây/độ phủ | Trả về mã lỗi **HTTP 422**, thông báo tiêu chí và cảnh gần nhất kèm số liệu. |
 | **TC-S2-05** | REQ-S2-5 | `I` | `C` | Có cảnh đạt mây nhưng không có cảnh trong cửa sổ triều thấp | Trả về mã lỗi **HTTP 422**, thông báo rõ ràng về điều kiện triều. |
 | **TC-S2-06** | REQ-S2-6 | `I` | `C` | Chạy pipeline phân tích Sentinel-2 ngoại tuyến với dữ liệu mẫu | Việc hoàn thành `done`, sinh đủ `s2_bien_dong.png`, `s2_thong_ke.json`. |
-| **TC-S2-07** | REQ-S2-7 | `I` | `C` | Kiểm tra các tệp vector xuất (`s2_vung_bien_dong.shp`, `.csv`, `.geojson`, `.kml`, `.kmz`) | Tệp xuất đầy đủ, diện tích tính bằng mét vuông trên hệ UTM 48N (`EPSG:32648`), lọc bỏ vùng < 0.1 ha. |
+| **TC-S2-07** | REQ-S2-7 | `I` | `C` | Kiểm tra các tệp vector xuất (`s2_vung_bien_dong.shp`, `.csv`, `.geojson`, `.kml`, `.kmz`) | Tệp xuất đầy đủ, diện tích tính bằng mét vuông trên hệ UTM 48N (`EPSG:32648`), lọc bỏ vùng < 0.3 ha. |
 | **TC-S2-08** | REQ-S2-8 | `I` | `C` | Người dùng A nhập khóa EE cá nhân, kiểm tra truy cập từ Người dùng B | Người dùng B hoàn toàn không đọc hoặc giải mã được khóa của Người dùng A. |
 | **TC-S2-09** | REQ-S2-9 | `I` | `C` | Gọi `GET /api/profile/earth-engine` sau khi nạp khóa | Chỉ trả về thông tin `configured: true`, `project`, `fingerprint`; tuyệt đối không trả khóa thô. |
 | **TC-S2-10** | REQ-S2-10 | `I` | `C` | Nạp khóa Service Account EE qua kết nối HTTP từ xa (không phải loopback) | Trả về mã lỗi **HTTP 400**, bắt buộc phải truyền qua kết nối bảo mật HTTPS. |

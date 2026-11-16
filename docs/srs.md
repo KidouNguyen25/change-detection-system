@@ -265,7 +265,7 @@ Trường chính của việc gồm `job_id`, `job_type`, `name`, `source`, `sta
 | REQ-S2-4 | Điều kiện triều: triều xuống (tốc độ ≤ −0.02 m/giờ) hoặc mực ≤ P30 mùa | Đã chốt |
 | REQ-S2-5 | Không có cặp cảnh: trả 422 kèm lý do và cảnh gần nhất | Đã chốt |
 | REQ-S2-6 | Phân loại 4 lớp (rừng, nước, bùn, thực vật khác) bằng Random Forest huấn luyện lại từ mẫu của người hướng dẫn (500 cây, seed 42); nhãn lớp, chưa có xác suất 0–1 | Đã chốt |
-| REQ-S2-7 | Xuất vector biến động: SHP, CSV, TXT, KML, KMZ (lọc <0.1 ha) | Đã chốt |
+| REQ-S2-7 | Xuất vector biến động: SHP, CSV, TXT, KML, KMZ (lọc <0.3 ha) | Đã chốt |
 | REQ-S2-8 | Khóa EE mã hóa theo người dùng (HKDF), chỉ lưu ciphertext | Đã chốt |
 | REQ-S2-9 | GET `/api/profile/earth-engine` chỉ trả `configured`, `fingerprint`, `project` | Đã chốt |
 | REQ-S2-10 | PUT `/api/profile/earth-engine` bắt buộc HTTPS (trừ loopback localhost) | Đã chốt |
