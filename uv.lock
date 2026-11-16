@@ -115,7 +115,7 @@ wheels = [
 
 [[package]]
 name = "cds"
-version = "1.0.12"
+version = "1.0.13"
 source = { editable = "." }
 dependencies = [
     { name = "argon2-cffi" },
