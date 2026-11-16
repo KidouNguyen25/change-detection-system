@@ -537,8 +537,10 @@ class Sentinel2Params(BaseModel):
     target_date: date | None = None
     compare_date: date | None = None
     scene_pair: dict | None = None
-    before_scenes: list[dict] | None = None
-    after_scenes: list[dict] | None = None
+    before_scenes: list[dict | str] | None = None
+    after_scenes: list[dict | str] | None = None
+    classifier_mode: str | None = None
+    reproduce: bool | None = None
     cloud_threshold: float = Field(10.0, ge=0, le=100, allow_inf_nan=False)
 
     @model_validator(mode="after")
@@ -819,12 +821,13 @@ def create_job(body: JobCreate, user=Depends(current_user)):
             except ValidationError:
                 raise err(400, "Tham số Sentinel-2 không hợp lệ.") from None
             aoi = validate_sentinel2_aoi(s2.aoi)
-            before_scenes = sentinel2_scenes(s2.before_date, aoi, user_id=user["id"])
-            after_scenes = sentinel2_scenes(s2.after_date, aoi, user_id=user["id"])
-            before_ids = {item.get("scene_id") for item in before_scenes}
-            after_ids = {item.get("scene_id") for item in after_scenes}
-            if s2.before_scene_id not in before_ids or s2.after_scene_id not in after_ids:
-                raise err(400, "Cảnh Sentinel-2 đã chọn không khớp ngày hoặc AOI.")
+            if not (s2.before_scenes and s2.after_scenes):
+                before_scenes = sentinel2_scenes(s2.before_date, aoi, user_id=user["id"])
+                after_scenes = sentinel2_scenes(s2.after_date, aoi, user_id=user["id"])
+                before_ids = {item.get("scene_id") for item in before_scenes}
+                after_ids = {item.get("scene_id") for item in after_scenes}
+                if s2.before_scene_id not in before_ids or s2.after_scene_id not in after_ids:
+                    raise err(400, "Cảnh Sentinel-2 đã chọn không khớp ngày hoặc AOI.")
         params = s2.model_dump(mode="json", exclude_none=True)
     else:
         flycam = body.job_type == "flycam"
