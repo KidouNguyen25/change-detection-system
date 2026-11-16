@@ -48,7 +48,7 @@ const tabStore = {
   sentinel2: {
     form: {
       ten: 'Phân tích biến động Sentinel-2 Thái Thụy',
-      khu: 'Thái Thụy, Thái Bình',
+      khu: 'Thái Bình (cũ) - Ninh Bình, Việt Nam',
       aoi: null,
       aoiSourceName: '',
       targetDate: todayVnStr(),
@@ -1287,7 +1287,7 @@ function newSentinel2Page() {
       name,
       params: s2Params,
       metadata: {
-        area_name: v('#khu') || 'Thái Thụy, Thái Bình',
+        area_name: v('#khu') || 'Thái Bình (cũ) - Ninh Bình, Việt Nam',
         captured_before: st.pair ? st.pair.before.date : undefined,
         captured_after: st.pair ? st.pair.after.date : targetDate,
         operator_name: v('#nguoi'),
@@ -1801,7 +1801,7 @@ function renderJob(job) {
   const saved = job.saved === true;
   const expiresAt = job.expires_at ? fmtDateTime(job.expires_at) : (done ? (saved ? '—' : '7 ngày sau hoàn thành') : '—');
   const info = `<section class="res-sec"><h2>Thông tin việc</h2><dl class="res-info">
-    <dt>Khu vực</dt><dd>${esc(m.area_name || (s2 ? 'Thái Thụy, Thái Bình' : ''))}</dd>
+    <dt>Khu vực</dt><dd>${esc(m.area_name || (s2 ? 'Thái Bình (cũ) - Ninh Bình, Việt Nam' : ''))}</dd>
     ${fly ? '' : `<dt>Ảnh trước</dt><dd class="mono">${fmtDay(m.captured_before || (job.params && job.params.before_date))}${s2 && job.params && job.params.before_scene_id ? ` <small>(${esc(job.params.before_scene_id)})</small>` : ''}</dd>
     <dt>Ảnh sau</dt><dd class="mono">${fmtDay(m.captured_after || (job.params && job.params.after_date))}${s2 && job.params && job.params.after_scene_id ? ` <small>(${esc(job.params.after_scene_id)})</small>` : ''}</dd>`}
     <dt>Người làm</dt><dd>${esc(m.operator_name || (job.created_by && job.created_by.username))}</dd><dt>Đơn vị</dt><dd>${esc(m.organization || '—')}</dd>
