@@ -113,7 +113,7 @@ def _child_sentinel2(params, out_dir, q, credentials_info=None, project=None):
         )
     except EarthEngineNotConfigured as exc:
         log.warning("Sentinel-2 worker failed (%s): %s", type(exc).__name__, exc)
-        q.put(("error", EARTH_ENGINE_NOT_CONFIGURED_MESSAGE, traceback.format_exc()))
+        q.put(("error", EARTH_ENGINE_NOT_CONFIGURED_MESSAGE))
     except Exception as exc:
         log.error("Sentinel-2 worker failed (%s): %s", type(exc).__name__, exc)
         q.put(("error", GENERIC_ERROR, traceback.format_exc()))
