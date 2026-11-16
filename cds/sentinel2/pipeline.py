@@ -937,12 +937,16 @@ def run_sentinel2(
     )
 
     for i, u in enumerate(before_used_list):
-        area_bands = area_bands.addBands(pixel_area.updateMask(u).rename(f"before_s{i+1}_used_m2"))
-        area_bands = area_bands.addBands(pixel_area.updateMask(before_class_list[i].eq(0).And(u)).rename(f"before_s{i+1}_forest_m2"))
+        area_bands = area_bands.addBands(pixel_area.updateMask(u).rename(f"before_s{i + 1}_used_m2"))
+        area_bands = area_bands.addBands(
+            pixel_area.updateMask(before_class_list[i].eq(0).And(u)).rename(f"before_s{i + 1}_forest_m2")
+        )
 
     for i, u in enumerate(after_used_list):
-        area_bands = area_bands.addBands(pixel_area.updateMask(u).rename(f"after_s{i+1}_used_m2"))
-        area_bands = area_bands.addBands(pixel_area.updateMask(after_class_list[i].eq(0).And(u)).rename(f"after_s{i+1}_forest_m2"))
+        area_bands = area_bands.addBands(pixel_area.updateMask(u).rename(f"after_s{i + 1}_used_m2"))
+        area_bands = area_bands.addBands(
+            pixel_area.updateMask(after_class_list[i].eq(0).And(u)).rename(f"after_s{i + 1}_forest_m2")
+        )
 
     area_values = area_bands.reduceRegion(
         reducer=ee.Reducer.sum(),
@@ -983,28 +987,32 @@ def run_sentinel2(
     before_scenes_stats = []
     for i, spec in enumerate(all_before_specs):
         sid = spec.get("scene_id")
-        u_m2 = round(_number(area_values.get(f"before_s{i+1}_used_m2", 0)), 1)
-        f_m2 = round(_number(area_values.get(f"before_s{i+1}_forest_m2", 0)), 1)
-        before_scenes_stats.append({
-            "scene_id": sid,
-            "used_m2": u_m2,
-            "used_ha": round(u_m2 / 10000.0, 2),
-            "forest_m2": f_m2,
-            "forest_ha": round(f_m2 / 10000.0, 2),
-        })
+        u_m2 = round(_number(area_values.get(f"before_s{i + 1}_used_m2", 0)), 1)
+        f_m2 = round(_number(area_values.get(f"before_s{i + 1}_forest_m2", 0)), 1)
+        before_scenes_stats.append(
+            {
+                "scene_id": sid,
+                "used_m2": u_m2,
+                "used_ha": round(u_m2 / 10000.0, 2),
+                "forest_m2": f_m2,
+                "forest_ha": round(f_m2 / 10000.0, 2),
+            }
+        )
 
     after_scenes_stats = []
     for i, spec in enumerate(all_after_specs):
         sid = spec.get("scene_id")
-        u_m2 = round(_number(area_values.get(f"after_s{i+1}_used_m2", 0)), 1)
-        f_m2 = round(_number(area_values.get(f"after_s{i+1}_forest_m2", 0)), 1)
-        after_scenes_stats.append({
-            "scene_id": sid,
-            "used_m2": u_m2,
-            "used_ha": round(u_m2 / 10000.0, 2),
-            "forest_m2": f_m2,
-            "forest_ha": round(f_m2 / 10000.0, 2),
-        })
+        u_m2 = round(_number(area_values.get(f"after_s{i + 1}_used_m2", 0)), 1)
+        f_m2 = round(_number(area_values.get(f"after_s{i + 1}_forest_m2", 0)), 1)
+        after_scenes_stats.append(
+            {
+                "scene_id": sid,
+                "used_m2": u_m2,
+                "used_ha": round(u_m2 / 10000.0, 2),
+                "forest_m2": f_m2,
+                "forest_ha": round(f_m2 / 10000.0, 2),
+            }
+        )
 
     progress(65, "Rendering preview maps")
     output_dir = Path(out_dir)
