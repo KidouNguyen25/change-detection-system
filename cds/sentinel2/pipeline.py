@@ -393,8 +393,8 @@ def _check_asset_readable(ee, asset_id: str) -> bool:
         return False
 
 
-def _classifier_mode() -> str:
-    raw_mode = os.environ.get(CLASSIFIER_MODE_ENV)
+def _classifier_mode(mode_param: str | None = None) -> str:
+    raw_mode = mode_param or os.environ.get(CLASSIFIER_MODE_ENV)
     mode = CLASSIFIER_MODE_TEACHER if raw_mode is None else raw_mode.strip().lower()
     if mode not in {CLASSIFIER_MODE_TEACHER, CLASSIFIER_MODE_RETRAINED, CLASSIFIER_MODE_PROVISIONAL}:
         raise ValueError(f"{CLASSIFIER_MODE_ENV} must be 'teacher', 'retrained', or 'provisional'.")
@@ -739,7 +739,7 @@ def run_sentinel2(
     project: str | None = None,
 ) -> dict[str, Any]:
     """Classify two selected dates, write preview PNGs and area statistics."""
-    classifier_mode = _classifier_mode()
+    classifier_mode = _classifier_mode(params.get("classifier_mode"))
     ee = _earth_engine(credentials_info, project)
     before_date, _ = _date_window(params["before_date"])
     after_date, _ = _date_window(params["after_date"])
