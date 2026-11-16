@@ -961,3 +961,61 @@ def test_run_sentinel2_falls_back_to_retrained_when_teacher_asset_unreadable(mon
     assert result["model_used"] == "retrained_from_teacher_samples"
     assert result["classification"] == "retrained_from_teacher_samples"
     assert any("chưa có quyền đọc (Reader)" in w for w in result["warnings"])
+
+
+def test_write_statistics_includes_teacher_matching_metrics(tmp_path):
+    stats = {
+        "gain_m2": 3190000.0,
+        "loss_m2": 220000.0,
+        "gain_ha": 319.0,
+        "loss_ha": 22.0,
+        "gain_count": 658,
+        "loss_count": 88,
+        "feature_count": 746,
+        "total_m2": 337440000.0,
+        "valid_m2": 302190000.0,
+        "invalid_m2": 35250000.0,
+        "valid_pct": 89.55,
+        "invalid_pct": 10.45,
+        "before_valid_ha": 30334.33,
+        "before_cloud_ha": 3410.18,
+        "before_forest_raw_ha": 3090.21,
+        "before_forest_filtered_ha": 3048.67,
+        "after_valid_ha": 33630.01,
+        "after_cloud_ha": 114.5,
+        "after_forest_raw_ha": 3512.53,
+        "after_forest_filtered_ha": 3464.26,
+        "common_valid_ha": 30219.83,
+        "before_forest_common_ha": 3070.27,
+        "after_forest_common_ha": 3512.44,
+        "forest_both_ha": 3010.44,
+        "loss_raw_ha": 59.82,
+        "gain_raw_ha": 502.0,
+        "before_scenes_stats": [
+            {"scene_id": "s1", "used_ha": 15062.92, "forest_ha": 1618.92},
+            {"scene_id": "s2", "used_ha": 15271.41, "forest_ha": 1471.29},
+        ],
+        "after_scenes_stats": [
+            {"scene_id": "s3", "used_ha": 30680.45, "forest_ha": 3265.43},
+            {"scene_id": "s4", "used_ha": 2811.42, "forest_ha": 232.54},
+            {"scene_id": "s5", "used_ha": 138.14, "forest_ha": 14.56},
+        ],
+    }
+    pipeline._write_statistics(tmp_path, stats)
+
+    json_file = tmp_path / "s2_thong_ke.json"
+    assert json_file.is_file()
+    loaded_json = json.loads(json_file.read_text(encoding="utf-8"))
+    assert loaded_json["gain_raw_ha"] == 502.0
+    assert loaded_json["loss_raw_ha"] == 59.82
+    assert loaded_json["before_forest_filtered_ha"] == 3048.67
+    assert len(loaded_json["after_scenes_stats"]) == 3
+
+    csv_file = tmp_path / "s2_thong_ke.csv"
+    assert csv_file.is_file()
+    csv_content = csv_file.read_text(encoding="utf-8")
+    assert "gain_raw_ha,502.0,ha" in csv_content
+    assert "loss_raw_ha,59.82,ha" in csv_content
+    assert "before_forest_filtered_ha,3048.67,ha" in csv_content
+    assert "before_scene_1_used_ha,15062.92,ha" in csv_content
+    assert "after_scene_3_forest_ha,14.56,ha" in csv_content
