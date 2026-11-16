@@ -21,9 +21,9 @@ def test_write_change_exports_filters_small_patches_and_writes_all_formats(tmp_p
     payload = {
         "type": "FeatureCollection",
         "features": [
-            _feature(1, 999, ring),
-            _feature(1, 1_500, ring),
-            _feature(2, 2_500, ring),
+            _feature(1, 2_999, ring),
+            _feature(1, 3_500, ring),
+            _feature(2, 4_500, ring),
             _feature(3, 5_000, ring),
         ],
     }
@@ -34,10 +34,10 @@ def test_write_change_exports_filters_small_patches_and_writes_all_formats(tmp_p
         "feature_count": 2,
         "gain_count": 1,
         "loss_count": 1,
-        "gain_m2": 1_500,
-        "loss_m2": 2_500,
-        "gain_ha": 0.15,
-        "loss_ha": 0.25,
+        "gain_m2": 3_500,
+        "loss_m2": 4_500,
+        "gain_ha": 0.35,
+        "loss_ha": 0.45,
     }
     expected = {
         "s2_bien_dong.geojson",
@@ -61,11 +61,11 @@ def test_write_change_exports_filters_small_patches_and_writes_all_formats(tmp_p
         assert len(gpkg_rows) == 2
         assert gpkg_rows[0][1] == "gain"
         assert gpkg_rows[1][1] == "loss"
-        assert gpkg_rows[1][2] == 2_500.0
+        assert gpkg_rows[1][2] == 4_500.0
 
     features = json.loads((tmp_path / "s2_bien_dong.geojson").read_text(encoding="utf-8"))["features"]
     assert [feature["properties"]["change"] for feature in features] == ["gain", "loss"]
-    assert [feature["properties"]["area_ha"] for feature in features] == [0.15, 0.25]
+    assert [feature["properties"]["area_ha"] for feature in features] == [0.35, 0.45]
 
     with (tmp_path / "s2_vung_bien_dong.csv").open(encoding="utf-8", newline="") as file:
         rows = list(csv.DictReader(file))
@@ -74,7 +74,7 @@ def test_write_change_exports_filters_small_patches_and_writes_all_formats(tmp_p
     with shapefile.Reader(str(tmp_path / "s2_vung_bien_dong.shp")) as reader:
         assert len(reader) == 2
         assert reader.record(0)["change"] == "gain"
-        assert reader.record(1)["area_m2"] == 2_500
+        assert reader.record(1)["area_m2"] == 4_500
 
     root = ET.parse(tmp_path / "s2_vung_bien_dong.kml").getroot()
     assert len(root.findall(f".//{{{KML_NS}}}Placemark")) == 2

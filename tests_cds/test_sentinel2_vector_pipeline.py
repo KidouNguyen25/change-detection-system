@@ -79,8 +79,8 @@ def test_pipeline_vectorizes_gain_loss_and_applies_minimum_patch_filter(monkeypa
     assert result == {"feature_count": 0}
     assert calls["change_values"] == ("gt", 0)
     assert calls["class_limit"] == 2
-    assert calls["connected_pixel_count"] == (10, False)
-    assert calls["gte_value"] == 10
+    assert calls["connected_pixel_count"] == (30, False)
+    assert calls["gte_value"] == 30
     assert calls["filter"] == ("area_m2", vector.MIN_PATCH_AREA_M2)
     assert calls["reduce"]["geometry"] == "aoi"
     assert calls["reduce"]["crs"] == pipeline.CRS

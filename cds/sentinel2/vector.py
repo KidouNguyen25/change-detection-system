@@ -14,7 +14,7 @@ import shapefile
 from shapely.geometry import shape
 from shapely.geometry.polygon import orient
 
-MIN_PATCH_AREA_M2 = 1_000
+MIN_PATCH_AREA_M2 = 3_000
 KML_NS = "http://www.opengis.net/kml/2.2"
 
 
@@ -277,7 +277,7 @@ def write_change_exports(
         "Sentinel-2 change patches",
         f"Gain: {counts['gain']} patches, {totals['gain']:.1f} m2, {totals['gain'] / 10_000:.4f} ha",
         f"Loss: {counts['loss']} patches, {totals['loss']:.1f} m2, {totals['loss'] / 10_000:.4f} ha",
-        f"Minimum patch area: {MIN_PATCH_AREA_M2} m2 (0.1 ha)",
+        f"Minimum patch area: {MIN_PATCH_AREA_M2} m2 ({MIN_PATCH_AREA_M2 / 10000:g} ha)",
     ]
     (output_path / "s2_vung_bien_dong.txt").write_text("\n".join(summary_lines) + "\n", encoding="utf-8")
     _write_shapefile(features, output_path)
