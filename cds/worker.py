@@ -88,8 +88,8 @@ def _child_sentinel2(params, out_dir, q, credentials_info=None, project=None):
         from cds.sentinel2.errors import EARTH_ENGINE_NOT_CONFIGURED_MESSAGE, EarthEngineNotConfigured
         from cds.sentinel2.pipeline import run_sentinel2
     except Exception as exc:
-        log.error("Sentinel-2 worker import failed (%s).", type(exc).__name__)
-        q.put(("error", GENERIC_ERROR))
+        log.error("Sentinel-2 worker import failed (%s): %s", type(exc).__name__, exc)
+        q.put(("error", GENERIC_ERROR, traceback.format_exc()))
         return
 
     def progress(percent, step=""):
@@ -112,11 +112,11 @@ def _child_sentinel2(params, out_dir, q, credentials_info=None, project=None):
             )
         )
     except EarthEngineNotConfigured as exc:
-        log.warning("Sentinel-2 worker failed (%s).", type(exc).__name__)
-        q.put(("error", EARTH_ENGINE_NOT_CONFIGURED_MESSAGE))
+        log.warning("Sentinel-2 worker failed (%s): %s", type(exc).__name__, exc)
+        q.put(("error", EARTH_ENGINE_NOT_CONFIGURED_MESSAGE, traceback.format_exc()))
     except Exception as exc:
-        log.error("Sentinel-2 worker failed (%s).", type(exc).__name__)
-        q.put(("error", GENERIC_ERROR))
+        log.error("Sentinel-2 worker failed (%s): %s", type(exc).__name__, exc)
+        q.put(("error", GENERIC_ERROR, traceback.format_exc()))
 
 
 def _json_default(o):
@@ -241,7 +241,7 @@ def _loop(stop: threading.Event):
             try:
                 _run(job)
             except Exception as exc:
-                log.error("Lỗi khi xử lý việc %s (%s)", job["id"], type(exc).__name__)
+                log.error("Lỗi khi xử lý việc %s (%s): %s", job["id"], type(exc).__name__, exc)
                 _update(
                     job["id"],
                     "UPDATE jobs SET status = 'failed', message = %s, finished_at = now() WHERE id = %s",
