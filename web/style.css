@@ -203,6 +203,7 @@ dd{margin:0;color:var(--text)}
 .opacity input{height:auto;padding:0;border:0;background:none;flex:1;min-width:0;accent-color:var(--accent)}
 .opacity span{font-size:12px;font-variant-numeric:tabular-nums;color:var(--text)}
 .arow{display:grid;grid-template-columns:1fr auto auto;gap:12px;align-items:center;padding:4px 0;font-size:13px;color:var(--text);font-variant-numeric:tabular-nums}
+.s2-stats-table .arow{grid-template-columns:1fr auto auto auto}
 .arow.h{padding:6px 0;border-bottom:1px solid var(--border);font-size:12px;font-weight:600;color:var(--muted)}
 .arow.total{padding-top:8px;border-top:1px solid var(--border);font-weight:600}
 .arow span:nth-child(n+2){text-align:right}
