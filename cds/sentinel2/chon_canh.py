@@ -654,7 +654,7 @@ def select_scene_pair(
             "Cửa sổ tìm kiếm đã được mở rộng thêm ±15 ngày (tổng ±60 ngày) cho cảnh sau do không tìm thấy cảnh đạt chuẩn trong ±45 ngày ban đầu."
         )
 
-    current = min(
+    ranked_current = sorted(
         current_pool,
         key=lambda scene: (
             abs((date.fromisoformat(scene["date"]) - target).days),
@@ -662,6 +662,7 @@ def select_scene_pair(
             scene["scene_id"],
         ),
     )
+    current = ranked_current[0]
 
     ranked_previous = sorted(
         previous_pool,
@@ -699,6 +700,18 @@ def select_scene_pair(
             "Cặp được chọn có chênh triều nhỏ nhất có thể."
         )
 
+    current_scenes = []
+    for sc in ranked_current[:3]:
+        item = dict(sc)
+        item.pop("_capture_datetime", None)
+        current_scenes.append(item)
+
+    previous_scenes = []
+    for sc in ranked_previous[:3]:
+        item = dict(sc)
+        item.pop("_capture_datetime", None)
+        previous_scenes.append(item)
+
     for scene in (current, previous):
         scene.pop("_capture_datetime", None)
 
@@ -712,6 +725,8 @@ def select_scene_pair(
         "window_expanded": current_expanded or previous_expanded,
         "before": previous,
         "after": current,
+        "before_scenes": previous_scenes,
+        "after_scenes": current_scenes,
         "tide_delta_m": tide_delta,
         "tide_source": TIDE_SOURCE,
         "tide_notice": TIDE_MODEL_NOTICE,
